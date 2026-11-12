@@ -1,3 +1,4 @@
+import '../widgets/organic_recommendations.dart';
 // Detalle del lote y acciones disponibles para su propietario o una cuenta compradora.
 
 import 'package:flutter/material.dart';
@@ -186,6 +187,13 @@ class _Detail extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           // La seccion distingue fase comercial de visibilidad y permisos de gestion.
+          if (product.isOrganic) ...[
+            OrganicRecommendations(
+              key: ValueKey(product.id),
+              categoryId: product.categoryId,
+            ),
+            const SizedBox(height: 16),
+          ],
           ProductPhaseSection(product: product, onChanged: onPhaseChanged),
           _Row(
             icon: Icons.inventory_2_outlined,

@@ -363,14 +363,15 @@ class _ProductEditViewState extends State<ProductEditView> {
                       const SizedBox(height: 16),
                       // La publicacion puede retirarse del catalogo conservando sus datos.
                       const ProductSectionHeading('Publicacion'),
-                      SwitchListTile(
-                        title: const Text('Visibilidad del producto'),
-                        subtitle: Text(_published ? 'Visible' : 'Oculto'),
-                        value: _published,
-                        onChanged: vm.isSubmitting
-                            ? null
-                            : (value) => setState(() => _published = value),
-                      ),
+                      if (!_product!.isOrganic)
+                        SwitchListTile(
+                          title: const Text('Visibilidad del producto'),
+                          subtitle: Text(_published ? 'Visible' : 'Oculto'),
+                          value: _published,
+                          onChanged: vm.isSubmitting
+                              ? null
+                              : (value) => setState(() => _published = value),
+                        ),
                       if ((_product?.fotografias.length ?? 0) > 1) ...[
                         const SizedBox(height: 16),
                         Text(

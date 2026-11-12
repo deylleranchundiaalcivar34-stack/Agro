@@ -27,8 +27,14 @@ class ProductPhaseSection extends StatelessWidget {
     final owner =
         auth.selectedRole == UserRole.producer &&
         auth.currentUser?.id == product.producerId;
-    final canAdvance = owner && (product.isPresale || product.isDirectSale);
-    final targetPhase = product.isDirectSale
+    final canAdvance =
+        owner &&
+        (product.isPresale ||
+            product.isDirectSale ||
+            product.isAlternativeChannels);
+    final targetPhase = product.isAlternativeChannels
+        ? 'Aprovechamiento orgánico'
+        : product.isDirectSale
         ? 'Canales alternativos'
         : 'Venta directa';
     return Card(
@@ -67,8 +73,9 @@ class ProductPhaseSection extends StatelessWidget {
                         final updated = await showDialog<AgriculturalProduct>(
                           context: context,
                           barrierDismissible: false,
-                          builder: (_) =>
-                              _PhaseTransitionForm(product: product),
+                          builder: (_) => product.isAlternativeChannels
+                              ? _OrganicTransitionDialog(product: product)
+                              : _PhaseTransitionForm(product: product),
                         );
                         if (updated != null && context.mounted) {
                           onChanged(updated);
@@ -354,4 +361,72 @@ class _PhaseTransitionFormState extends State<_PhaseTransitionForm> {
       ),
     );
   }
+}
+
+class _OrganicTransitionDialog extends StatefulWidget {
+  const _OrganicTransitionDialog({required this.product});
+  final AgriculturalProduct product;
+  @override
+  State<_OrganicTransitionDialog> createState() =>
+      _OrganicTransitionDialogState();
+}
+
+class _OrganicTransitionDialogState extends State<_OrganicTransitionDialog> {
+  bool _working = false;
+  String? _error;
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_working,
+    child: AlertDialog(
+      title: const Text('Pasar a Aprovechamiento orgánico'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'La publicación saldrá del catálogo de ventas y seguirá disponible en Mis publicaciones. Se conservarán cantidad, unidad, precio y fotos. No podrá reactivarse como oferta de venta.',
+            ),
+            if (_error != null) Text(_error!),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _working ? null : () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _working
+              ? null
+              : () async {
+                  setState(() {
+                    _working = true;
+                    _error = null;
+                  });
+                  final auth = context.read<AuthViewModel>();
+                  if (auth.selectedRole != UserRole.producer ||
+                      auth.currentUser?.id != widget.product.producerId) {
+                    setState(() {
+                      _working = false;
+                      _error = 'Solo el productor propietario puede cambiar la fase.';
+                    });
+                    return;
+                  }
+                  final vm = context.read<ProductsViewModel>();
+                  final updated = await vm.transitionToOrganic(widget.product);
+                  if (!context.mounted) return;
+                  if (updated != null) {
+                    Navigator.pop(context, updated);
+                  } else {
+                    setState(() {
+                      _working = false;
+                      _error = vm.errorMessage;
+                    });
+                  }
+                },
+          child: Text(_working ? 'Guardando...' : 'Confirmar cambio'),
+        ),
+      ],
+    ),
+  );
 }

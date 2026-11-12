@@ -1,5 +1,6 @@
 // Pantalla de alta: recoge datos y fotografia, valida y solicita publicar una preventa.
 
+import '../../data/models/product_initial_phase.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/product_scaffold.dart';
@@ -17,7 +18,7 @@ import '../../../../core/constants/app_routes.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
 
-/// Formulario para que un productor publique un lote en preventa.
+/// Formulario para que un productor publique un lote en Preventa o Venta directa.
 class ProductCreateView extends StatefulWidget {
   const ProductCreateView({super.key});
   @override
@@ -31,6 +32,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   final _name = TextEditingController();
   final _quantity = TextEditingController();
   final _price = TextEditingController();
+  ProductInitialPhase _initialPhase = ProductInitialPhase.preorder;
   ProductUnit? _unit;
   int? _category;
   XFile? _selectedImage;
@@ -83,6 +85,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     }
     // La imagen sigue siendo local aqui; el repositorio coordina su subida y asociacion.
     final ok = await context.read<ProductsViewModel>().createPreorderProduct(
+      initialPhase: _initialPhase,
       name: _name.text,
       image: _selectedImage,
       categoryId: _category!,
@@ -97,7 +100,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         SnackBar(
           content: Text(
             context.read<ProductsViewModel>().publicationWarning ??
-                'Tu lote quedo publicado en preventa.',
+                'Tu lote quedo publicado en ${_initialPhase.label}.',
           ),
         ),
       );
@@ -122,13 +125,13 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     );
     if (!producer) {
       return ProductScaffold(
-        appBar: AppBar(title: const Text('Publicar preventa')),
+        appBar: AppBar(title: const Text('Publicar producto')),
         body: const Center(child: Text('Esta accion es para productores.')),
       );
     }
     return ProductScaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Publicar preventa')),
+      appBar: AppBar(title: const Text('Publicar producto')),
       body: Consumer<ProductsViewModel>(
         builder: (context, vm, _) => SafeArea(
           child: Form(
@@ -145,8 +148,29 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Se mostrara como preventa a compradores con sesion iniciada.',
+                  'Se mostrara en ${_initialPhase.label} a compradores con sesion iniciada.',
                   style: GoogleFonts.inter(color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 24),
+                DropdownButtonFormField<ProductInitialPhase>(
+                  isExpanded: true,
+                  initialValue: _initialPhase,
+                  decoration: const InputDecoration(labelText: 'Fase inicial'),
+                  items: ProductInitialPhase.values
+                      .map(
+                        (phase) => DropdownMenuItem(
+                          value: phase,
+                          child: Text(phase.label),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: vm.isSubmitting
+                      ? null
+                      : (phase) {
+                          if (phase != null) {
+                            setState(() => _initialPhase = phase);
+                          }
+                        },
                 ),
                 const SizedBox(height: 24),
                 // Identificacion del lote y categoria agricola para su clasificacion.
@@ -213,18 +237,19 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   validator: _nonNegative,
                 ),
                 const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _pickDate,
-                  icon: const Icon(Icons.calendar_today_outlined),
-                  label: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      _harvest == null
-                          ? 'Fecha estimada de cosecha (opcional)'
-                          : 'Cosecha estimada: ${_date(_harvest!)}',
+                if (_initialPhase == ProductInitialPhase.preorder)
+                  OutlinedButton.icon(
+                    onPressed: vm.isSubmitting ? null : _pickDate,
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _harvest == null
+                            ? 'Fecha estimada de cosecha (opcional)'
+                            : 'Cosecha estimada: ${_date(_harvest!)}',
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(height: 16),
                 // Seleccion y vista previa; se impide publicar mientras se lee la imagen.
                 const ProductSectionHeading(
@@ -266,7 +291,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                         )
                       : const Icon(Icons.publish_outlined),
                   label: Text(
-                    vm.isSubmitting ? 'Publicando...' : 'Publicar preventa',
+                    vm.isSubmitting ? 'Publicando...' : 'Publicar producto',
                   ),
                 ),
                 TextButton(

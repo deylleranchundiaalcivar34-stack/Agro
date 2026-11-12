@@ -1,5 +1,6 @@
 // Acceso a datos del catalogo y coordinacion del alta de preventas con fotografia.
 
+import '../models/product_initial_phase.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -69,6 +70,30 @@ class ProductsRepository {
         price: price,
         unit: unit,
       );
+
+  Future<int> transitionToOrganic(String productId) =>
+      ProductService(supabaseService: _supabaseService)
+          .transitionToOrganic(productId);
+
+  Future<List<Map<String, dynamic>>> getOrganicRecommendations(
+    int categoryId,
+  ) async {
+    final rows = await _supabaseService.client
+        .from('alternativas_aprovechamiento')
+        .select('titulo_recomendacion, descripcion_proceso, id_categoria')
+        .or('id_categoria.eq.$categoryId,id_categoria.is.null')
+        .order('titulo_recomendacion');
+    final recommendations = List<Map<String, dynamic>>.from(rows);
+    final specific = recommendations
+        .where((row) => row['id_categoria'] == categoryId)
+        .toList();
+    if (specific.isNotEmpty) return specific;
+    // Una recomendación general sólo sirve de respaldo si no hay específicas.
+    return recommendations
+        .where((row) => row['id_categoria'] == null)
+        .take(1)
+        .toList();
+  }
 
   /// Lista privada del productor: no filtrar estado para incluir visibles y ocultos.
   Future<List<AgriculturalProduct>> getMyProducts() async {
@@ -288,8 +313,9 @@ class ProductsRepository {
     );
   }
 
-  /// Valida, resuelve la fase Preventa, sube la imagen y registra producto y URL en ese orden.
+  /// Valida, resuelve la fase inicial, sube la imagen y registra producto y URL en ese orden.
   Future<void> createPreorderProduct({
+    ProductInitialPhase initialPhase = ProductInitialPhase.preorder,
     required String name,
     required int categoryId,
     required double quantity,
@@ -322,11 +348,11 @@ class ProductsRepository {
     );
     if (quantityError != null) throw ProductPublicationException(quantityError);
 
-    // Identificar la fase de preventa.
+    // Identificar la fase inicial por nombre.
     final phase = await _supabaseService.client
         .from('fases_comercializacion')
         .select('id_fase')
-        .eq('nombre_fase', 'Preventa')
+        .eq('nombre_fase', initialPhase.label)
         .single();
 
     // Subir la fotografia a Cloudinary, si se selecciono una.
@@ -358,10 +384,13 @@ class ProductsRepository {
             'cantidad_disponible': quantity,
             'unidad_medida': unit.value,
             'precio_unitario': price,
-            'fecha_estimada_cosecha': estimatedHarvestDate
-                ?.toIso8601String()
-                .split('T')
-                .first,
+            'fecha_estimada_cosecha':
+                (initialPhase == ProductInitialPhase.preorder
+                        ? estimatedHarvestDate
+                        : null)
+                    ?.toIso8601String()
+                    .split('T')
+                    .first,
             'estado_publicacion': true,
           })
           .select('id_producto')

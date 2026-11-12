@@ -1,5 +1,6 @@
 // Estado compartido del modulo: catalogo, publicaciones, edicion e intereses de compradores.
 
+import '../../data/models/product_initial_phase.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -65,6 +66,46 @@ class ProductsViewModel extends ChangeNotifier {
     price: price,
     alternative: true,
   );
+
+  Future<List<Map<String, dynamic>>> getOrganicRecommendations(
+    int categoryId,
+  ) => _productsRepository.getOrganicRecommendations(categoryId);
+
+  Future<AgriculturalProduct?> transitionToOrganic(
+    AgriculturalProduct product,
+  ) async {
+    if (_isSubmitting) return null;
+    _isSubmitting = true;
+    _errorMessage = null;
+    final owner = _productsRepository.currentUserId;
+    notifyListeners();
+    try {
+      final phaseId = await _productsRepository.transitionToOrganic(product.id);
+      if (owner != _productsRepository.currentUserId) {
+        throw const ProductPhaseException(
+          'La sesión cambió. Actualiza tus publicaciones.',
+        );
+      }
+      final updated = product.withOrganic(phaseId: phaseId);
+      _products = _products.where((p) => p.id != product.id).toList();
+      _myProducts = _myProducts
+          .map((p) => p.id == product.id ? updated : p)
+          .toList();
+      notifyListeners();
+      await _refreshLists();
+      return updated;
+    } on ProductPhaseException catch (error) {
+      _errorMessage = error.message;
+      return null;
+    } catch (_) {
+      _errorMessage =
+          'No se pudo confirmar el cambio. Actualiza antes de reintentar.';
+      return null;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
 
   Future<AgriculturalProduct?> _transitionCommercialPhase(
     AgriculturalProduct product, {
@@ -262,6 +303,7 @@ class ProductsViewModel extends ChangeNotifier {
 
   /// Publica una preventa y distingue fallos de subida, creacion incierta y guardado parcial.
   Future<bool> createPreorderProduct({
+    ProductInitialPhase initialPhase = ProductInitialPhase.preorder,
     required String name,
     XFile? image,
     required int categoryId,
@@ -279,6 +321,7 @@ class ProductsViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       await _productsRepository.createPreorderProduct(
+        initialPhase: initialPhase,
         name: name,
         image: image,
         categoryId: categoryId,
@@ -289,7 +332,7 @@ class ProductsViewModel extends ChangeNotifier {
       );
       await _refreshLists();
       if (_catalogueStatus == ProductsStatus.error) {
-        _publicationWarning = 'La preventa se guardo, pero no se pudo actualizar el catalogo. Recarga tus publicaciones; no vuelvas a publicarla.';
+        _publicationWarning = 'El producto se guardo, pero no se pudo actualizar el catalogo. Recarga tus publicaciones; no vuelvas a publicarla.';
       }
       return true;
     } on ProductUploadException catch (error) {
@@ -307,7 +350,7 @@ class ProductsViewModel extends ChangeNotifier {
       _errorMessage = error.message;
       return false;
     } catch (_) {
-      _errorMessage = 'No se pudo publicar la preventa. Intenta de nuevo.';
+      _errorMessage = 'No se pudo publicar el producto. Intenta de nuevo.';
       return false;
     } finally {
       _isSubmitting = false;

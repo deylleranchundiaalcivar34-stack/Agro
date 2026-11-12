@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // Operaciones de productos con validacion de datos, propiedad y confirmacion de escrituras.
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -73,6 +75,137 @@ class ProductService {
     unit: unit,
     alternative: true,
   );
+
+  Future<int> transitionToOrganic(String productId) async {
+    const rpcName = 'agro_pasar_a_aprovechamiento_organico';
+    final user = _supabaseService.currentUser;
+    if (user == null) {
+      throw const ProductPhaseException('Inicia sesión como productor.');
+    }
+    var diagnosticStage = 'lectura del perfil';
+    try {
+      final profile = await ProfileRepository(supabaseService: _supabaseService)
+          .getCurrentProfile();
+      diagnosticStage = 'lectura del producto';
+      final existing = await _client
+          .from('productos')
+          .select(
+            'id_producto, id_productor, id_fase_actual, cantidad_disponible, precio_unitario, unidad_medida',
+          )
+          .eq('id_producto', productId)
+          .single();
+      diagnosticStage = 'lectura de la fase Canales alternativos';
+      final source = await _client
+          .from('fases_comercializacion')
+          .select('id_fase')
+          .ilike('nombre_fase', 'Canales alternativos')
+          .single();
+      diagnosticStage = 'lectura de la fase Aprovechamiento orgánico';
+      final target = await _client
+          .from('fases_comercializacion')
+          .select('id_fase')
+          .ilike('nombre_fase', 'Aprovechamiento orgánico')
+          .single();
+      if (profile?.id != user.id ||
+          profile?.role != 'producer' ||
+          existing['id_productor'] != user.id ||
+          existing['id_fase_actual'] != source['id_fase'] ||
+          _supabaseService.currentUser?.id != user.id) {
+        throw const ProductPhaseException(
+          'Solo el productor propietario puede avanzar desde Canales alternativos.',
+        );
+      }
+      diagnosticStage = 'llamada a $rpcName';
+      final result = await _client.rpc(
+        rpcName,
+        params: {
+          'p_id_producto': productId,
+          'p_fase_esperada': source['id_fase'],
+          'p_confirmado': true,
+        },
+      );
+      diagnosticStage = 'validación de respuesta';
+      final expected = <String, Object?>{
+        'id_producto': productId,
+        'id_productor': user.id,
+        'id_fase_actual': target['id_fase'],
+        'fase_anterior': source['id_fase'],
+        'historial_registrado': true,
+        'estado_publicacion': false,
+        'cantidad_disponible': existing['cantidad_disponible'],
+        'precio_unitario': existing['precio_unitario'],
+        'unidad_medida': existing['unidad_medida'],
+      };
+      final mismatches = <String>[];
+      if (result is Map) {
+        for (final entry in expected.entries) {
+          final received = result[entry.key];
+          final numeric = const {
+            'id_fase_actual',
+            'fase_anterior',
+            'cantidad_disponible',
+            'precio_unitario',
+          }.contains(entry.key);
+          final matches =
+              result.containsKey(entry.key) &&
+              (numeric
+                  ? entry.value == null
+                        ? received == null
+                        : received is num &&
+                              received.isFinite &&
+                              entry.value is num &&
+                              received == entry.value
+                  : received == entry.value);
+          if (!matches) mismatches.add(entry.key);
+        }
+      }
+      if (result is! Map || mismatches.isNotEmpty) {
+        if (kDebugMode) {
+          final fields = result is! Map ? 'objeto_json' : mismatches.join(', ');
+          debugPrint(
+            '[ProductService.$rpcName] RPC completada; etapa=$diagnosticStage; '
+            'code=respuesta_incompatible; campos_incompatibles=$fields.',
+          );
+        }
+        // Una respuesta exitosa puede haber confirmado la transacción.
+        throw const ProductPhaseException(
+          'Supabase respondió, pero no se pudo validar el resultado y su historial. Actualiza el producto antes de reintentar.',
+        );
+      }
+      return (target['id_fase'] as num).toInt();
+    } on PostgrestException catch (error) {
+      if (kDebugMode) {
+        // message/details/hint pueden incluir datos de la publicación o sesión.
+        var code = error.code;
+        // maybeSingle puede envolver el error PostgREST en message con código HTTP.
+        if (code != null && RegExp(r'^[0-9]{3}$').hasMatch(code)) {
+          try {
+            final body = jsonDecode(error.message);
+            if (body is Map && body['code'] is String) {
+              code = body['code'] as String;
+            }
+          } on FormatException {
+            // Conservar el código HTTP cuando message no es JSON estructurado.
+          }
+        }
+        final safeCode =
+            code != null &&
+                RegExp(r'^(?:[A-Z0-9]{5}|PGRST[0-9]{3}|[0-9]{3})$')
+                    .hasMatch(code)
+            ? code
+            : 'no_disponible';
+        debugPrint(
+          '[ProductService.$rpcName] PostgrestException; etapa=$diagnosticStage; '
+          'code=$safeCode; campos_incompatibles=no_evaluados.',
+        );
+      }
+      throw ProductPhaseException(
+        error.code == 'PGRST202' || error.code == '42883'
+            ? 'Falta instalar la RPC de Aprovechamiento orgánico en Supabase.'
+            : 'Supabase no confirmó la transición. Actualiza antes de reintentar.',
+      );
+    }
+  }
 
   // Ambas transiciones comparten autorizacion y confirmacion, con RPC independientes.
   Future<int> _transitionCommercialPhase(
@@ -607,7 +740,9 @@ class ProductService {
     }
     final existing = await _client
         .from('productos')
-        .select('id_producto, id_productor, estado_publicacion')
+        .select(
+          'id_producto, id_productor, estado_publicacion, fase:fases_comercializacion(nombre_fase)',
+        )
         .eq('id_producto', idProducto)
         .single();
     if (existing['id_producto'] != idProducto ||
@@ -615,6 +750,13 @@ class ProductService {
       throw const ProductDeleteException();
     }
     // La representacion devuelta permite comprobar que la escritura afecto al registro esperado.
+    final phase = existing['fase'];
+    if (visible &&
+        phase is Map &&
+        (phase['nombre_fase'] as String?)?.trim().toLowerCase() ==
+            'aprovechamiento orgánico') {
+      throw const ProductDeleteException();
+    }
     final updated = await _client
         .from('productos')
         .update({'estado_publicacion': visible})

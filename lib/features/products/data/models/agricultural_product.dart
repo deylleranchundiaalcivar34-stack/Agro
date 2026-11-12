@@ -8,6 +8,10 @@ class AgriculturalProduct {
   // La creacion existente identifica esta fase por nombre, nunca por un ID fijo.
   bool get isPresale => phaseName.trim().toLowerCase() == 'preventa';
   bool get isDirectSale => phaseName.trim().toLowerCase() == 'venta directa';
+  bool get isAlternativeChannels =>
+      phaseName.trim().toLowerCase() == 'canales alternativos';
+  bool get isOrganic =>
+      phaseName.trim().toLowerCase() == 'aprovechamiento orgánico';
   String get quantityLabel =>
       isPresale ? 'Cantidad anunciada' : 'Cantidad disponible';
   String get formattedQuantity => ProductQuantity.format(availableQuantity);
@@ -123,6 +127,23 @@ class AgriculturalProduct {
     imagenUrl: imagenUrl,
     fotografias: fotografias,
   );
+  AgriculturalProduct withOrganic({required int phaseId}) =>
+      AgriculturalProduct(
+        id: id,
+        producerId: producerId,
+        categoryId: categoryId,
+        phaseId: phaseId,
+        name: name,
+        availableQuantity: availableQuantity,
+        unitPrice: unitPrice,
+        unit: unit,
+        isPublished: false,
+        categoryName: categoryName,
+        phaseName: 'Aprovechamiento orgánico',
+        estimatedHarvestDate: estimatedHarvestDate,
+        imagenUrl: imagenUrl,
+        fotografias: fotografias,
+      );
   final String phaseName;
   final DateTime? estimatedHarvestDate;
 

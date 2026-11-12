@@ -158,7 +158,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                 backgroundColor: AppColors.primary,
                 foregroundColor: AppColors.surface,
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Publicar preventa'),
+                label: const Text('Publicar producto'),
               ),
             )
           : null,

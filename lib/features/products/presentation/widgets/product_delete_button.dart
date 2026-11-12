@@ -64,7 +64,8 @@ class _ProductDeleteButtonState extends State<ProductDeleteButton> {
       if (!mounted || confirmed != true) return;
       // Volver a comprobar propietario y rol despues de esperar la decision del dialogo.
       final auth = context.read<AuthViewModel>();
-      if (auth.selectedRole != UserRole.producer ||
+      if (widget.product.isOrganic ||
+          auth.selectedRole != UserRole.producer ||
           auth.currentUser?.id != widget.product.producerId) {
         return;
       }
