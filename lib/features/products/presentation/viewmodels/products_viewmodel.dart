@@ -220,7 +220,8 @@ class ProductsViewModel extends ChangeNotifier {
       }
     } catch (error, stackTrace) {
       if (kDebugMode) {
-        debugPrint('[ProductsViewModel.getMyProducts] $error');
+        // Mantiene el diagnostico sin imprimir cuerpos ni datos privados.
+        ProductsRepository.debugReadError('loadMyPublications', error);
         debugPrintStack(stackTrace: stackTrace);
       }
       if (_myOwnerId == owner) {
@@ -250,7 +251,7 @@ class ProductsViewModel extends ChangeNotifier {
       return await action();
     } catch (error, stackTrace) {
       if (kDebugMode) {
-        debugPrint('[ProductsCatalogue] $operation: $error');
+        ProductsRepository.debugReadError(operation, error);
         debugPrintStack(
           label: '[ProductsCatalogue] $operation',
           stackTrace: stackTrace,
@@ -292,7 +293,7 @@ class ProductsViewModel extends ChangeNotifier {
       _catalogueStatus = ProductsStatus.ready;
     } catch (error) {
       if (kDebugMode) {
-        debugPrint('[ProductsCatalogue] loadCatalogue fallo: $error');
+        ProductsRepository.debugReadError('loadCatalogue', error);
       }
       _catalogueStatus = ProductsStatus.error;
       _errorMessage =

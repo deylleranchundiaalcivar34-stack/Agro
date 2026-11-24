@@ -3,20 +3,42 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-// El texto editable debe ser UTF-8 valido y no contener caracteres de reemplazo.
+// Verifica UTF-8 estricto y describe los archivos que no pueden leerse.
 void main() {
-  test('editable source text is valid UTF-8', () {
-    final files = <File>[
-      ...Directory('lib').listSync(recursive: true).whereType<File>().where((file) => file.path.endsWith('.dart')),
-      ...Directory('test').listSync(recursive: true).whereType<File>().where((file) => file.path.endsWith('.dart')),
-      File('pubspec.yaml'), File('README.md'),
-    ];
-    final invalid = <String>[];
-    for (final file in files) {
-      try {
-        if (utf8.decode(file.readAsBytesSync(), allowMalformed: false).contains('\uFFFD')) invalid.add(file.path);
-      } on FormatException { invalid.add(file.path); }
-    }
-    expect(invalid, isEmpty);
-  });
+  test(
+    'editable source text is valid UTF-8 without replacement characters',
+    () {
+      final files = <File>[
+        ...Directory('lib')
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.dart')),
+        ...Directory('test')
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.dart')),
+        File('pubspec.yaml'),
+        File('README.md'),
+      ];
+
+      final problems = <String>[];
+      for (final file in files) {
+        try {
+          final text = utf8.decode(
+            file.readAsBytesSync(),
+            allowMalformed: false,
+          );
+          if (text.contains('\uFFFD')) {
+            problems.add('${file.path}: contains replacement character U+FFFD');
+          }
+        } on FormatException catch (error) {
+          problems.add('${file.path}: invalid UTF-8: $error');
+        } on FileSystemException catch (error) {
+          problems.add('${file.path}: could not read file: $error');
+        }
+      }
+
+      expect(problems, isEmpty, reason: problems.join('\n'));
+    },
+  );
 }

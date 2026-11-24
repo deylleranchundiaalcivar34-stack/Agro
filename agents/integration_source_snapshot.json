@@ -1,0 +1,72 @@
+﻿[
+    {
+        "file":  "lib/features/products/data/models/agricultural_product.dart",
+        "sourceSha256":  "EF40320CE013891731ADE58644CBF012FED8DBDC4C3C03DD9361839C6CFEA398",
+        "targetSha256":  "3BB54DBFA88B901C3B37AE6A9FE1B844C850D64284B48AD9522FE5E8BD905475"
+    },
+    {
+        "file":  "lib/features/products/data/repositories/products_repository.dart",
+        "sourceSha256":  "1E267E6984131D5A43577B768D8AB0D68DD892F462EC4F02577741CEA54DAB23",
+        "targetSha256":  "A43295B67B8BAD95671AD09572AD560F143999F888E70419A79D33334E4EE4D1"
+    },
+    {
+        "file":  "lib/features/products/presentation/viewmodels/products_viewmodel.dart",
+        "sourceSha256":  "AF3B66F819329CCA7B9371586049DA19AEF0A8A0C2A295D7A55A477039D469B6",
+        "targetSha256":  "036DACF8FB0638BD21107CB8449CEEA41A3F27195CA6770775D7B811E7553FFB"
+    },
+    {
+        "file":  "lib/features/products/presentation/views/product_detail_view.dart",
+        "sourceSha256":  "9188D6FA47B93A71D9F19766A1C7E603C505560A935FBA3BA1C1D669A50047F3",
+        "targetSha256":  "5324072932F00495B97000E5917A29E9D82725D6FE14534F15BE32B0883A10B2"
+    },
+    {
+        "file":  "lib/features/products/presentation/views/products_catalog_view.dart",
+        "sourceSha256":  "69DA335F02417E4B5544D696D1A01EF15058A4A83A54BC4430920A5790C36AA4",
+        "targetSha256":  "A672FAA9D40B2B0116C48D7554388F91A139D67D5198219C3B0C3D6FD58B0ED0"
+    },
+    {
+        "file":  "lib/features/products/presentation/widgets/product_delete_button.dart",
+        "sourceSha256":  "9A790D230CB7893BD346E920A702018A675C9EF09B1C1862083E83278FA9617D",
+        "targetSha256":  "34FC948C449F7846A3862CF0FFFACE6916E124FB795D2B1C27B6ACAB6B842376"
+    },
+    {
+        "file":  "lib/features/products/presentation/widgets/organic_offers.dart",
+        "sourceSha256":  "82F22B14B21959F539757CF381B40698613C150DBAA3B5258011AB813D946D53",
+        "targetSha256":  null
+    },
+    {
+        "file":  "test/my_publications_test.dart",
+        "sourceSha256":  "CEE57C87DA77ADA7232B26ACA8009343DB8F787892E1FB4CD2324AA4B7CB164D",
+        "targetSha256":  "B7A3E9D52718E9ECD7003E2D3F83EA395A216BE8702A962BDDCCAFB7EA19D45E"
+    },
+    {
+        "file":  "test/product_catalogue_test.dart",
+        "sourceSha256":  "3BA5AC37F861424BD907A1E741855D1C8BFCD9158CBD02941EA8BDA01D29E019",
+        "targetSha256":  "D6DCFB2C89FABE899687CBF293F67065AC8201C5A08316C9DDF05D5EAABE3312"
+    },
+    {
+        "file":  "test/organic_offer_detail_test.dart",
+        "sourceSha256":  "8DB11B68CBF3C2F5D9D10A0D796F91D781DD9D7FF9A47483D2F726EDE8740FA4",
+        "targetSha256":  null
+    },
+    {
+        "file":  "test/organic_offers_repository_test.dart",
+        "sourceSha256":  "AA80819482EC880B78D79C147D010593ACE239F49C3A74A7C8AD6453A17FD116",
+        "targetSha256":  null
+    },
+    {
+        "file":  "test/organic_offers_test.dart",
+        "sourceSha256":  "980C6B5DAEC7734855F72068F8C4D061EEBA9FDA41449C8611D1E925ECA6F769",
+        "targetSha256":  null
+    },
+    {
+        "file":  "test/product_read_compatibility_test.dart",
+        "sourceSha256":  "AD1B3DF6EAAAB68BDEED66FDE348DD5092E2D93641475656C2060C9EE3331A3F",
+        "targetSha256":  null
+    },
+    {
+        "file":  "supabase/migrations/20261116_organic_offers.sql",
+        "sourceSha256":  "CBC1BB9AF31553E1D853F614592299F2631064250FE6358AB66634AB1B5E8118",
+        "targetSha256":  null
+    }
+]

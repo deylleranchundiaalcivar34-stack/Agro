@@ -28,12 +28,15 @@ void main() {
   var emptyRows = false;
   var transitions = 0;
   var phaseEnabled = true;
+  // Permite probar un fallo de lectura privada sin afectar el catalogo.
+  var privateProductsError = false;
   setUp(() async {
     GoogleFonts.config.allowRuntimeFetching = false;
     emptyRows = false;
     calls = 0;
     transitions = 0;
     phaseEnabled = true;
+    privateProductsError = false;
     final rows = [
       for (var i = 0; i < 2; i++)
         {
@@ -59,6 +62,18 @@ void main() {
       authOptions: const AuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient((r) async {
         calls++;
+        if (privateProductsError &&
+            r.url.path.endsWith('/productos') &&
+            r.url.queryParameters.containsKey('id_productor')) {
+          return http.Response(
+            jsonEncode({
+              'code': '42501',
+              'message': 'permission denied for table productos',
+            }),
+            403,
+            request: r,
+          );
+        }
         Object body;
         if (r.url.path.endsWith('/usuarios')) {
           body = {
@@ -110,7 +125,13 @@ void main() {
                     )
                     .toList();
         }
-        return http.Response(jsonEncode(body), 200, request: r);
+        // La respuesta simulada conserva los caracteres UTF-8.
+        return http.Response(
+          jsonEncode(body),
+          200,
+          request: r,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
       }),
     );
     final supabase = DeleteTestSupabase(client);
@@ -171,6 +192,42 @@ void main() {
       .widgetList<ProductCard>(find.byType(ProductCard))
       .map((c) => c.product.name)
       .toList();
+
+  // Verifica geometria y reintento real con el boton de publicar siempre accesible.
+  for (final scale in [1.0, 1.5]) {
+    testWidgets('error privado sin superposicion en 320x568, escala $scale', (
+      tester,
+    ) async {
+      privateProductsError = true;
+      await open(tester, width: 320, height: 568, scale: scale);
+      expect(vm.myStatus, ProductsStatus.error);
+      final retry = find.widgetWithText(FilledButton, 'Reintentar');
+      final publish = find.byType(FloatingActionButton);
+      await tester.scrollUntilVisible(
+        retry,
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(retry.hitTestable(), findsOneWidget);
+      expect(publish.hitTestable(), findsOneWidget);
+      expect(tester.getRect(retry).overlaps(tester.getRect(publish)), isFalse);
+      expect(tester.takeException(), isNull);
+      privateProductsError = false;
+      // Recupera a vacio para aislar esta regresion del layout de tarjetas con acciones.
+      emptyRows = true;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(vm.myStatus, ProductsStatus.ready);
+      expect(vm.myProducts, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'resumen completo y filtros combinados sin consultar otra vez Supabase',

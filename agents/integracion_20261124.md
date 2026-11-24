@@ -41,3 +41,16 @@ No se ejecutó SQL. Sigue pendiente verificar migraciones, RLS y RPC en el entor
 
 La suite completa flutter test --no-pub --reporter expanded termino con 231 pruebas aprobadas. Los resultados automatizados no verifican el comportamiento desplegado en Supabase ni en el telefono.
 flutter analyze --no-pub: sin incidencias. git diff --cached --check y git diff --check: sin errores. La validacion genero el directorio no versionado android/.kotlin/, que se deja sin preparar.
+
+## Recuperacion selectiva del respaldo 20261124
+
+- Punto de partida: feature/products-crud en 70b16f5, con main 3183197 integrado. Stash inspeccionado: 73e05b0001a48a143c9845d8a7922974b52010a0; su base es a4614fa. Los tres stashes y las dos ramas de respaldo se conservaron.
+- Se integraron los diagnosticos seguros de lectura privada y catalogo, y el reintento para unidad_medida ausente. Solo se retira la columna opcional identificada por 42703; filtros, relaciones y demas errores se mantienen. Los mensajes remotos se limitan a texto permitido y codigo, sin imprimir cuerpo ni datos privados.
+- Se reservo una franja propia al boton Publicar para mantener accesible Reintentar. Se integraron los dos casos de fallo privado en movil y la prueba product_read_compatibility_test.dart.
+- agricultural_product.dart no tenia diferencia respecto a la base; las dos fases de creacion y las funcionalidades existentes se conservaron. La politica UTF-8 ya estaba integrada; se recuperaron los informes de rutas y errores de lectura de archivos.
+- Se recuperaron documentos historicos y propuestas en agents, docs y supabase sin sobrescribir archivos. Los SQL y diffs son historicos y no se ejecutaron. Los documentos de ofertas organicas describen trabajo revertido; no activan esa funcionalidad en la aplicacion ni en migraciones.
+- Los dos ZIP se dejaron locales y fuera del indice. Un archivo raiz del stash incluye comillas y caracteres privados incompatibles con nombres de Windows; contiene una estadistica de Git de 17 archivos, no codigo. Se dejo una copia exacta en agents/respaldo_nombre_invalido_stash_20261124.txt y el original permanece en el stash.
+- Se compararon los modulos de chat, navegacion, favoritos, clima, notificaciones, mapas y autenticacion con 3183197 sin diferencias. No hay referencias a ofertas organicas en lib ni en supabase/migrations.
+- Validacion enfocada: 27 pruebas aprobadas. Suite completa flutter test --no-pub --reporter expanded: 238 pruebas aprobadas. Estas pruebas usan respuestas simuladas y no prueban la configuracion de Supabase desplegada ni el telefono.
+Validacion final tras formateo: flutter analyze --no-pub sin incidencias y flutter test --no-pub --reporter expanded con 238 pruebas aprobadas. Los ZIP y cambios preexistentes de archivos generados permanecen fuera del indice.
+Cinco archivos historicos recuperados se conservan literalmente fuera del indice: dos SKILL.md, la guia completa y dos archivos .diff. Sus lineas vacias o espacios originales producen avisos en git diff --cached --check; se preservaron sin modificar. Los dos ZIP tambien permanecen fuera del indice.

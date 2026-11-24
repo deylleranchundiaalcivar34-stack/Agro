@@ -99,19 +99,26 @@ class ProductsRepository {
   /// Lista privada del productor: no filtrar estado para incluir visibles y ocultos.
   Future<List<AgriculturalProduct>> getMyProducts() async {
     final userId = _requireUserId();
-    final profile = await ProfileRepository(supabaseService: _supabaseService)
-        .getCurrentProfile();
+    final profile = await _readOperation(
+      'getMyProducts / perfil y rol',
+      () =>
+          ProfileRepository(supabaseService: _supabaseService)
+              .getCurrentProfile(),
+    );
     if (profile == null || profile.id != userId || profile.role != 'producer') {
       throw const ProductEditException('Esta seccion es para productores.');
     }
-    final rows = await _withOptionalUnit(
-      (select) async => await _supabaseService.client
-          .from('productos')
-          .select(select)
-          .eq('id_productor', userId)
-          .order('created_at', ascending: false),
-    );
-    return rows.map((row) => AgriculturalProduct.fromMap(row)).toList();
+    // Identifica la lectura privada sin registrar el identificador del propietario.
+    return _readOperation('getMyProducts / productos y relaciones', () async {
+      final rows = await _withOptionalUnit(
+        (select) async => await _supabaseService.client
+            .from('productos')
+            .select(select)
+            .eq('id_productor', userId)
+            .order('created_at', ascending: false),
+      );
+      return rows.map((row) => AgriculturalProduct.fromMap(row)).toList();
+    });
   }
 
   /// La misma comprobacion de rol y propiedad protege ambos cambios de visibilidad.
@@ -133,40 +140,87 @@ class ProductsRepository {
     fotografias_producto(id_fotografia, url_fotografia)
   ''';
 
-  // La unidad es opcional para lectura mientras el esquema remoto no la tenga.
-  // No ocultar errores de otras columnas, relaciones ni permisos.
+  // La unidad es opcional en lectura durante el despliegue de migraciones.
+  // Cada reintento retira solo la columna ausente y conserva filtros y relaciones.
   Future<T> _withOptionalUnit<T>(
     Future<T> Function(String select) query,
   ) async {
-    try {
-      return await query('unidad_medida, $_productSelect');
-    } on PostgrestException catch (error) {
-      var code = error.code;
-      var message = error.message;
-      // maybeSingle del SDK puede envolver un error con su estado HTTP y JSON.
-      if (code == '400') {
-        try {
-          final body = jsonDecode(message);
-          if (body is Map &&
-              body['code'] is String &&
-              body['message'] is String) {
-            code = body['code'] as String;
-            message = body['message'] as String;
-          }
-        } on FormatException {
-          // No es un error JSON estructurado; propagar la excepcion original.
+    final optional = ['unidad_medida'];
+    while (true) {
+      try {
+        return await query([...optional, _productSelect].join(', '));
+      } on PostgrestException catch (error) {
+        final (code, message) = _postgrestFields(error);
+        final missing = optional
+            .where(
+              (column) =>
+                  RegExp('column productos\\.$column does not exist')
+                      .hasMatch(message),
+            )
+            .firstOrNull;
+        // No silenciar permisos, relaciones ni otras columnas requeridas.
+        if (code != '42703' || missing == null) rethrow;
+        optional.remove(missing);
+        if (kDebugMode) {
+          debugPrint(
+            '[ProductsRepository] productos.$missing no existe (42703). '
+            'Se consulta sin esa columna; no se modifica el esquema.',
+          );
         }
       }
-      if (code != '42703' || !message.contains('productos.unidad_medida')) {
-        rethrow;
+    }
+  }
+
+  // Recupera solo codigo y mensaje cuando maybeSingle envuelve el error en JSON.
+  static (String?, String) _postgrestFields(PostgrestException error) {
+    if (RegExp(r'^[45]\d{2}$').hasMatch(error.code ?? '')) {
+      try {
+        final body = jsonDecode(error.message);
+        if (body is Map &&
+            body['code'] is String &&
+            body['message'] is String) {
+          return (body['code'] as String, body['message'] as String);
+        }
+      } on FormatException {
+        // Conserva el error original si no es una respuesta JSON estructurada.
       }
-      if (kDebugMode) {
-        debugPrint(
-          '[ProductsRepository] productos.unidad_medida no existe (42703). '
-          'Se consulta sin unidad; no se modifica el esquema.',
-        );
-      }
-      return await query(_productSelect);
+    }
+    return (error.code, error.message);
+  }
+
+  // El diagnostico solo admite codigos y mensajes publicos predefinidos.
+  static void debugReadError(String operation, Object error) {
+    if (!kDebugMode) return;
+    if (error is PostgrestException) {
+      final (rawCode, rawMessage) = _postgrestFields(error);
+      final code = RegExp(r'^[A-Z0-9]{5}$|^[45]\d{2}$').hasMatch(rawCode ?? '')
+          ? rawCode
+          : 'REMOTE_ERROR';
+      final permission = RegExp(
+        r'^permission denied for table (usuarios|productos|categorias_agricolas)(?:\s|$)',
+      ).firstMatch(rawMessage);
+      final message = permission == null
+          ? 'Error remoto de lectura'
+          : 'permission denied for table ${permission.group(1)}';
+      debugPrint('[ProductsRead] $operation: code=$code; message=$message');
+    } else {
+      final code = error is FormatException
+          ? 'CLIENT_RESPONSE'
+          : 'CLIENT_ERROR';
+      debugPrint('[ProductsRead] $operation: code=$code');
+    }
+  }
+
+  // Conserva la excepcion original para que el ViewModel gestione el estado de error.
+  Future<T> _readOperation<T>(
+    String operation,
+    Future<T> Function() action,
+  ) async {
+    try {
+      return await action();
+    } catch (error) {
+      debugReadError(operation, error);
+      rethrow;
     }
   }
 

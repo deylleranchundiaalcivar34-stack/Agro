@@ -1,0 +1,18 @@
+ .../products/data/models/agricultural_product.dart |  21 [32m+[m
+ .../data/models/product_initial_phase.dart         |   8 [32m+[m
+ .../data/repositories/products_repository.dart     |  43 [32m+[m[31m-[m
+ .../products/data/services/product_service.dart    | 144 [32m++++[m[31m-[m
+ .../viewmodels/products_viewmodel.dart             |  47 [32m+[m[31m-[m
+ .../presentation/views/product_create_view.dart    |  57 [32m+[m[31m-[m
+ .../presentation/views/product_detail_view.dart    |   8 [32m+[m
+ .../presentation/views/product_edit_view.dart      |  17 [32m+[m[31m-[m
+ .../presentation/views/products_catalog_view.dart  |   2 [32m+[m[31m-[m
+ .../widgets/organic_recommendations.dart           | 101 [32m++++[m
+ .../widgets/product_delete_button.dart             |   3 [32m+[m[31m-[m
+ .../widgets/product_phase_section.dart             |  83 [32m++[m[31m-[m
+ .../20261112190000_product_initial_phase.sql       |  74 [32m+++[m
+ .../20261112_product_organic_utilization.sql       | 404 [32m++++++++++++++[m
+ ...61112_product_organic_visibility_permission.sql |  32 [32m++[m
+ test/product_initial_phase_test.dart               | 118 [32m+++++[m
+ test/product_organic_utilization_test.dart         | 588 [32m+++++++++++++++++++++[m
+ 17 files changed, 1710 insertions(+), 40 deletions(-)

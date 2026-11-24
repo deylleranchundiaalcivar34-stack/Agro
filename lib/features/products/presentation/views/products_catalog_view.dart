@@ -149,16 +149,23 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
           ),
         ],
       ),
-      // Acceso a la publicacion de preventas para cuentas productoras.
-      floatingActionButton: producer
-          ? Padding(
-              padding: const EdgeInsets.only(bottom: 72),
-              child: FloatingActionButton.extended(
-                onPressed: () => context.go(AppRoutes.productCreate),
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.surface,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Publicar producto'),
+      // Reserva una franja fuera del scroll para no cubrir Reintentar en moviles.
+      bottomNavigationBar: producer
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  heightFactor: 1,
+                  child: FloatingActionButton.extended(
+                    onPressed: () => context.go(AppRoutes.productCreate),
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.surface,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Publicar producto'),
+                  ),
+                ),
               ),
             )
           : null,
