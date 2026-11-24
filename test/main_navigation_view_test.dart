@@ -121,7 +121,7 @@ void main() {
     }
   });
 
-  testWidgets('oculta al bajar y reaparece al subir por el contenido', (
+  testWidgets('mantiene la barra visible al bajar y subir por el contenido', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 640);
@@ -137,20 +137,17 @@ void main() {
       const Offset(0, -320),
     );
     await tester.pumpAndSettle();
-    expect(
-      tester.getSize(find.byKey(const Key('navigation-bar-slot'))).height,
-      0,
-    );
+    // La barra de main permanece visible durante el desplazamiento vertical.
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(tester.getSize(find.byType(NavigationBar)).height, greaterThan(0));
 
     await tester.drag(
       find.byKey(const Key('home-scroll')),
       const Offset(0, 240),
     );
     await tester.pumpAndSettle();
-    expect(
-      tester.getSize(find.byKey(const Key('navigation-bar-slot'))).height,
-      greaterThan(0),
-    );
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(tester.getSize(find.byType(NavigationBar)).height, greaterThan(0));
   });
 
   testWidgets('mantiene navegables los cuatro destinos principales', (
@@ -185,9 +182,11 @@ void main() {
         .position
         .pixels;
 
-    await tester.dragFrom(const Offset(180, 320), const Offset(-120, 0));
+    // Las pestanas de main mantienen la posicion de cada rama.
+    await tester.tap(find.text('Comprar'));
     await tester.pumpAndSettle();
-    await tester.dragFrom(const Offset(60, 320), const Offset(120, 0));
+    expect(_currentPath(router), '/products');
+    await tester.tap(find.text('Inicio'));
     await tester.pumpAndSettle();
 
     expect(_currentPath(router), '/home');
@@ -197,21 +196,26 @@ void main() {
     );
   });
 
-  testWidgets('un deslizamiento a la izquierda avanza un modulo', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(testApp());
-    await tester.dragFrom(const Offset(180, 320), const Offset(-220, 0));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'deslizar a la izquierda no cambia de modulo y Comprar si navega',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(testApp());
+      await tester.dragFrom(const Offset(180, 320), const Offset(-220, 0));
+      await tester.pumpAndSettle();
 
-    expect(_currentPath(router), '/products');
-  });
+      // Los gestos horizontales no cambian de rama en main.
+      expect(_currentPath(router), '/home');
+      await tester.tap(find.text('Comprar'));
+      await tester.pumpAndSettle();
+      expect(_currentPath(router), '/products');
+    },
+  );
 
-  testWidgets('un deslizamiento a la derecha retrocede un modulo', (
+  testWidgets('deslizar a la derecha no cambia de modulo e Inicio si navega', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 640);
@@ -224,6 +228,9 @@ void main() {
     await tester.dragFrom(const Offset(60, 320), const Offset(220, 0));
     await tester.pumpAndSettle();
 
+    expect(_currentPath(router), '/products');
+    await tester.tap(find.text('Inicio'));
+    await tester.pumpAndSettle();
     expect(_currentPath(router), '/home');
   });
 
@@ -305,38 +312,47 @@ void main() {
     expect(_currentPath(router), '/map');
   });
 
-  testWidgets('la pagina sigue el dedo antes de soltar', (tester) async {
-    tester.view.physicalSize = const Size(360, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'la pagina permanece fija durante el gesto y cambia con la pestana',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(testApp());
-    final pageViewFinder = find.byKey(const Key('module-page-view'));
-    expect(pageViewFinder, findsOneWidget);
-    final controller = tester.widget<PageView>(pageViewFinder).controller!;
-    final gesture = await tester.startGesture(tester.getCenter(pageViewFinder));
-    for (var step = 0; step < 4; step++) {
-      await gesture.moveBy(const Offset(-20, 0));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
+      await tester.pumpWidget(testApp());
+      final pageViewFinder = find.byKey(const Key('module-page-view'));
+      expect(pageViewFinder, findsOneWidget);
+      final controller = tester.widget<PageView>(pageViewFinder).controller!;
+      final gesture = await tester.startGesture(
+        tester.getCenter(pageViewFinder),
+      );
+      for (var step = 0; step < 4; step++) {
+        await gesture.moveBy(const Offset(-20, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
 
-    expect(controller.page, greaterThan(0));
-    expect(controller.page, lessThan(0.5));
-    expect(_currentPath(router), '/home');
+      // El gesto no desplaza el PageView de main.
+      expect(controller.page, closeTo(0, 0.01));
+      expect(_currentPath(router), '/home');
 
-    for (var step = 0; step < 6; step++) {
-      await gesture.moveBy(const Offset(-20, 0));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    expect(controller.page, greaterThan(0.45));
-    expect(_currentPath(router), '/products');
+      for (var step = 0; step < 6; step++) {
+        await gesture.moveBy(const Offset(-20, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(controller.page, closeTo(0, 0.01));
+      expect(_currentPath(router), '/home');
 
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(controller.page, closeTo(1, 0.01));
-    expect(tester.takeException(), isNull);
-  });
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(controller.page, closeTo(0, 0.01));
+      await tester.tap(find.text('Comprar'));
+      await tester.pumpAndSettle();
+      expect(_currentPath(router), '/products');
+      expect(controller.page, closeTo(1, 0.01));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 String _currentPath(GoRouter router) =>

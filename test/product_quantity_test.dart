@@ -21,6 +21,9 @@ import 'package:proyecto_agro/features/products/data/services/product_service.da
 import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'package:proyecto_agro/features/products/presentation/views/product_edit_view.dart';
 import 'package:proyecto_agro/features/products/presentation/widgets/product_card.dart';
+import 'package:proyecto_agro/features/favorites/data/repositories/favorites_repository.dart';
+import 'package:proyecto_agro/features/favorites/presentation/viewmodels/favorites_viewmodel.dart';
+import 'package:proyecto_agro/features/favorites/presentation/widgets/favorite_toggle_button.dart';
 
 class QuantitySupabase extends SupabaseService {
   QuantitySupabase(this.testClient);
@@ -379,6 +382,17 @@ void main() {
   testWidgets(
     'la tarjeta muestra preventa, cantidad y cosecha sin desbordar en movil',
     (tester) async {
+      // Se reproduce el contexto de sesion y favoritos de la aplicacion.
+      final auth = AuthViewModel(
+        supabaseService: supabase,
+        profileRepository: ProfileRepository(supabaseService: supabase),
+      );
+      final favorites = FavoritesViewModel(
+        repository: FavoritesRepository(supabaseService: supabase),
+      );
+      addTearDown(auth.dispose);
+      addTearDown(favorites.dispose);
+      row['id_productor'] = 'otro-productor';
       row['fotografias_producto'] = <Object>[];
       row['nombre_producto'] = 'Tomates de cosecha anunciada';
       row['cantidad_disponible'] = 99999999.99;
@@ -389,41 +403,52 @@ void main() {
           for (final scale in [1.0, 1.6, 2.0]) (width, scale),
       ]) {
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: Align(
-                alignment: Alignment.topLeft,
-                child: MediaQuery(
-                  data: MediaQueryData(
-                    size: Size(width, 800),
-                    textScaler: TextScaler.linear(scale),
-                  ),
-                  // Medir y dibujar con el mismo contexto reproduce la altura real del grid.
-                  child: Builder(
-                    builder: (context) {
-                      final product = AgriculturalProduct.fromMap(row);
-                      final imageHeight = ProductCard.imageHeightFor(context);
-                      return SizedBox(
-                        width: width,
-                        height: ProductCard.heightFor(
-                          context,
-                          product,
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthViewModel>.value(value: auth),
+              ChangeNotifierProvider<FavoritesViewModel>.value(
+                value: favorites,
+              ),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: Align(
+                  alignment: Alignment.topLeft,
+                  child: MediaQuery(
+                    data: MediaQueryData(
+                      size: Size(width, 800),
+                      textScaler: TextScaler.linear(scale),
+                    ),
+                    // Medir y dibujar con el mismo contexto reproduce la altura real del grid.
+                    child: Builder(
+                      builder: (context) {
+                        final product = AgriculturalProduct.fromMap(row);
+                        final imageHeight = ProductCard.imageHeightFor(context);
+                        return SizedBox(
                           width: width,
-                          imageHeight: imageHeight,
-                        ),
-                        child: ProductCard(
-                          product: product,
-                          imageHeight: imageHeight,
-                          onTap: () {},
-                        ),
-                      );
-                    },
+                          height: ProductCard.heightFor(
+                            context,
+                            product,
+                            width: width,
+                            imageHeight: imageHeight,
+                          ),
+                          child: ProductCard(
+                            product: product,
+                            imageHeight: imageHeight,
+                            onTap: () {},
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         );
+        expect(tester.takeException(), isNull);
+        expect(find.byType(FavoriteToggleButton), findsOneWidget);
+        expect(find.byType(IconButton), findsOneWidget);
         expect(find.text('Preventa'), findsOneWidget);
         expect(find.text('99999999,99 libras'), findsOneWidget);
         expect(find.text('Cosecha: 15/01/2030'), findsOneWidget);

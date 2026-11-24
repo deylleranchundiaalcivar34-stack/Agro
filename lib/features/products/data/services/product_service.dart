@@ -533,8 +533,9 @@ class ProductService {
         .single();
 
     // Verificar la identidad devuelta antes de asociar una fotografia al registro editado.
-    if (response['id_producto'] != product.idProducto ||
-        response['id_productor'] != userId) {
+    // ProductModel normaliza IDs a String; Postgres puede devolver un ID numérico.
+    if (response['id_producto']?.toString() != product.idProducto ||
+        response['id_productor']?.toString() != userId) {
       throw const ProductEditException(
         'No se pudo confirmar la actualizacion. Revisa la publicacion antes de reintentar.',
       );

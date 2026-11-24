@@ -6,7 +6,7 @@ void main() {
   test('shared interaction durations stay short', () {
     expect(AppDurations.tapFeedback, const Duration(milliseconds: 120));
     expect(AppDurations.stateChange, const Duration(milliseconds: 180));
-    expect(AppDurations.routeTransition, const Duration(milliseconds: 220));
+    expect(AppDurations.routeTransition, const Duration(milliseconds: 180));
   });
 
   testWidgets('motion duration becomes immediate when reduced motion is on', (

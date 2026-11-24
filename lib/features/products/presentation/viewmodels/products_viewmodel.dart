@@ -1,6 +1,7 @@
-// Estado compartido del modulo: catalogo, publicaciones, edicion e intereses de compradores.
+// Estado compartido del modulo: catalogo, publicaciones y edicion de productos.
 
 import '../../data/models/product_initial_phase.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -510,29 +511,6 @@ class ProductsViewModel extends ChangeNotifier {
       return false;
     } catch (_) {
       _errorMessage = 'No se pudo confirmar la eliminacion. Revisa tu conexion y la publicacion. Puedes utilizar «Ocultar producto».';
-      return false;
-    } finally {
-      _isSubmitting = false;
-      notifyListeners();
-    }
-  }
-
-  /// Registra la cantidad proyectada por el comprador y comunica el resultado a la vista.
-  Future<bool> registerInterest({
-    required String productId,
-    required double quantity,
-  }) async {
-    _isSubmitting = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      await _productsRepository.registerInterest(
-        productId: productId,
-        quantity: quantity,
-      );
-      return true;
-    } catch (_) {
-      _errorMessage = 'No se pudo registrar tu interes. Intenta de nuevo.';
       return false;
     } finally {
       _isSubmitting = false;

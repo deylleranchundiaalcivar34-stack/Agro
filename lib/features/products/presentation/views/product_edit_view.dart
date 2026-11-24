@@ -2,15 +2,15 @@
 
 import 'package:flutter/material.dart';
 
-import '../widgets/product_scaffold.dart';
-
 import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../widgets/product_image_picker.dart';
+import '../widgets/product_scaffold.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/product_quantity.dart';
@@ -243,7 +243,7 @@ class _ProductEditViewState extends State<ProductEditView> {
       canPop: !context.watch<ProductsViewModel>().isSubmitting,
       child: ProductScaffold(
         backgroundColor: AppColors.background,
-        appBar: AppBar(title: const Text('Editar publicacion')),
+        appBar: const AgroPageAppBar(title: 'Editar publicacion'),
         body: Consumer<ProductsViewModel>(
           builder: (context, vm, _) => SafeArea(
             child: AbsorbPointer(
@@ -405,39 +405,34 @@ class _ProductEditViewState extends State<ProductEditView> {
           ),
         ),
         // Las acciones respetan el area segura y suben sobre el teclado cuando aparece.
-        bottomNavigationBar: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Consumer<ProductsViewModel>(
-            builder: (context, vm, _) => SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: vm.isSubmitting || _isSelectingImage
-                          ? null
-                          : _submit,
-                      icon: vm.isSubmitting
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.save_outlined),
-                      label: Text(
-                        vm.isSubmitting ? 'Guardando...' : 'Guardar cambios',
-                      ),
+        bottomNavigationBar: Consumer<ProductsViewModel>(
+          builder: (context, vm, _) => SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton.icon(
+                    onPressed: vm.isSubmitting || _isSelectingImage
+                        ? null
+                        : _submit,
+                    icon: vm.isSubmitting
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined),
+                    label: Text(
+                      vm.isSubmitting ? 'Guardando...' : 'Guardar cambios',
                     ),
-                    TextButton(
-                      onPressed: vm.isSubmitting ? null : () => context.pop(),
-                      child: const Text('Cancelar'),
-                    ),
-                  ],
-                ),
+                  ),
+                  TextButton(
+                    onPressed: vm.isSubmitting ? null : () => context.pop(),
+                    child: const Text('Cancelar'),
+                  ),
+                ],
               ),
             ),
           ),
@@ -455,7 +450,7 @@ class _ProductEditViewState extends State<ProductEditView> {
       canPop: !vm.isSubmitting,
       child: ProductScaffold(
         backgroundColor: AppColors.background,
-        appBar: AppBar(title: const Text('Actualizar cantidad')),
+        appBar: const AgroPageAppBar(title: 'Actualizar cantidad'),
         body: SafeArea(
           child: AbsorbPointer(
             absorbing: vm.isSubmitting,

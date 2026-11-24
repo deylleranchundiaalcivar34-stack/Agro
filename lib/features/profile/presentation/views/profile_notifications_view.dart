@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../data/models/profile_notification.dart';
 import '../../data/repositories/profile_notifications_repository.dart';
@@ -21,11 +25,34 @@ class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
   List<ProfileNotification> _notifications = const [];
   bool _loading = true;
   String? _error;
+  StreamSubscription<List<ProfileNotification>>? _subscription;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _subscription = _repository.watchMine().listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _notifications = rows;
+          _loading = false;
+          _error = null;
+        });
+      },
+      onError: (_) {
+        if (!mounted) return;
+        setState(() {
+          _error = 'No pudimos cargar tus notificaciones.';
+          _loading = false;
+        });
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -62,6 +89,8 @@ class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
                 title: item.title,
                 message: item.message,
                 isRead: true,
+                referenceType: item.referenceType,
+                referenceId: item.referenceId,
               )
             else
               item,
@@ -123,9 +152,21 @@ class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
                     ),
                   ),
                   child: ListTile(
-                    onTap: notification.isRead
-                        ? null
-                        : () => _markAsRead(notification),
+                    onTap: () async {
+                      if (!notification.isRead) {
+                        await _markAsRead(notification);
+                      }
+                      if (notification.referenceType == 'solicitud_contacto' &&
+                          context.mounted) {
+                        context.go(AppRoutes.contactRequests);
+                      } else if (notification.referenceType == 'chat' &&
+                          notification.referenceId != null &&
+                          context.mounted) {
+                        context.go(
+                          '${AppRoutes.chatList}/${notification.referenceId}',
+                        );
+                      }
+                    },
                     leading: Icon(
                       notification.isRead
                           ? Icons.notifications_none_rounded

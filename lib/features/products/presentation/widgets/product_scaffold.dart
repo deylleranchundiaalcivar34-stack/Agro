@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 
-/// Estilo limitado a productos: no altera el tema ni la navegacion de otros modulos.
+/// Estilo limitado a productos, sin alterar el tema ni la navegación global.
 class ProductScaffold extends StatelessWidget {
   const ProductScaffold({
     super.key,
@@ -15,6 +15,7 @@ class ProductScaffold extends StatelessWidget {
     this.backgroundColor,
     this.contentMaxWidth = 760,
   });
+
   final PreferredSizeWidget? appBar;
   final Widget? body;
   final Widget? bottomNavigationBar;
@@ -38,6 +39,7 @@ class ProductScaffold extends StatelessWidget {
         EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       ),
     );
+
     Widget constrained(Widget child) => Align(
       alignment: Alignment.topCenter,
       heightFactor: 1,
@@ -46,6 +48,7 @@ class ProductScaffold extends StatelessWidget {
         child: child,
       ),
     );
+
     return Theme(
       data: base.copyWith(
         scaffoldBackgroundColor: AppColors.background,
@@ -117,8 +120,10 @@ class ProductScaffold extends StatelessWidget {
 
 class ProductSectionHeading extends StatelessWidget {
   const ProductSectionHeading(this.title, {super.key, this.subtitle});
+
   final String title;
   final String? subtitle;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 8, bottom: 16),

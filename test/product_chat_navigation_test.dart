@@ -1,55 +1,71 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
-import 'package:proyecto_agro/features/chat/data/repositories/chat_repository.dart';
+import 'package:proyecto_agro/features/chat/data/models/contact_request.dart';
+import 'package:proyecto_agro/features/chat/data/repositories/contact_requests_repository.dart';
 import 'package:proyecto_agro/features/chat/presentation/widgets/contact_producer_button.dart';
+import 'package:proyecto_agro/features/products/data/models/agricultural_product.dart';
 
-class _OpenChats extends ChatRepository {
-  _OpenChats() : super(supabaseService: _FakeSupabaseService());
-  String? openedProduct;
+// La solicitud guarda el producto y la cantidad sin abrir el chat directamente.
+class _Requests extends ContactRequestsRepository {
+  _Requests() : super(supabaseService: SupabaseService());
+  String? productId;
+  double? quantity;
   @override
-  Future<String> openForProduct(String productId) async {
-    openedProduct = productId;
-    return 'chat-123';
+  Future<ContactRequest> create({
+    required String productId,
+    required double quantity,
+    required String initialMessage,
+  }) async {
+    this.productId = productId;
+    this.quantity = quantity;
+    return ContactRequest(
+      id: 'request',
+      productId: productId,
+      buyerId: 'buyer',
+      productName: 'Moras',
+      buyerName: 'Buyer',
+      productUnit: null,
+      quantity: quantity,
+      initialMessage: initialMessage,
+      status: 'pendiente',
+      createdAt: null,
+    );
   }
 }
 
-class _FakeSupabaseService extends SupabaseService {
-  @override
-  Stream<AuthState> get authStateChanges => const Stream.empty();
-}
+const product = AgriculturalProduct(
+  id: 'product-1',
+  producerId: 'producer-1',
+  categoryId: 1,
+  phaseId: 1,
+  name: 'Moras',
+  availableQuantity: 50,
+  unitPrice: 2,
+  isPublished: true,
+  categoryName: 'Frutas',
+  phaseName: 'Preventa',
+);
 
 void main() {
-  testWidgets('contact opens the persisted chat UUID for the product', (
-    tester,
-  ) async {
-    final repository = _OpenChats();
-    final router = GoRouter(
-      initialLocation: '/product',
-      routes: [
-        GoRoute(
-          path: '/product',
-          builder: (_, _) => Scaffold(
-            body: ContactProducerButton(
-              productId: 'product-1',
-              repository: repository,
-            ),
-          ),
+  testWidgets('la consulta se envia antes de abrir un chat', (tester) async {
+    final repository = _Requests();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ContactProducerButton(product: product, repository: repository),
         ),
-        GoRoute(
-          path: '/chat/:roomId',
-          builder: (_, state) =>
-              Scaffold(body: Text('Chat ${state.pathParameters['roomId']}')),
-        ),
-      ],
+      ),
     );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.tap(find.text('Contactar al productor'));
+    await tester.tap(find.text('Consultar al productor'));
     await tester.pumpAndSettle();
-    expect(repository.openedProduct, 'product-1');
-    expect(find.text('Chat chat-123'), findsOneWidget);
+    expect(repository.productId, isNull);
+    await tester.enterText(find.byType(TextFormField).first, '3');
+    await tester.ensureVisible(find.text('Enviar consulta'));
+    await tester.tap(find.text('Enviar consulta'));
+    await tester.pumpAndSettle();
+    expect(repository.productId, 'product-1');
+    expect(repository.quantity, 3);
+    expect(find.textContaining('Consulta enviada'), findsOneWidget);
   });
 }

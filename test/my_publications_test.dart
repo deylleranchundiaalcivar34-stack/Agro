@@ -229,7 +229,11 @@ void main() {
     'crear': const ProductCreateView(),
     'editar': const ProductEditView(productId: 'p0'),
     'cantidad': const ProductEditView(productId: 'p0', quantityOnly: true),
-    'detalle': const ProductDetailView(productId: 'p0'),
+    'detalle': ProductDetailView(
+      productId: 'p0',
+      producerLocation: Future.value(null),
+      producerAvatar: Future.value(null),
+    ),
   }.entries) {
     testWidgets('${entry.key} en movil pequeno con texto ampliado', (
       tester,
@@ -251,6 +255,10 @@ void main() {
       await tester.drag(scroll, const Offset(0, -650));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      if (entry.key == 'detalle') {
+        // El estado completo sigue siendo legible con texto ampliado.
+        expect(find.text('Estado: Visible'), findsOneWidget);
+      }
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
       addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
@@ -279,7 +287,11 @@ void main() {
         await open(
           tester,
           width: 390,
-          page: const ProductDetailView(productId: 'p0'),
+          page: ProductDetailView(
+            productId: 'p0',
+            producerLocation: Future.value(null),
+            producerAvatar: Future.value(null),
+          ),
         );
         final button = find.widgetWithText(
           FilledButton,
