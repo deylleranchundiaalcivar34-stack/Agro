@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../data/repositories/home_summary_repository.dart';
 
+/// Describe un indicador presentado en el inicio.
 class HomeMetricItem {
   final String label;
   final String value;
@@ -17,6 +18,7 @@ class HomeMetricItem {
   });
 }
 
+/// Coordina la carga y el estado del resumen de inicio.
 class HomeViewModel extends ChangeNotifier {
   final SupabaseService supabaseService;
   final Future<HomeSummary> Function() _summaryLoader;

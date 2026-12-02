@@ -1,6 +1,7 @@
 import '../../../../core/network/supabase_service.dart';
 import '../models/user_profile.dart';
 
+/// Consulta y actualiza el perfil de la cuenta activa.
 class ProfileRepository {
   final SupabaseService _supabaseService;
 

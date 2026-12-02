@@ -1,3 +1,4 @@
+/// Agrupa el pronostico actual y diario.
 class WeatherForecast {
   const WeatherForecast({
     required this.temperatureCelsius,
@@ -110,6 +111,7 @@ class WeatherForecast {
       '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 }
 
+/// Representa el pronostico de un dia.
 class WeatherForecastDay {
   const WeatherForecastDay({
     required this.date,

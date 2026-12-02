@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../viewmodels/products_viewmodel.dart';
 
+/// Presenta alternativas de aprovechamiento para el producto.
 class OrganicRecommendations extends StatefulWidget {
   const OrganicRecommendations({super.key, required this.categoryId});
   final int categoryId;
@@ -10,6 +11,7 @@ class OrganicRecommendations extends StatefulWidget {
   State<OrganicRecommendations> createState() => _OrganicRecommendationsState();
 }
 
+/// Carga y actualiza las recomendaciones organicas.
 class _OrganicRecommendationsState extends State<OrganicRecommendations> {
   late Future<List<Map<String, dynamic>>> _recommendations;
   @override

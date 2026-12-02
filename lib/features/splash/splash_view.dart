@@ -10,6 +10,7 @@ import '../../core/widgets/agro_brand_background.dart';
 import '../../core/widgets/agro_logo.dart';
 import '../auth/presentation/viewmodels/auth_viewmodel.dart';
 
+/// Presenta la pantalla inicial durante el arranque.
 class SplashView extends StatefulWidget {
   const SplashView({super.key, this.autoNavigate = true});
 
@@ -18,6 +19,7 @@ class SplashView extends StatefulWidget {
   State<SplashView> createState() => _SplashViewState();
 }
 
+/// Coordina el tiempo y la navegacion de inicio.
 class _SplashViewState extends State<SplashView> {
   @override
   void initState() {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 
+/// Presenta la fotografia publica o una inicial alternativa.
 class PublicProfileAvatar extends StatelessWidget {
   const PublicProfileAvatar({
     super.key,

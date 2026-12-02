@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 
+/// Define las reglas de validacion de contrasenas.
 class PasswordRules {
   const PasswordRules({
     required this.hasMinLength,
@@ -29,6 +30,7 @@ class PasswordRules {
       hasMinLength && hasUppercase && hasLowercase && hasNumber && hasSymbol;
 }
 
+/// Muestra el cumplimiento de las reglas de contrasena.
 class PasswordRulesView extends StatelessWidget {
   const PasswordRulesView({super.key, required this.password});
 
@@ -53,6 +55,7 @@ class PasswordRulesView extends StatelessWidget {
   }
 }
 
+/// Representa visualmente una regla individual.
 class _Rule extends StatelessWidget {
   const _Rule({required this.done, required this.text});
 

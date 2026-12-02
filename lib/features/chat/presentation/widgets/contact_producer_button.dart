@@ -7,6 +7,7 @@ import '../../data/models/contact_request.dart';
 import '../../data/repositories/contact_requests_repository.dart';
 import 'contact_request_form_sheet.dart';
 
+/// Abre el formulario de consulta al productor.
 class ContactProducerButton extends StatefulWidget {
   const ContactProducerButton({
     super.key,
@@ -21,6 +22,7 @@ class ContactProducerButton extends StatefulWidget {
   State<ContactProducerButton> createState() => _ContactProducerButtonState();
 }
 
+/// Coordina la apertura y el resultado de la consulta.
 class _ContactProducerButtonState extends State<ContactProducerButton> {
   late final ContactRequestsRepository _repository =
       widget.repository ??

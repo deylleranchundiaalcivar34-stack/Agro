@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'auth_viewmodel.dart';
 
+/// Gestiona la seleccion del tipo de cuenta en el registro.
 class ProfileSelectionViewModel extends ChangeNotifier {
   final AuthViewModel authViewModel;
 

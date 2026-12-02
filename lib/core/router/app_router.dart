@@ -30,8 +30,43 @@ import '../../features/profile/presentation/views/profile_support_view.dart';
 import '../../features/profile/presentation/views/public_producer_profile_view.dart';
 import '../../features/splash/splash_view.dart';
 import '../../features/main/presentation/views/main_navigation_view.dart';
+import '../../features/admin/presentation/views/admin_dashboard_view.dart';
+import '../../features/admin/presentation/views/admin_users_view.dart';
+import '../../features/admin/presentation/views/admin_products_view.dart';
+import '../../features/admin/presentation/views/admin_categories_view.dart';
+import '../../features/admin/presentation/widgets/admin_navigation.dart';
 
 class AppRouter {
+  /// Resuelve las restricciones de navegación para el rol autenticado.
+  static String? roleRedirect(UserRole role, Uri uri) {
+    final location = uri.path;
+    final adminRoute =
+        location == AppRoutes.adminHome ||
+        location.startsWith('${AppRoutes.adminHome}/');
+    final marketRoute = [
+      AppRoutes.home,
+      AppRoutes.products,
+      AppRoutes.map,
+      AppRoutes.chatList,
+      '/producer',
+      AppRoutes.publicLocation,
+      AppRoutes.profileOrders,
+      AppRoutes.profileFavorites,
+    ].any((path) => location == path || location.startsWith('$path/'));
+    if (role == UserRole.admin && marketRoute) return AppRoutes.adminHome;
+    if (role != UserRole.admin && adminRoute) return AppRoutes.home;
+    if (role != UserRole.producer &&
+        (location == AppRoutes.publicLocation ||
+            location == AppRoutes.productCreate ||
+            (location.startsWith('${AppRoutes.products}/') &&
+                location.endsWith('/edit')) ||
+            (location == AppRoutes.products &&
+                uri.queryParameters['mine'] == 'true'))) {
+      return AppRoutes.products;
+    }
+    return null;
+  }
+
   final AuthViewModel authViewModel;
   final String initialLocation;
 
@@ -60,6 +95,12 @@ class AppRouter {
         (route) => location.startsWith(route),
       );
 
+      // Separa las rutas del mercado de las administrativas por rol autenticado.
+      if (isAuthenticated) {
+        final destination = roleRedirect(authViewModel.selectedRole, state.uri);
+        if (destination != null) return destination;
+      }
+
       if (isAuthenticated &&
           location == AppRoutes.productCreate &&
           authViewModel.selectedRole != UserRole.producer) {
@@ -67,7 +108,9 @@ class AppRouter {
       }
 
       if (isAuthenticated && location == AppRoutes.welcome) {
-        return AppRoutes.home;
+        return authViewModel.selectedRole == UserRole.admin
+            ? AppRoutes.adminHome
+            : AppRoutes.home;
       }
 
       if (!isAuthenticated && !isPublicRoute) {
@@ -78,7 +121,9 @@ class AppRouter {
           ((location == AppRoutes.login &&
                   state.uri.queryParameters['mode'] != 'admin') ||
               location == AppRoutes.register)) {
-        return AppRoutes.home;
+        return authViewModel.selectedRole == UserRole.admin
+            ? AppRoutes.adminHome
+            : AppRoutes.home;
       }
 
       return null;
@@ -87,6 +132,29 @@ class AppRouter {
     refreshListenable: authViewModel,
 
     routes: [
+      // Las cuatro secciones comparten cabecera, menú y barra administrativa.
+      ShellRoute(
+        builder: (context, state, child) =>
+            AdminNavigation(location: state.uri.path, child: child),
+        routes: [
+          GoRoute(
+            path: AppRoutes.adminHome,
+            builder: (_, _) => const AdminDashboardView(),
+          ),
+          GoRoute(
+            path: AppRoutes.adminUsers,
+            builder: (_, _) => const AdminUsersView(),
+          ),
+          GoRoute(
+            path: AppRoutes.adminProducts,
+            builder: (_, _) => const AdminProductsView(),
+          ),
+          GoRoute(
+            path: AppRoutes.adminCategories,
+            builder: (_, _) => const AdminCategoriesView(),
+          ),
+        ],
+      ),
       GoRoute(
         path: AppRoutes.welcome,
         pageBuilder: (context, state) => _fadeTransition(

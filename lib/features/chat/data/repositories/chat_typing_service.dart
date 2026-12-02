@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/network/supabase_service.dart';
 
+/// Gestiona los eventos de escritura de una conversacion.
 class ChatTypingService {
   ChatTypingService({required SupabaseService supabaseService})
     : _service = supabaseService;

@@ -100,6 +100,7 @@ class _PhaseTransitionForm extends StatefulWidget {
   State<_PhaseTransitionForm> createState() => _PhaseTransitionFormState();
 }
 
+/// Gestiona los datos y confirmaciones de la transicion comercial.
 class _PhaseTransitionFormState extends State<_PhaseTransitionForm> {
   final _key = GlobalKey<FormState>();
   late final TextEditingController _quantity;
@@ -363,6 +364,7 @@ class _PhaseTransitionFormState extends State<_PhaseTransitionForm> {
   }
 }
 
+/// Solicita confirmacion para pasar a aprovechamiento organico.
 class _OrganicTransitionDialog extends StatefulWidget {
   const _OrganicTransitionDialog({required this.product});
   final AgriculturalProduct product;
@@ -371,6 +373,7 @@ class _OrganicTransitionDialog extends StatefulWidget {
       _OrganicTransitionDialogState();
 }
 
+/// Controla la confirmacion y el resultado del cambio de fase.
 class _OrganicTransitionDialogState extends State<_OrganicTransitionDialog> {
   bool _working = false;
   String? _error;

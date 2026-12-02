@@ -1,3 +1,4 @@
+/// Representa un mensaje de una conversacion.
 class ChatMessage {
   const ChatMessage({
     required this.id,

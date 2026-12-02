@@ -11,6 +11,7 @@ import '../../data/repositories/chat_repository.dart';
 import 'contact_requests_view.dart';
 import '../../utils/chat_timestamp_formatter.dart';
 
+/// Presenta las conversaciones disponibles para la cuenta.
 class ChatListView extends StatefulWidget {
   const ChatListView({
     super.key,
@@ -23,6 +24,7 @@ class ChatListView extends StatefulWidget {
   State<ChatListView> createState() => _ChatListViewState();
 }
 
+/// Carga y actualiza la lista de conversaciones.
 class _ChatListViewState extends State<ChatListView> {
   ModuleRefreshRegistry? _refreshRegistry;
   late final ChatRepository _repository =

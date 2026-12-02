@@ -17,6 +17,7 @@ import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../data/models/public_producer_location.dart';
 import '../../data/repositories/public_location_repository.dart';
 
+/// Agrupa los datos de un productor para el mapa.
 class ProducerMapEntry {
   const ProducerMapEntry(this.location, this.products);
   final PublicProducerLocation location;
@@ -65,6 +66,7 @@ class ProducerMapEntry {
   }
 }
 
+/// Agrupa productores cercanos para su representacion en el mapa.
 class ProducerMapCluster {
   const ProducerMapCluster({required this.entries, required this.point});
 
@@ -174,6 +176,7 @@ class ProducerMapCluster {
   }
 }
 
+/// Presenta el mapa y las ubicaciones publicas disponibles.
 class MapView extends StatefulWidget {
   const MapView({
     super.key,
@@ -189,6 +192,7 @@ class MapView extends StatefulWidget {
   State<MapView> createState() => _MapViewState();
 }
 
+/// Coordina la carga, filtros e interacciones del mapa.
 class _MapViewState extends State<MapView> {
   ModuleRefreshRegistry? _refreshRegistry;
   final _service = SupabaseService();

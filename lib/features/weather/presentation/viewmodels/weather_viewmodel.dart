@@ -5,6 +5,7 @@ import '../../../map/data/repositories/public_location_repository.dart';
 import '../../data/models/weather_forecast.dart';
 import '../../data/repositories/open_meteo_weather_repository.dart';
 
+/// Gestiona la carga y el estado del pronostico.
 class WeatherViewModel extends ChangeNotifier {
   WeatherViewModel({
     required this.locationRepository,

@@ -1,6 +1,7 @@
 // Pantalla de alta: recoge datos y fotografia, valida y solicita publicar una preventa.
 
 import '../../data/models/product_initial_phase.dart';
+
 import 'package:flutter/material.dart';
 
 import '../widgets/product_scaffold.dart';
@@ -31,6 +32,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   // Controladores, seleccion de unidad/categoria y fotografia pendiente de subir.
   final _key = GlobalKey<FormState>();
   final _name = TextEditingController();
+  final _description = TextEditingController();
   final _quantity = TextEditingController();
   final _price = TextEditingController();
   ProductInitialPhase _initialPhase = ProductInitialPhase.preorder;
@@ -52,6 +54,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   void dispose() {
     // Libera los controladores asociados a los campos de texto.
     _name.dispose();
+    _description.dispose();
     _quantity.dispose();
     _price.dispose();
     super.dispose();
@@ -88,6 +91,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     final ok = await context.read<ProductsViewModel>().createPreorderProduct(
       initialPhase: _initialPhase,
       name: _name.text,
+      description: _description.text,
       image: _selectedImage,
       categoryId: _category!,
       quantity: double.parse(_quantity.text.replaceAll(',', '.')),
@@ -212,6 +216,22 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   onChanged: vm.catalogueStatus == ProductsStatus.loading
                       ? null
                       : (value) => setState(() => _category = value),
+                ),
+                const SizedBox(height: 16),
+                // La descripción es opcional y se comparte entre ambas fases iniciales.
+                TextFormField(
+                  controller: _description,
+                  minLines: 2,
+                  maxLines: 5,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                    labelText: 'Descripción del producto',
+                    helperText: 'Describe las características, calidad o condiciones de tu producto',
+                    helperMaxLines: 3,
+                  ),
+                  validator: (value) => (value?.runes.length ?? 0) > 500
+                      ? 'Máximo 500 caracteres.'
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 // Cantidad y unidad comparten la validacion con el formulario de edicion.

@@ -1,3 +1,4 @@
+/// Representa una solicitud de contacto y su estado.
 class ContactRequest {
   const ContactRequest({
     required this.id,

@@ -18,6 +18,7 @@ class ProductDeleteException implements Exception {
   const ProductDeleteException();
 }
 
+/// Comunica un fallo de la eliminacion definitiva protegida.
 class ProductPermanentDeleteException implements Exception {
   const ProductPermanentDeleteException(this.message);
   final String message;
@@ -395,6 +396,12 @@ class ProductService {
 
   /// Valida unidad y cantidad antes de insertar los campos del producto.
   Future<ProductModel> createProduct(ProductModel product) async {
+    // Evita enviar una descripción que la restricción de PostgreSQL rechazaría.
+    if ((product.descripcion?.runes.length ?? 0) > 500) {
+      throw const ProductEditException(
+        'La descripción admite hasta 500 caracteres.',
+      );
+    }
     if (product.unidadMedida == null) {
       throw const ProductEditException('Selecciona la unidad de medida.');
     }
@@ -489,6 +496,11 @@ class ProductService {
     ProductModel product, {
     XFile? image,
   }) async {
+    if ((product.descripcion?.runes.length ?? 0) > 500) {
+      throw const ProductEditException(
+        'La descripción admite hasta 500 caracteres.',
+      );
+    }
     if (product.idProducto == null) {
       throw Exception('El producto no tiene un identificador.');
     }

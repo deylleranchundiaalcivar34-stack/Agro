@@ -10,6 +10,7 @@ import '../../../../core/widgets/agro_logo.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/profile_selection_viewmodel.dart';
 
+/// Permite elegir el tipo de cuenta.
 class ProfileSelectionView extends StatelessWidget {
   const ProfileSelectionView({super.key});
 
@@ -24,6 +25,7 @@ class ProfileSelectionView extends StatelessWidget {
   }
 }
 
+/// Agrupa el contenido y las opciones de seleccion de perfil.
 class _ProfileSelectionContent extends StatelessWidget {
   const _ProfileSelectionContent();
 
@@ -268,6 +270,7 @@ class _ProfileSelectionContent extends StatelessWidget {
   }
 }
 
+/// Agrupa los datos necesarios para mostrar una opcion de perfil.
 class _ProfileOptionData {
   final UserRole role;
   final String title;
@@ -282,6 +285,7 @@ class _ProfileOptionData {
   });
 }
 
+/// Presenta una opcion seleccionable de tipo de cuenta.
 class _ProfileSelectableCard extends StatefulWidget {
   final _ProfileOptionData data;
   final bool isSelected;
@@ -297,6 +301,7 @@ class _ProfileSelectableCard extends StatefulWidget {
   State<_ProfileSelectableCard> createState() => _ProfileSelectableCardState();
 }
 
+/// Controla la interaccion visual de la opcion de perfil.
 class _ProfileSelectableCardState extends State<_ProfileSelectableCard> {
   bool _isPressed = false;
 
@@ -436,6 +441,7 @@ class _ProfileSelectableCardState extends State<_ProfileSelectableCard> {
   }
 }
 
+/// Anima la respuesta visual al pulsar un elemento.
 class _PressableFeedback extends StatefulWidget {
   final Widget child;
   final VoidCallback? onTap;
@@ -451,6 +457,7 @@ class _PressableFeedback extends StatefulWidget {
   State<_PressableFeedback> createState() => _PressableFeedbackState();
 }
 
+/// Mantiene el estado visual de pulsacion.
 class _PressableFeedbackState extends State<_PressableFeedback> {
   bool _isPressed = false;
 

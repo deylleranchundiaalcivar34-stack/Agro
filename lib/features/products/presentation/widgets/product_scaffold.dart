@@ -118,6 +118,7 @@ class ProductScaffold extends StatelessWidget {
   }
 }
 
+/// Presenta el titulo y la descripcion de una seccion de productos.
 class ProductSectionHeading extends StatelessWidget {
   const ProductSectionHeading(this.title, {super.key, this.subtitle});
 

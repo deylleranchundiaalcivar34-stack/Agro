@@ -1,3 +1,4 @@
+/// Representa los datos de contacto que son publicos.
 class PublicContactProfile {
   const PublicContactProfile({
     required this.userId,

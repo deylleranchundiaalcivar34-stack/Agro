@@ -36,6 +36,7 @@ class ProductsCatalogView extends StatefulWidget {
   State<ProductsCatalogView> createState() => _ProductsCatalogViewState();
 }
 
+/// Gestiona los filtros y la carga de publicaciones.
 class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   ModuleRefreshRegistry? _refreshRegistry;
   // Filtros locales: escribir o cambiar categoria no realiza otra consulta a Supabase.

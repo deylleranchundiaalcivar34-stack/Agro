@@ -22,6 +22,7 @@ class ProductDeleteButton extends StatefulWidget {
   State<ProductDeleteButton> createState() => _ProductDeleteButtonState();
 }
 
+/// Gestiona la confirmacion y el cambio de visibilidad.
 class _ProductDeleteButtonState extends State<ProductDeleteButton> {
   // Evita abrir mas de un dialogo de confirmacion al pulsar repetidamente.
   bool _confirming = false;

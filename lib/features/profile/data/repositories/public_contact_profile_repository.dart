@@ -2,6 +2,7 @@ import '../../../../core/network/supabase_service.dart';
 import '../models/ecuador_mobile_phone.dart';
 import '../models/public_contact_profile.dart';
 
+/// Consulta perfiles de contacto publicos.
 class PublicContactProfileRepository {
   PublicContactProfileRepository({required SupabaseService supabaseService})
     : _service = supabaseService;

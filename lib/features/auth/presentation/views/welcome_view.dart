@@ -8,6 +8,7 @@ import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_brand_background.dart';
 import '../../../../core/widgets/agro_logo.dart';
 
+/// Presenta la bienvenida y los accesos de la aplicacion.
 class WelcomeView extends StatefulWidget {
   const WelcomeView({super.key});
 
@@ -15,6 +16,7 @@ class WelcomeView extends StatefulWidget {
   State<WelcomeView> createState() => _WelcomeViewState();
 }
 
+/// Coordina las frases y el ciclo de vida de la bienvenida.
 class _WelcomeViewState extends State<WelcomeView> with WidgetsBindingObserver {
   static const _autoAdvanceInterval = Duration(seconds: 5);
   static const _phraseTransitionDuration = Duration(milliseconds: 260);
@@ -262,6 +264,7 @@ class _WelcomeViewState extends State<WelcomeView> with WidgetsBindingObserver {
   );
 }
 
+/// Presenta la marca en la pantalla de bienvenida.
 class _BrandHeader extends StatelessWidget {
   const _BrandHeader();
 
@@ -324,6 +327,7 @@ class _BrandHeader extends StatelessWidget {
   );
 }
 
+/// Muestra una frase de bienvenida.
 class _WelcomePhrase extends StatelessWidget {
   const _WelcomePhrase({required this.message, required this.icon});
 
@@ -363,6 +367,7 @@ class _WelcomePhrase extends StatelessWidget {
   );
 }
 
+/// Indica la frase visible del carrusel.
 class _PageIndicator extends StatelessWidget {
   const _PageIndicator({
     required this.index,

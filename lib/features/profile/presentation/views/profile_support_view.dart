@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/profile_subpage.dart';
 
+/// Presenta las opciones de ayuda y soporte.
 class ProfileSupportView extends StatelessWidget {
   const ProfileSupportView({super.key});
 

@@ -29,6 +29,7 @@ class ProductPermanentDeleteButton extends StatefulWidget {
       _ProductPermanentDeleteButtonState();
 }
 
+/// Coordina la confirmacion de eliminacion definitiva.
 class _ProductPermanentDeleteButtonState
     extends State<ProductPermanentDeleteButton> {
   bool _confirming = false;
@@ -131,6 +132,7 @@ class _PermanentDeleteDialog extends StatefulWidget {
   State<_PermanentDeleteDialog> createState() => _PermanentDeleteDialogState();
 }
 
+/// Valida la confirmacion solicitada para eliminar.
 class _PermanentDeleteDialogState extends State<_PermanentDeleteDialog> {
   String _typedName = '';
   @override

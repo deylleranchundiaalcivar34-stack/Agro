@@ -1,6 +1,7 @@
 import '../../../../core/network/supabase_service.dart';
 import '../models/ecuador_mobile_phone.dart';
 
+/// Consulta y actualiza datos privados de contacto.
 class PrivateContactProfileRepository {
   PrivateContactProfileRepository({required SupabaseService supabaseService})
     : _service = supabaseService;

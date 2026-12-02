@@ -307,6 +307,7 @@ class ProductsViewModel extends ChangeNotifier {
   Future<bool> createPreorderProduct({
     ProductInitialPhase initialPhase = ProductInitialPhase.preorder,
     required String name,
+    String? description,
     XFile? image,
     required int categoryId,
     required double quantity,
@@ -325,6 +326,7 @@ class ProductsViewModel extends ChangeNotifier {
       await _productsRepository.createPreorderProduct(
         initialPhase: initialPhase,
         name: name,
+        description: description,
         image: image,
         categoryId: categoryId,
         quantity: quantity,
@@ -447,6 +449,7 @@ class ProductsViewModel extends ChangeNotifier {
   Future<bool> updateProduct({
     required String productId,
     required String name,
+    String? description,
     required int categoryId,
     required double quantity,
     required double price,
@@ -464,6 +467,7 @@ class ProductsViewModel extends ChangeNotifier {
       await _productsRepository.updateProduct(
         productId: productId,
         name: name,
+        description: description,
         categoryId: categoryId,
         quantity: quantity,
         price: price,

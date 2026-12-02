@@ -1,3 +1,4 @@
+/// Representa una linea de un pedido.
 class ProfileOrderLine {
   const ProfileOrderLine({required this.name, required this.quantity});
 
@@ -14,6 +15,7 @@ class ProfileOrderLine {
   }
 }
 
+/// Agrupa los datos y lineas de un pedido.
 class ProfileOrder {
   const ProfileOrder({
     required this.id,

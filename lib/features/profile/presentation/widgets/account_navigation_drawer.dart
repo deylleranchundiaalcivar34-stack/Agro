@@ -9,6 +9,7 @@ import '../../../../core/constants/app_routes.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'public_profile_avatar.dart';
 
+/// Presenta los accesos de la cuenta en el menu lateral.
 class AccountNavigationDrawer extends StatelessWidget {
   const AccountNavigationDrawer({super.key});
 

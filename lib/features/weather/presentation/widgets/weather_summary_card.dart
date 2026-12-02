@@ -11,6 +11,7 @@ import '../../data/models/weather_forecast.dart';
 import '../../data/repositories/open_meteo_weather_repository.dart';
 import '../viewmodels/weather_viewmodel.dart';
 
+/// Presenta un resumen del clima disponible.
 class WeatherSummaryCard extends StatelessWidget {
   const WeatherSummaryCard({super.key});
 
@@ -26,6 +27,7 @@ class WeatherSummaryCard extends StatelessWidget {
   );
 }
 
+/// Compone el contenido de la tarjeta de clima.
 class _WeatherSummaryCardContent extends StatelessWidget {
   const _WeatherSummaryCardContent();
 
@@ -138,6 +140,7 @@ class _WeatherSummaryCardContent extends StatelessWidget {
   }
 }
 
+/// Solicita una ubicacion para consultar el clima.
 class _LocationRequired extends StatelessWidget {
   const _LocationRequired({required this.onTap});
 
@@ -160,6 +163,7 @@ class _LocationRequired extends StatelessWidget {
   );
 }
 
+/// Presenta los datos del pronostico.
 class _ForecastContent extends StatelessWidget {
   const _ForecastContent({
     required this.forecast,
@@ -308,6 +312,7 @@ class _ForecastContent extends StatelessWidget {
   };
 }
 
+/// Informa que el pronostico no esta disponible.
 class _Unavailable extends StatelessWidget {
   const _Unavailable({required this.message, required this.onRetry});
 

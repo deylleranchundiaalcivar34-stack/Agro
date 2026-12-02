@@ -13,6 +13,7 @@ import '../../../profile/presentation/widgets/public_profile_avatar.dart';
 
 typedef ModuleRefreshCallback = Future<void> Function();
 
+/// Registra las acciones de actualizacion de cada modulo.
 class ModuleRefreshRegistry {
   final Map<String, ModuleRefreshCallback> _callbacks = {};
 
@@ -27,6 +28,7 @@ class ModuleRefreshRegistry {
   }
 }
 
+/// Comparte el registro de actualizacion con las vistas hijas.
 class ModuleRefreshScope extends InheritedWidget {
   const ModuleRefreshScope({
     super.key,
@@ -44,6 +46,7 @@ class ModuleRefreshScope extends InheritedWidget {
       !identical(registry, oldWidget.registry);
 }
 
+/// Agrupa los datos de la cabecera de una conversacion.
 class ChatRoomHeaderData {
   const ChatRoomHeaderData({
     required this.name,
@@ -60,6 +63,7 @@ class ChatRoomHeaderData {
   final VoidCallback? onOpenContact;
 }
 
+/// Publica los cambios de la cabecera de conversacion.
 class ChatRoomHeaderController extends ValueNotifier<ChatRoomHeaderData?> {
   ChatRoomHeaderController() : super(null);
 
@@ -73,6 +77,7 @@ class ChatRoomHeaderController extends ValueNotifier<ChatRoomHeaderData?> {
   }
 }
 
+/// Comparte el controlador de cabecera con la conversacion.
 class ChatRoomHeaderScope extends InheritedWidget {
   const ChatRoomHeaderScope({
     super.key,
@@ -90,6 +95,7 @@ class ChatRoomHeaderScope extends InheritedWidget {
       !identical(controller, oldWidget.controller);
 }
 
+/// Presenta la navegacion principal y sus destinos.
 class MainNavigationView extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
   final String locationPath;
@@ -120,6 +126,7 @@ class AnimatedBranchContainer extends StatefulWidget {
       _AnimatedBranchContainerState();
 }
 
+/// Sincroniza la pagina visible con la rama de navegacion.
 class _AnimatedBranchContainerState extends State<AnimatedBranchContainer> {
   late final PageController _pageController = PageController(
     initialPage: widget.navigationShell.currentIndex,
@@ -131,6 +138,7 @@ class _AnimatedBranchContainerState extends State<AnimatedBranchContainer> {
     _syncPageToBranch();
   }
 
+  /// Sincroniza la pagina con la rama seleccionada y respeta reducir movimiento.
   void _syncPageToBranch() {
     if (!_pageController.hasClients) return;
 
@@ -183,6 +191,7 @@ class _AnimatedBranchContainerState extends State<AnimatedBranchContainer> {
   );
 }
 
+/// Gestiona los destinos y las cabeceras de navegacion.
 class _MainNavigationViewState extends State<MainNavigationView> {
   final _refreshRegistry = ModuleRefreshRegistry();
   final _chatHeaderController = ChatRoomHeaderController();
@@ -229,6 +238,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     _ => 'Agro+',
   };
 
+  /// Solicita la actualizacion del modulo activo.
   Future<void> _refreshCurrentModule() async {
     final module = switch (widget.navigationShell.currentIndex) {
       0 => AppRoutes.home,
@@ -254,6 +264,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     super.dispose();
   }
 
+  /// Cambia la rama mediante el destino seleccionado.
   void _onTabSelected(int index) {
     widget.navigationShell.goBranch(
       index,

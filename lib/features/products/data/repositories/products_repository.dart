@@ -133,7 +133,7 @@ class ProductsRepository {
   // Campos y alias comunes del catalogo y detalle; las fotografias son una relacion hija.
   static const _productSelect = '''
     id_producto, id_productor, id_categoria, id_fase_actual,
-    nombre_producto, cantidad_disponible, precio_unitario,
+    nombre_producto, descripcion, cantidad_disponible, precio_unitario,
     fecha_estimada_cosecha, estado_publicacion,
     categoria:categorias_agricolas(nombre_categoria),
     fase:fases_comercializacion(nombre_fase),
@@ -329,6 +329,7 @@ class ProductsRepository {
   Future<void> updateProduct({
     required String productId,
     required String name,
+    String? description,
     required int categoryId,
     required double quantity,
     required double price,
@@ -345,6 +346,11 @@ class ProductsRepository {
     if (unit == null) {
       throw const ProductEditException('Selecciona la unidad de medida.');
     }
+    if (description != null && description.runes.length > 500) {
+      throw const ProductEditException(
+        'La descripción admite hasta 500 caracteres.',
+      );
+    }
     final service = ProductService(
       supabaseService: _supabaseService,
       storageService: _storageService,
@@ -353,9 +359,11 @@ class ProductsRepository {
     if (current.idProductor != userId) {
       throw const ProductEditException('Solo puedes editar tus publicaciones.');
     }
-    await service.updateProduct(
+    final updated = await service.updateProduct(
       current.copyWith(
         nombreProducto: name,
+        descripcion: description?.trim(),
+        clearDescripcion: description != null && description.trim().isEmpty,
         idCategoria: categoryId,
         cantidadDisponible: quantity,
         unidadMedida: unit,
@@ -366,12 +374,18 @@ class ProductsRepository {
       ),
       image: image,
     );
+    // Confirma el texto devuelto para no anunciar un guardado que no se conservó.
+    if (description != null &&
+        updated.descripcion != (description.trim().isEmpty ? null : description.trim())) {
+      throw const ProductEditException('No se pudo confirmar la descripción. Revisa la publicación.');
+    }
   }
 
   /// Valida, resuelve la fase inicial, sube la imagen y registra producto y URL en ese orden.
   Future<void> createPreorderProduct({
     ProductInitialPhase initialPhase = ProductInitialPhase.preorder,
     required String name,
+    String? description,
     required int categoryId,
     required double quantity,
     required double price,
@@ -390,6 +404,11 @@ class ProductsRepository {
     if (name.trim().length < 3 || !price.isFinite || price < 0) {
       throw const ProductPublicationException(
         'Revisa el nombre y el precio del producto.',
+      );
+    }
+    if (description != null && description.runes.length > 500) {
+      throw const ProductPublicationException(
+        'La descripción admite hasta 500 caracteres.',
       );
     }
     if (unit == null) {
@@ -436,6 +455,9 @@ class ProductsRepository {
             'id_categoria': categoryId,
             'id_fase_actual': phase['id_fase'],
             'nombre_producto': name.trim(),
+            'descripcion': description == null || description.trim().isEmpty
+                ? null
+                : description.trim(),
             'cantidad_disponible': quantity,
             'unidad_medida': unit.value,
             'precio_unitario': price,
@@ -448,10 +470,16 @@ class ProductsRepository {
                     .first,
             'estado_publicacion': true,
           })
-          .select('id_producto')
+          .select('id_producto, descripcion')
           .single();
 
       productId = product['id_producto'].toString();
+      final expectedDescription = description == null || description.trim().isEmpty ? null : description.trim();
+      if (expectedDescription != null && product['descripcion'] != expectedDescription) {
+        throw ProductPublicationException('El producto se guardó, pero no se pudo confirmar la descripción. Revisa la publicación.', productId: productId);
+      }
+    } on ProductPublicationException {
+      rethrow;
     } catch (_) {
       throw const ProductPublicationException(
         'No se pudo confirmar la creacion del producto. Revisa tus publicaciones antes de reintentar.',

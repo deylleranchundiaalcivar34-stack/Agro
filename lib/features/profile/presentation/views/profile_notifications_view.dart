@@ -10,6 +10,7 @@ import '../../data/models/profile_notification.dart';
 import '../../data/repositories/profile_notifications_repository.dart';
 import '../widgets/profile_subpage.dart';
 
+/// Presenta las notificaciones de la cuenta.
 class ProfileNotificationsView extends StatefulWidget {
   const ProfileNotificationsView({super.key});
 
@@ -18,6 +19,7 @@ class ProfileNotificationsView extends StatefulWidget {
       _ProfileNotificationsViewState();
 }
 
+/// Gestiona la carga y lectura de notificaciones.
 class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
   late final _repository = ProfileNotificationsRepository(
     supabaseService: SupabaseService(),
@@ -193,6 +195,7 @@ class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
   );
 }
 
+/// Presenta un mensaje para un estado de la pantalla.
 class _MessageState extends StatelessWidget {
   const _MessageState({required this.icon, required this.message, this.action});
 

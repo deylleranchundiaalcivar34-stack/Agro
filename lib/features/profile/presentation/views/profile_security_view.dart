@@ -7,6 +7,7 @@ import '../../../auth/presentation/widgets/password_rules.dart';
 import '../../data/services/local_biometric_lock.dart';
 import '../widgets/profile_subpage.dart';
 
+/// Presenta las opciones de seguridad de la cuenta.
 class ProfileSecurityView extends StatefulWidget {
   const ProfileSecurityView({super.key});
 
@@ -14,6 +15,7 @@ class ProfileSecurityView extends StatefulWidget {
   State<ProfileSecurityView> createState() => _ProfileSecurityViewState();
 }
 
+/// Gestiona las acciones de seguridad disponibles.
 class _ProfileSecurityViewState extends State<ProfileSecurityView> {
   final _formKey = GlobalKey<FormState>();
   final _currentPassword = TextEditingController();

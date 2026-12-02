@@ -44,6 +44,7 @@ class ProductDetailView extends StatefulWidget {
   State<ProductDetailView> createState() => _ProductDetailViewState();
 }
 
+/// Carga el detalle y lo actualiza tras cambios confirmados.
 class _ProductDetailViewState extends State<ProductDetailView> {
   // La misma Future se conserva entre reconstrucciones para no repetir consultas involuntarias.
   late Future<AgriculturalProduct?> _product;
@@ -136,6 +137,7 @@ class _Detail extends StatefulWidget {
   State<_Detail> createState() => _DetailState();
 }
 
+/// Compone la informacion y acciones disponibles para el producto.
 class _DetailState extends State<_Detail> {
   late final Future<PublicProducerLocation?> _producerLocation =
       widget.producerLocation ??
@@ -238,6 +240,7 @@ class _DetailState extends State<_Detail> {
   }
 }
 
+/// Presenta las fotografias y la accion de favoritos.
 class _ProductGallery extends StatelessWidget {
   const _ProductGallery({required this.product, required this.isOwner});
   final AgriculturalProduct product;
@@ -334,6 +337,7 @@ class _ProductGallery extends StatelessWidget {
   }
 }
 
+/// Presenta el nombre, categoria y fase del producto.
 class _ProductHeading extends StatelessWidget {
   const _ProductHeading({required this.product});
   final AgriculturalProduct product;
@@ -365,6 +369,13 @@ class _ProductHeading extends StatelessWidget {
           color: AppColors.textPrimary,
         ),
       ),
+      // La sección solo aparece cuando existe texto informado por el productor.
+      if (product.description?.trim().isNotEmpty == true) ...[
+        const SizedBox(height: 12),
+        Text('Descripción', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Text(product.description!),
+      ],
       const SizedBox(height: 4),
       Row(
         children: [
@@ -385,6 +396,7 @@ class _ProductHeading extends StatelessWidget {
   );
 }
 
+/// Agrupa cantidad, precio y fecha estimada del producto.
 class _ProductFacts extends StatelessWidget {
   const _ProductFacts({required this.product});
   final AgriculturalProduct product;
@@ -428,6 +440,7 @@ class _ProductFacts extends StatelessWidget {
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 }
 
+/// Presenta un dato del producto en una tarjeta.
 class _FactCard extends StatelessWidget {
   const _FactCard({
     required this.icon,
@@ -472,6 +485,7 @@ class _FactCard extends StatelessWidget {
   );
 }
 
+/// Presenta la etiqueta y el valor de un dato.
 class _FactText extends StatelessWidget {
   const _FactText({
     required this.label,
@@ -507,6 +521,7 @@ class _FactText extends StatelessWidget {
   );
 }
 
+/// Presenta la informacion publica disponible del productor.
 class _ProducerCard extends StatelessWidget {
   const _ProducerCard({
     required this.location,
@@ -603,6 +618,7 @@ class _ProducerCard extends StatelessWidget {
   }
 }
 
+/// Agrupa las acciones de gestion del productor propietario.
 class _OwnerActions extends StatelessWidget {
   const _OwnerActions({
     required this.product,
@@ -663,6 +679,7 @@ class _OwnerActions extends StatelessWidget {
   );
 }
 
+/// Presenta la consulta al productor para publicaciones disponibles.
 class _ContactFooter extends StatelessWidget {
   const _ContactFooter({required this.product});
   final AgriculturalProduct product;

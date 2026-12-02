@@ -12,6 +12,7 @@ import '../models/chat_conversation.dart';
 import '../models/chat_message.dart';
 import '../../../products/data/services/product_storage_service.dart';
 
+/// Comunica un fallo de las operaciones de conversacion.
 class ChatFailure implements Exception {
   const ChatFailure(this.message);
   final String message;
@@ -19,6 +20,7 @@ class ChatFailure implements Exception {
   String toString() => message;
 }
 
+/// Accede a conversaciones y mensajes de la cuenta.
 class ChatRepository {
   ChatRepository({required SupabaseService supabaseService})
     : _service = supabaseService,
@@ -92,6 +94,7 @@ class ChatRepository {
     }
   }
 
+  /// Abre o recupera la conversacion asociada al producto.
   Future<String> openForProduct(String productId) async {
     if (productId.isEmpty) {
       throw const ChatFailure('El producto no es valido.');
@@ -196,6 +199,7 @@ class ChatRepository {
     return enriched;
   }
 
+  /// Consulta una conversacion accesible para la cuenta.
   Future<ChatConversation?> get(String chatId) async {
     final row = await _service.client
         .from('chats_negociacion')
@@ -296,6 +300,7 @@ class ChatRepository {
     return messages;
   }
 
+  /// Envia un mensaje de texto a la conversacion.
   Future<ChatMessage> send(String chatId, String content) async {
     final cleaned = cleanMessage(content);
     try {
@@ -322,6 +327,7 @@ class ChatRepository {
     }
   }
 
+  /// Envia una imagen a la conversacion.
   Future<ChatMessage> sendImage(String chatId, XFile image) async {
     final userId = currentUserId;
     final bytes = await image.readAsBytes();
@@ -398,6 +404,7 @@ class ChatRepository {
         return DateTime.tryParse(rows.first['leido_hasta'] as String? ?? '');
       });
 
+  /// Actualiza el punto de lectura de la conversacion.
   Future<void> markRead(String chatId, DateTime readThrough) async {
     final userId = currentUserId;
     await _service.client.from('chats_lecturas').upsert({

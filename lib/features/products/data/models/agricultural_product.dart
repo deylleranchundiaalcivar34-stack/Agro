@@ -48,6 +48,7 @@ class AgriculturalProduct {
     required this.categoryName,
     required this.phaseName,
     this.estimatedHarvestDate,
+    this.description,
     this.imagenUrl,
     this.fotografias = const [],
   });
@@ -60,6 +61,8 @@ class AgriculturalProduct {
   final int categoryId;
   final int phaseId;
   final String name;
+  // La descripción opcional también se conserva en las copias de fase.
+  final String? description;
   final double availableQuantity;
   final double unitPrice;
   final bool isPublished;
@@ -73,6 +76,7 @@ class AgriculturalProduct {
     categoryId: categoryId,
     phaseId: phaseId,
     name: name,
+    description: description,
     availableQuantity: availableQuantity,
     unitPrice: unitPrice,
     isPublished: visible,
@@ -95,6 +99,7 @@ class AgriculturalProduct {
     categoryId: categoryId,
     phaseId: phaseId,
     name: name,
+    description: description,
     availableQuantity: quantity,
     unitPrice: price,
     unit: unit,
@@ -117,6 +122,7 @@ class AgriculturalProduct {
     categoryId: categoryId,
     phaseId: phaseId,
     name: name,
+    description: description,
     availableQuantity: quantity,
     unitPrice: price,
     unit: unit,
@@ -134,6 +140,7 @@ class AgriculturalProduct {
         categoryId: categoryId,
         phaseId: phaseId,
         name: name,
+        description: description,
         availableQuantity: availableQuantity,
         unitPrice: unitPrice,
         unit: unit,
@@ -156,6 +163,7 @@ class AgriculturalProduct {
         categoryId: categoryId,
         phaseId: phaseId,
         name: name,
+        description: description,
         availableQuantity: quantity,
         unitPrice: unitPrice,
         isPublished: isPublished,
@@ -195,6 +203,7 @@ class AgriculturalProduct {
       categoryId: (map['id_categoria'] as num).toInt(),
       phaseId: (map['id_fase_actual'] as num).toInt(),
       name: map['nombre_producto'] as String,
+      description: map['descripcion'] as String?,
       availableQuantity: (map['cantidad_disponible'] as num).toDouble(),
       unitPrice: (map['precio_unitario'] as num).toDouble(),
       isPublished: map['estado_publicacion'] as bool? ?? false,

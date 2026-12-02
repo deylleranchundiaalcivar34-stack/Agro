@@ -37,6 +37,7 @@ class ProductEditView extends StatefulWidget {
 class _ProductEditViewState extends State<ProductEditView> {
   final _key = GlobalKey<FormState>();
   final _name = TextEditingController();
+  final _description = TextEditingController();
   final _quantity = TextEditingController();
   final _price = TextEditingController();
   AgriculturalProduct? _product;
@@ -60,6 +61,7 @@ class _ProductEditViewState extends State<ProductEditView> {
   void dispose() {
     // Libera los controladores asociados a los campos de texto.
     _name.dispose();
+    _description.dispose();
     _quantity.dispose();
     _price.dispose();
     super.dispose();
@@ -88,6 +90,7 @@ class _ProductEditViewState extends State<ProductEditView> {
       setState(() {
         _product = product;
         _name.text = product.name;
+        _description.text = product.description ?? '';
         _quantity.text = product.availableQuantity.toString();
         _price.text = product.unitPrice.toString();
         _unit = product.unit;
@@ -165,6 +168,7 @@ class _ProductEditViewState extends State<ProductEditView> {
       productId: widget.productId,
       isPublished: _published,
       name: _name.text,
+      description: _description.text,
       image: _selectedImage,
       categoryId: _category!,
       quantity: ProductQuantity.parse(_quantity.text),
@@ -314,6 +318,22 @@ class _ProductEditViewState extends State<ProductEditView> {
                             : (value) => setState(() => _category = value),
                         validator: (value) =>
                             value == null ? 'Selecciona una categoria.' : null,
+                      ),
+                      const SizedBox(height: 16),
+                      // Un texto vacío elimina la descripción sin alterar la fase.
+                      TextFormField(
+                        controller: _description,
+                        minLines: 2,
+                        maxLines: 5,
+                        maxLength: 500,
+                        decoration: const InputDecoration(
+                          labelText: 'Descripción del producto',
+                          helperText: 'Describe las características, calidad o condiciones de tu producto',
+                          helperMaxLines: 3,
+                        ),
+                        validator: (value) => (value?.runes.length ?? 0) > 500
+                            ? 'Máximo 500 caracteres.'
+                            : null,
                       ),
                       const SizedBox(height: 16),
                       // Cantidad y unidad se validan juntas segun las reglas compartidas.

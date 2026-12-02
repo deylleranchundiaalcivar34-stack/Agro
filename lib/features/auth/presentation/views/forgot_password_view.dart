@@ -7,6 +7,7 @@ import '../../../../core/app_constants.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
 
+/// Presenta el flujo para solicitar recuperacion de contrasena.
 class ForgotPasswordView extends StatefulWidget {
   const ForgotPasswordView({super.key});
 
@@ -14,6 +15,7 @@ class ForgotPasswordView extends StatefulWidget {
   State<ForgotPasswordView> createState() => _ForgotPasswordViewState();
 }
 
+/// Gestiona el formulario y el envio de recuperacion.
 class _ForgotPasswordViewState extends State<ForgotPasswordView> {
   bool _isOpening = false;
 

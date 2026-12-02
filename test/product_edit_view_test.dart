@@ -386,10 +386,10 @@ void main() {
     ) async {
       await open(tester);
       await tester.enterText(find.byType(TextFormField).at(0), '');
-      await tester.ensureVisible(find.byType(TextFormField).at(1));
-      await tester.enterText(find.byType(TextFormField).at(1), '0');
       await tester.ensureVisible(find.byType(TextFormField).at(2));
-      await tester.enterText(find.byType(TextFormField).at(2), '-1');
+      await tester.enterText(find.byType(TextFormField).at(2), '0');
+      await tester.ensureVisible(find.byType(TextFormField).at(3));
+      await tester.enterText(find.byType(TextFormField).at(3), '-1');
       await tester.tap(find.text('Guardar cambios'));
       await tester.pumpAndSettle();
       expect(requests.every((r) => r.method == 'GET'), isTrue);

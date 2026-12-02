@@ -14,6 +14,7 @@ import '../widgets/public_profile_avatar.dart';
 import '../../../products/data/models/agricultural_product.dart';
 import '../../../products/data/repositories/products_repository.dart';
 
+/// Presenta la informacion publica de un productor.
 class PublicProducerProfileView extends StatefulWidget {
   const PublicProducerProfileView({
     super.key,
@@ -31,6 +32,7 @@ class PublicProducerProfileView extends StatefulWidget {
       _PublicProducerProfileViewState();
 }
 
+/// Carga el perfil publico y sus productos.
 class _PublicProducerProfileViewState extends State<PublicProducerProfileView> {
   late final PublicLocationRepository _locations =
       widget.locationRepository ??
@@ -209,6 +211,7 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView> {
   }
 }
 
+/// Presenta un producto dentro del perfil publico.
 class _ProductTile extends StatelessWidget {
   const _ProductTile({required this.product});
   final AgriculturalProduct product;
@@ -249,6 +252,7 @@ class _ProductTile extends StatelessWidget {
   }
 }
 
+/// Informa que el perfil publico no esta disponible.
 class _NotPublicState extends StatelessWidget {
   const _NotPublicState();
 
@@ -281,6 +285,7 @@ class _NotPublicState extends StatelessWidget {
   );
 }
 
+/// Presenta un fallo y las opciones disponibles.
 class _ErrorState extends StatelessWidget {
   const _ErrorState({required this.message, required this.onRetry});
   final String message;

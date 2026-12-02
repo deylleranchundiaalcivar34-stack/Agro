@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'public_profile_avatar.dart';
 
+/// Abre las opciones de cuenta desde el avatar.
 class ProfileAvatarAction extends StatelessWidget {
   const ProfileAvatarAction({super.key});
 

@@ -9,6 +9,7 @@ import '../../data/repositories/public_location_repository.dart';
 import '../../data/services/administrative_area_resolver.dart';
 import '../../../profile/presentation/widgets/profile_subpage.dart';
 
+/// Permite gestionar la zona publica del productor.
 class PublicLocationEditView extends StatefulWidget {
   const PublicLocationEditView({
     super.key,
@@ -22,6 +23,7 @@ class PublicLocationEditView extends StatefulWidget {
   State<PublicLocationEditView> createState() => _PublicLocationEditViewState();
 }
 
+/// Gestiona la seleccion y publicacion de la zona.
 class _PublicLocationEditViewState extends State<PublicLocationEditView> {
   late final PublicLocationRepository _repository =
       widget.repository ??

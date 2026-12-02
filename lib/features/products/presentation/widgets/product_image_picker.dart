@@ -38,6 +38,7 @@ class ProductImagePicker extends StatefulWidget {
   State<ProductImagePicker> createState() => _ProductImagePickerState();
 }
 
+/// Gestiona la seleccion y vista previa de la fotografia.
 class _ProductImagePickerState extends State<ProductImagePicker> {
   late final ProductStorageService _storageService;
   String? _selectionError;

@@ -137,6 +137,9 @@ void main() {
         if (request.method == 'PATCH') {
           row.addAll(jsonDecode(request.body) as Map<String, dynamic>);
         }
+        if (request.method == 'POST' && request.url.path.endsWith('/productos')) {
+          return http.Response(jsonEncode({...row, 'descripcion': (jsonDecode(request.body) as Map)['descripcion']}), 200, request: request);
+        }
         return http.Response(jsonEncode(row), 200, request: request);
       }),
     );
@@ -151,6 +154,74 @@ void main() {
     nombreProducto: 'Tomates nuevos',
     precioUnitario: 0,
     idFaseActual: 1,
+  );
+
+  test('crea, edita y elimina la descripción sin modificar la fase', () async {
+    final repository = ProductsRepository(
+      supabaseService: TestSupabase(client),
+      storageService: storage,
+    );
+    await repository.createPreorderProduct(
+      name: 'Tomates',
+      description: '  Frescos, de caña  ',
+      unit: ProductUnit.kg,
+      categoryId: 1,
+      quantity: 10,
+      price: 2,
+    );
+    final insertion = requests.firstWhere(
+      (r) => r.method == 'POST' && r.url.path.endsWith('/productos'),
+    );
+    expect(jsonDecode(insertion.body)['descripcion'], 'Frescos, de caña');
+    await repository.updateProduct(
+      productId: 'product-1',
+      name: 'Tomates',
+      description: 'Cosecha de mañana',
+      categoryId: 1,
+      quantity: 10,
+      price: 2,
+      unit: ProductUnit.kg,
+      isPublished: true,
+    );
+    expect(row['descripcion'], 'Cosecha de mañana');
+    await repository.updateProduct(
+      productId: 'product-1',
+      name: 'Tomates',
+      description: '  ',
+      categoryId: 1,
+      quantity: 10,
+      price: 2,
+      unit: ProductUnit.kg,
+      isPublished: true,
+    );
+    expect(row['descripcion'], isNull);
+    expect(row['id_fase_actual'], 0);
+  });
+
+  test(
+    'rechaza descripción mayor de 500 caracteres antes de escribir',
+    () async {
+      final repository = ProductsRepository(
+        supabaseService: TestSupabase(client),
+      );
+      await expectLater(
+        repository.createPreorderProduct(
+          name: 'Tomates',
+          description: 'ñ' * 501,
+          unit: ProductUnit.kg,
+          categoryId: 1,
+          quantity: 10,
+          price: 2,
+        ),
+        throwsA(isA<ProductPublicationException>()),
+      );
+      expect(
+        requests.where(
+          (r) => r.method == 'POST' && r.url.path.endsWith('/productos'),
+        ),
+        isEmpty,
+      );
+    },
   );
 
   test(

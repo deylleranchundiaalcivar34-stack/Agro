@@ -9,6 +9,7 @@ import '../widgets/profile_subpage.dart';
 
 import 'package:provider/provider.dart';
 
+/// Presenta los pedidos de la cuenta.
 class ProfileOrdersView extends StatefulWidget {
   const ProfileOrdersView({super.key});
 
@@ -16,6 +17,7 @@ class ProfileOrdersView extends StatefulWidget {
   State<ProfileOrdersView> createState() => _ProfileOrdersViewState();
 }
 
+/// Gestiona la carga de pedidos.
 class _ProfileOrdersViewState extends State<ProfileOrdersView> {
   late final ProfileOrdersRepository _repository = ProfileOrdersRepository(
     supabaseService: SupabaseService(),
@@ -92,6 +94,7 @@ class _ProfileOrdersViewState extends State<ProfileOrdersView> {
   }
 }
 
+/// Presenta los datos de un pedido.
 class _OrderCard extends StatelessWidget {
   const _OrderCard({required this.order, required this.userId});
 
@@ -182,6 +185,7 @@ class _OrderCard extends StatelessWidget {
   }
 }
 
+/// Presenta el mensaje correspondiente al estado de la pantalla.
 class _StateMessage extends StatelessWidget {
   const _StateMessage({
     required this.icon,

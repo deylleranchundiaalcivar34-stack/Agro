@@ -6,6 +6,7 @@ import '../../../products/data/models/agricultural_product.dart';
 import '../../data/models/contact_request.dart';
 import '../../data/repositories/contact_requests_repository.dart';
 
+/// Recoge la cantidad y el mensaje de una solicitud.
 class ContactRequestFormSheet extends StatefulWidget {
   const ContactRequestFormSheet({
     super.key,
@@ -21,6 +22,7 @@ class ContactRequestFormSheet extends StatefulWidget {
       _ContactRequestFormSheetState();
 }
 
+/// Valida y envia la solicitud de contacto.
 class _ContactRequestFormSheetState extends State<ContactRequestFormSheet> {
   final _formKey = GlobalKey<FormState>();
   final _quantityController = TextEditingController();

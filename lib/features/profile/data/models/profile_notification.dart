@@ -1,3 +1,4 @@
+/// Representa una notificacion del perfil.
 class ProfileNotification {
   const ProfileNotification({
     required this.id,

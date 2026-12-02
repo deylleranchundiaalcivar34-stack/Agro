@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../../../core/network/supabase_service.dart';
 import '../models/contact_request.dart';
 
+/// Gestiona solicitudes de contacto y respuestas del productor.
 class ContactRequestsRepository {
   ContactRequestsRepository({required SupabaseService supabaseService})
     : _service = supabaseService;
@@ -18,6 +19,7 @@ class ContactRequestsRepository {
       'mensaje_inicial,estado_solicitud,id_chat,created_at,'
       'producto:productos!solicitudes_contacto_id_producto_fkey(nombre_producto,unidad_medida)';
 
+  /// Registra la consulta y solicita una notificacion al destinatario.
   Future<ContactRequest> create({
     required String productId,
     required double quantity,
@@ -37,6 +39,7 @@ class ContactRequestsRepository {
     return ContactRequest.fromMap(row);
   }
 
+  /// Carga las solicitudes accesibles y sus nombres publicos.
   Future<List<ContactRequest>> listMine() async {
     final rows = await _service.client
         .from('solicitudes_contacto')
@@ -71,6 +74,7 @@ class ContactRequestsRepository {
         .toList(growable: false);
   }
 
+  /// Responde a una solicitud mediante la operacion del servidor.
   Future<String?> respond({
     required String requestId,
     required bool accept,
@@ -87,6 +91,7 @@ class ContactRequestsRepository {
     unawaited(_invokePush(eventType, referenceId));
   }
 
+  /// Intenta enviar una notificacion sin revertir la solicitud guardada.
   Future<void> _invokePush(String eventType, String referenceId) async {
     try {
       await _service.client.functions.invoke(

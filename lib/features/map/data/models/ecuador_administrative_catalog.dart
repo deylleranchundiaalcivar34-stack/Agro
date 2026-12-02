@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+/// Representa una provincia y sus cantones del catalogo.
 class EcuadorProvince {
   const EcuadorProvince({
     required this.code,
@@ -33,6 +34,7 @@ class EcuadorProvince {
   );
 }
 
+/// Representa un canton y sus coordenadas de referencia.
 class EcuadorCanton {
   const EcuadorCanton({
     required this.code,
@@ -54,6 +56,7 @@ class EcuadorCanton {
   );
 }
 
+/// Carga y valida el catalogo administrativo local.
 class EcuadorAdministrativeCatalog {
   EcuadorAdministrativeCatalog._();
 
