@@ -91,7 +91,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
     final home = context.watch<HomeViewModel>();
     final auth = context.watch<AuthViewModel>();
     final products = context.watch<ProductsViewModel>();
-    final isProducer = auth.selectedRole == UserRole.producer;
+    final isProducer = auth.showsProducerNavigation;
     final userId = auth.currentUser?.id;
     final discoverProducts = products.products
         .where(
@@ -119,6 +119,14 @@ class _HomeViewContentState extends State<_HomeViewContent> {
               _buildHeader(context, auth, isProducer: isProducer),
               const SizedBox(height: 20),
               _buildMarketplaceHero(context, isProducer: isProducer),
+              // El administrador puede consultar el mercado mientras se validan las escrituras.
+              if (auth.isAdminProducerMode)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Modo productor · Consulta. Las acciones comerciales se habilitarán en una próxima etapa.',
+                  ),
+                ),
               if (isProducer) ...[
                 const SizedBox(height: 16),
                 const WeatherSummaryCard(),

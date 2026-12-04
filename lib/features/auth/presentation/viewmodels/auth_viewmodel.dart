@@ -12,6 +12,12 @@ import '../../data/repositories/profile_repository.dart';
 /// Identifica los roles disponibles para las cuentas.
 enum UserRole { producer, buyer, admin }
 
+/// Modo visual disponible para una cuenta administrativa confirmada.
+enum AdminNavigationMode { administrator, producer }
+
+const adminCommercialWriteNotice =
+    'Esta acción todavía no está disponible para administradores en modo productor.';
+
 /// Convierte los roles entre sus etiquetas y valores persistidos.
 extension UserRoleExtension on UserRole {
   String get label {
@@ -78,6 +84,9 @@ class AuthViewModel extends ChangeNotifier {
   UserRole _selectedRole = UserRole.buyer;
   User? _currentUser;
   UserProfile? _profile;
+  AdminNavigationMode _adminMode = AdminNavigationMode.administrator;
+  int _profileRequest = 0;
+  ({String userId, Future<void> future})? _pendingProfile;
 
   AuthStatus get status => _status;
   String? get errorMessage => _errorMessage;
@@ -89,13 +98,36 @@ class AuthViewModel extends ChangeNotifier {
   bool get isLoading => _status == AuthStatus.loading;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
 
+  // El modo solo existe en memoria y pertenece al perfil administrativo de la sesión.
+  bool get _hasAdminProfile =>
+      _profile?.role == UserRole.admin.value &&
+      _profile?.id == _supabaseService.currentUser?.id;
+  bool get canSwitchAdminMode => isAuthenticated && _hasAdminProfile;
+
+  bool get isAdminProfileReadOnly => _hasAdminProfile;
+
+  AdminNavigationMode get adminMode =>
+      canSwitchAdminMode ? _adminMode : AdminNavigationMode.administrator;
+  bool get isAdminProducerMode => adminMode == AdminNavigationMode.producer;
+  bool get showsProducerNavigation =>
+      selectedRole == UserRole.producer || isAdminProducerMode;
+
+  bool switchAdminMode(AdminNavigationMode mode) {
+    if (!canSwitchAdminMode || _adminMode == mode) return false;
+    _adminMode = mode;
+    notifyListeners();
+    return true;
+  }
+
   void setRole(UserRole role) {
+    if (_hasAdminProfile || role == UserRole.admin) return;
     _selectedRole = role;
     notifyListeners();
   }
 
   /// Actualiza el rol de la cuenta y rechaza la asignacion de administrador.
   Future<bool> updateUserRole(UserRole role) async {
+    if (_hasAdminProfile) return false;
     if (role == UserRole.admin) {
       _setError('El rol administrador solo puede ser asignado internamente.');
       return false;
@@ -132,7 +164,9 @@ class AuthViewModel extends ChangeNotifier {
       }
       _currentUser = user;
       await _hydrateAuthenticatedUser(user);
-      return isAuthenticated;
+      return isAuthenticated &&
+          _profile?.id == user.id &&
+          _supabaseService.currentUser?.id == user.id;
     } on AuthException catch (e) {
       _setError(_mapAuthError(e.message));
       return false;
@@ -193,6 +227,8 @@ class AuthViewModel extends ChangeNotifier {
     try {
       await PushNotificationsService.instance.unregisterCurrentDevice();
       await _supabaseService.client.auth.signOut();
+      _invalidateProfileRequest();
+      _adminMode = AdminNavigationMode.administrator;
       _currentUser = null;
       _profile = null;
       _selectedRole = UserRole.buyer;
@@ -261,6 +297,7 @@ class AuthViewModel extends ChangeNotifier {
     required String lastName,
     required String companyName,
   }) async {
+    if (isAdminProfileReadOnly) return false;
     try {
       _profile = (await _profileRepository.updateCurrentData(
         firstName: firstName,
@@ -292,6 +329,8 @@ class AuthViewModel extends ChangeNotifier {
   /// Sincroniza el estado local con los cambios de sesion.
   void _onAuthStateChanged(AuthState state) {
     if (state.event == AuthChangeEvent.signedOut || state.session == null) {
+      _invalidateProfileRequest();
+      _adminMode = AdminNavigationMode.administrator;
       _currentUser = null;
       _profile = null;
       _selectedRole = UserRole.buyer;
@@ -302,24 +341,58 @@ class AuthViewModel extends ChangeNotifier {
     _hydrateAuthenticatedUser(state.session!.user);
   }
 
+  // El formulario y el evento de Auth esperan la misma carga para esta cuenta.
+  Future<void> _hydrateAuthenticatedUser(User user) {
+    final pending = _pendingProfile;
+    if (pending != null && pending.userId == user.id) return pending.future;
+
+    final completion = Completer<void>();
+    _pendingProfile = (userId: user.id, future: completion.future);
+    completion.complete(
+      _loadAuthenticatedProfile(user).whenComplete(() {
+        if (identical(_pendingProfile?.future, completion.future)) {
+          _pendingProfile = null;
+        }
+      }),
+    );
+    return completion.future;
+  }
+
+  void _invalidateProfileRequest() {
+    _profileRequest++;
+    _pendingProfile = null;
+  }
+
   /// Carga el perfil correspondiente al usuario autenticado.
-  Future<void> _hydrateAuthenticatedUser(User user) async {
+  Future<void> _loadAuthenticatedProfile(User user) async {
+    final request = ++_profileRequest;
+    final keepAdminSession = canSwitchAdminMode && _profile?.id == user.id;
+    if (_profile?.id != user.id) {
+      _profile = null;
+      _adminMode = AdminNavigationMode.administrator;
+    }
     _currentUser = user;
-    _setStatus(AuthStatus.loading);
+    if (!keepAdminSession) _setStatus(AuthStatus.loading);
 
     try {
       final profile = await _profileRepository.getCurrentProfile(
         includeAvatar: true,
       );
-      if (profile == null) {
+      if (request != _profileRequest) return;
+      if (profile == null || profile.id != user.id) {
+        _adminMode = AdminNavigationMode.administrator;
         _setError('No se encontro el perfil de esta cuenta.');
         return;
       }
 
       _profile = profile;
+      if (!_hasAdminProfile) _adminMode = AdminNavigationMode.administrator;
       _selectedRole = UserRoleExtension.fromValue(profile.role);
       _setAuthenticated();
     } catch (_) {
+      if (request != _profileRequest) return;
+      if (keepAdminSession && _hasAdminProfile) return;
+      _adminMode = AdminNavigationMode.administrator;
       _setError('No se pudo cargar tu perfil. Verifica tu conexion.');
     }
   }
@@ -360,6 +433,7 @@ class AuthViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _invalidateProfileRequest();
     _authSubscription.cancel();
     super.dispose();
   }

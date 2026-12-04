@@ -61,7 +61,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         selection: TextSelection.collapsed(offset: widget.initialQuery.length),
       );
       if (widget.initialMine &&
-          context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+          context.read<AuthViewModel>().showsProducerNavigation) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             context.read<ProductsViewModel>().loadMyPublications();
@@ -76,7 +76,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     await vm.loadCatalogue(force: true);
     if (mounted &&
         _mine &&
-        context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+        context.read<AuthViewModel>().showsProducerNavigation) {
       await vm.loadMyPublications(force: true);
     }
   }
@@ -90,8 +90,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       if (!mounted) return;
       final viewModel = context.read<ProductsViewModel>();
       viewModel.loadCatalogue();
-      if (_mine &&
-          context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+      if (_mine && context.read<AuthViewModel>().showsProducerNavigation) {
         viewModel.loadMyPublications();
       }
     });
@@ -119,7 +118,11 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   @override
   Widget build(BuildContext context) {
     final producer = context.select<AuthViewModel, bool>(
-      (auth) => auth.selectedRole == UserRole.producer,
+      (auth) => auth.showsProducerNavigation,
+    );
+    // Las publicaciones propias del administrador se consultan sin acciones de escritura.
+    final readOnly = context.select<AuthViewModel, bool>(
+      (auth) => auth.isAdminProducerMode,
     );
     final ownerId = context.select<AuthViewModel, String?>(
       (auth) => auth.currentUser?.id,
@@ -151,7 +154,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         ],
       ),
       // Reserva una franja fuera del scroll para no cubrir Reintentar en moviles.
-      bottomNavigationBar: producer
+      bottomNavigationBar: producer && !readOnly
           ? SafeArea(
               top: false,
               child: Padding(
@@ -202,6 +205,11 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (readOnly && mine)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: Text(adminCommercialWriteNotice),
+                          ),
                         // Alternar dentro de la misma pantalla conserva la navegacion y los filtros actuales.
                         if (producer) ...[
                           Wrap(
@@ -367,10 +375,12 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                             : 'Aun no hay preventas',
                         text: mine && vm.myPublicationsTotal > 0
                             ? 'Prueba otro nombre, categoria o filtro de visibilidad.'
+                            : mine && readOnly
+                            ? 'Aquí aparecerán las publicaciones de tu cuenta.'
                             : producer
                             ? 'Publica el primer lote real cuando este listo.'
                             : 'Cuando un productor publique un lote aparecera aqui.',
-                        action: mine && vm.myPublicationsTotal == 0
+                        action: mine && !readOnly && vm.myPublicationsTotal == 0
                             ? FilledButton.icon(
                                 onPressed: () =>
                                     context.go(AppRoutes.productCreate),
@@ -414,7 +424,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                 mainAxisSpacing: 12,
                                 mainAxisExtent:
                                     extent +
-                                    (mine
+                                    (mine && !readOnly
                                         ? 78 +
                                               MediaQuery.textScalerOf(context)
                                                   .scale(56)
@@ -429,7 +439,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                               onTap: () =>
                                   context.go('/products/${product.id}'),
                             );
-                            if (!mine) return card;
+                            if (!mine || readOnly) return card;
                             // La accion queda fuera de los detalles de la tarjeta para no estirar su contenido.
                             return Column(
                               children: [

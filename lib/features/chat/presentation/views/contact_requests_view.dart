@@ -4,14 +4,20 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/models/contact_request.dart';
 import '../../data/repositories/contact_requests_repository.dart';
 
 /// Presenta las solicitudes de contacto de la cuenta.
 class ContactRequestsView extends StatefulWidget {
-  const ContactRequestsView({super.key, this.repository});
+  const ContactRequestsView({
+    super.key,
+    this.repository,
+    this.readOnly = false,
+  });
 
   final ContactRequestsRepository? repository;
+  final bool readOnly;
 
   @override
   State<ContactRequestsView> createState() => _ContactRequestsViewState();
@@ -55,7 +61,7 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
   }
 
   Future<void> _respond(ContactRequest request, {required bool accept}) async {
-    if (_respondingId != null) return;
+    if (widget.readOnly || _respondingId != null) return;
     setState(() => _respondingId = request.id);
     try {
       final chatId = await _repository.respond(
@@ -82,10 +88,8 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: _buildContent(context),
-  );
+  Widget build(BuildContext context) =>
+      SafeArea(top: false, child: _buildContent(context));
 
   Widget _buildContent(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -131,8 +135,12 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
             request: request,
             isBuyer: isBuyer,
             responding: responding,
-            onAccept: () => _respond(request, accept: true),
-            onReject: () => _respond(request, accept: false),
+            onAccept: widget.readOnly
+                ? null
+                : () => _respond(request, accept: true),
+            onReject: widget.readOnly
+                ? null
+                : () => _respond(request, accept: false),
             onOpenChat: request.chatId == null
                 ? null
                 : () => context.push('${AppRoutes.chatList}/${request.chatId}'),
@@ -157,8 +165,8 @@ class _ContactRequestCard extends StatelessWidget {
   final ContactRequest request;
   final bool isBuyer;
   final bool responding;
-  final VoidCallback onAccept;
-  final VoidCallback onReject;
+  final VoidCallback? onAccept;
+  final VoidCallback? onReject;
   final VoidCallback? onOpenChat;
 
   @override
@@ -219,6 +227,7 @@ class _ContactRequestCard extends StatelessWidget {
             ),
             if (request.isPending && !isBuyer) ...[
               const SizedBox(height: 12),
+              if (onAccept == null) const Text(adminCommercialWriteNotice),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,

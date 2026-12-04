@@ -381,11 +381,14 @@ class _MainNavigationViewState extends State<MainNavigationView> {
       );
 
   Widget _buildNavigationBar(BuildContext context) {
-    final role = context.watch<AuthViewModel>().selectedRole;
-    final isProducer = role == UserRole.producer;
-    final isMarketplaceUser = role == UserRole.buyer || isProducer;
+    final auth = context.watch<AuthViewModel>();
+    final isProducer = auth.showsProducerNavigation;
+    final isMarketplaceUser = auth.selectedRole == UserRole.buyer || isProducer;
     final Widget bar = isProducer
-        ? _buildProducerNavigation(context)
+        ? _buildProducerNavigation(
+            context,
+            canPublish: !auth.isAdminProducerMode,
+          )
         : NavigationBar(
             selectedIndex: widget.navigationShell.currentIndex,
             onDestinationSelected: _onTabSelected,
@@ -426,7 +429,11 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     );
   }
 
-  Widget _buildProducerNavigation(BuildContext context) {
+  // Conserva el acceso rápido del productor y muestra el límite de la etapa.
+  Widget _buildProducerNavigation(
+    BuildContext context, {
+    required bool canPublish,
+  }) {
     return SizedBox(
       height: 76,
       child: Row(
@@ -451,8 +458,12 @@ class _MainNavigationViewState extends State<MainNavigationView> {
                 button: true,
                 label: 'Publicar producto',
                 child: IconButton(
-                  onPressed: () => context.go(AppRoutes.productCreate),
-                  tooltip: 'Publicar producto',
+                  onPressed: canPublish
+                      ? () => context.go(AppRoutes.productCreate)
+                      : null,
+                  tooltip: canPublish
+                      ? 'Publicar producto'
+                      : 'Publicación no disponible',
                   style: IconButton.styleFrom(
                     minimumSize: const Size(48, 48),
                     backgroundColor: AppColors.primary,

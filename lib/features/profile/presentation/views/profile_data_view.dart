@@ -105,6 +105,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   }
 
   Future<void> _pickAvatar() async {
+    if (context.read<AuthViewModel>().isAdminProfileReadOnly) return;
     try {
       final file = await _productStorage.seleccionarAvatar();
       if (file == null || !mounted) return;
@@ -123,6 +124,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   }
 
   Future<void> _save() async {
+    if (context.read<AuthViewModel>().isAdminProfileReadOnly || _saving) return;
     if (_contactLoadFailed || _loadingContact || _uploading) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -190,6 +192,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
+    final readOnly = auth.isAdminProfileReadOnly;
     final profile = auth.profile;
     if (!_initialized && profile != null) {
       _firstName.text = profile.firstName;
@@ -206,6 +209,14 @@ class _ProfileDataViewState extends State<ProfileDataView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
+          // Evita guardados parciales mientras se adapta la política del perfil.
+          if (readOnly)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'La edición del perfil administrativo todavía no está disponible.',
+              ),
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(20),
@@ -233,7 +244,8 @@ class _ProfileDataViewState extends State<ProfileDataView> {
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: _uploading || _saving || _loadingContact
+                    onPressed:
+                        readOnly || _uploading || _saving || _loadingContact
                         ? null
                         : _pickAvatar,
                     icon: _uploading
@@ -250,7 +262,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
           ),
           const SizedBox(height: 12),
           AbsorbPointer(
-            absorbing: _saving || _loadingContact,
+            absorbing: readOnly || _saving || _loadingContact,
             child: Form(
               key: _formKey,
               child: Column(
@@ -271,6 +283,11 @@ class _ProfileDataViewState extends State<ProfileDataView> {
                                 ),
                           ),
                           const SizedBox(height: 16),
+                          // El rol real se muestra igual en ambos modos.
+                          if (profile?.role == UserRole.admin.value) ...[
+                            const Text('Tipo de cuenta: Administrador'),
+                            const SizedBox(height: 14),
+                          ],
                           TextFormField(
                             controller: _firstName,
                             textCapitalization: TextCapitalization.words,
@@ -431,7 +448,8 @@ class _ProfileDataViewState extends State<ProfileDataView> {
                   const SizedBox(height: 18),
                   FilledButton.icon(
                     onPressed:
-                        _saving ||
+                        readOnly ||
+                            _saving ||
                             _uploading ||
                             _loadingContact ||
                             _contactLoadFailed
