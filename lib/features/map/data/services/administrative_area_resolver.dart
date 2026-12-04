@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+/// Describe una coincidencia con una zona administrativa.
 class AdministrativeAreaMatch {
   const AdministrativeAreaMatch({
     required this.provinceCode,
@@ -20,6 +21,7 @@ class AdministrativeAreaResolver {
 
   Future<List<_BoundaryFeature>>? _cachedBoundaries;
 
+  /// Busca la zona administrativa correspondiente a un punto.
   Future<AdministrativeAreaMatch?> resolve({
     required double latitude,
     required double longitude,
@@ -93,6 +95,7 @@ class AdministrativeAreaResolver {
   }
 }
 
+/// Agrupa la geometria y los datos de un limite administrativo.
 class _BoundaryFeature {
   const _BoundaryFeature({
     required this.provinceCode,
@@ -105,6 +108,7 @@ class _BoundaryFeature {
   final List<_BoundaryPolygon> polygons;
 }
 
+/// Representa un poligono de un limite administrativo.
 class _BoundaryPolygon {
   const _BoundaryPolygon({required this.bounds, required this.rings});
 
@@ -147,12 +151,14 @@ class _BoundaryPolygon {
     );
   }
 
+  /// Descarta puntos fuera de los limites rectangulares.
   bool containsBounds(_Point point) =>
       point.longitude >= bounds[0] &&
       point.latitude >= bounds[1] &&
       point.longitude <= bounds[2] &&
       point.latitude <= bounds[3];
 
+  /// Comprueba si un punto pertenece a la geometria.
   bool contains(_Point point) {
     if (!_pointInRing(point, rings.first)) return false;
     for (final hole in rings.skip(1)) {
@@ -162,6 +168,7 @@ class _BoundaryPolygon {
   }
 }
 
+/// Representa un punto usado en los calculos de geometria.
 class _Point {
   const _Point({required this.longitude, required this.latitude});
 

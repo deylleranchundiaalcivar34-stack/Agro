@@ -14,6 +14,7 @@ import '../../../products/presentation/widgets/product_card.dart';
 import '../../../weather/presentation/widgets/weather_summary_card.dart';
 import '../viewmodels/home_viewmodel.dart';
 
+/// Presenta el inicio de la aplicacion.
 class HomeView extends StatelessWidget {
   const HomeView({super.key});
 
@@ -26,6 +27,7 @@ class HomeView extends StatelessWidget {
   }
 }
 
+/// Agrupa el contenido principal de la pantalla de inicio.
 class _HomeViewContent extends StatefulWidget {
   const _HomeViewContent();
 
@@ -33,6 +35,7 @@ class _HomeViewContent extends StatefulWidget {
   State<_HomeViewContent> createState() => _HomeViewContentState();
 }
 
+/// Gestiona el estado y las interacciones del inicio.
 class _HomeViewContentState extends State<_HomeViewContent> {
   ModuleRefreshRegistry? _refreshRegistry;
   final _searchController = TextEditingController();
@@ -573,6 +576,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
   );
 }
 
+/// Muestra marcadores de carga para categorias.
 class _CategoryLoadingRow extends StatelessWidget {
   const _CategoryLoadingRow();
 
@@ -592,6 +596,7 @@ class _CategoryLoadingRow extends StatelessWidget {
   );
 }
 
+/// Muestra marcadores de carga para productos.
 class _ProductLoadingRow extends StatelessWidget {
   const _ProductLoadingRow();
 
@@ -608,6 +613,7 @@ class _ProductLoadingRow extends StatelessWidget {
   );
 }
 
+/// Presenta un estado de carga, error o ausencia de productos.
 class _ProductStateCard extends StatelessWidget {
   const _ProductStateCard({
     required this.icon,

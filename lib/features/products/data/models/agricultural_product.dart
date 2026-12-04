@@ -7,6 +7,11 @@ import 'product_unit.dart';
 class AgriculturalProduct {
   // La creacion existente identifica esta fase por nombre, nunca por un ID fijo.
   bool get isPresale => phaseName.trim().toLowerCase() == 'preventa';
+  bool get isDirectSale => phaseName.trim().toLowerCase() == 'venta directa';
+  bool get isAlternativeChannels =>
+      phaseName.trim().toLowerCase() == 'canales alternativos';
+  bool get isOrganic =>
+      phaseName.trim().toLowerCase() == 'aprovechamiento orgánico';
   String get quantityLabel =>
       isPresale ? 'Cantidad anunciada' : 'Cantidad disponible';
   String get formattedQuantity => ProductQuantity.format(availableQuantity);
@@ -43,6 +48,7 @@ class AgriculturalProduct {
     required this.categoryName,
     required this.phaseName,
     this.estimatedHarvestDate,
+    this.description,
     this.imagenUrl,
     this.fotografias = const [],
   });
@@ -55,6 +61,8 @@ class AgriculturalProduct {
   final int categoryId;
   final int phaseId;
   final String name;
+  // La descripción opcional también se conserva en las copias de fase.
+  final String? description;
   final double availableQuantity;
   final double unitPrice;
   final bool isPublished;
@@ -68,6 +76,7 @@ class AgriculturalProduct {
     categoryId: categoryId,
     phaseId: phaseId,
     name: name,
+    description: description,
     availableQuantity: availableQuantity,
     unitPrice: unitPrice,
     isPublished: visible,
@@ -78,6 +87,70 @@ class AgriculturalProduct {
     fotografias: fotografias,
   );
   final String categoryName;
+
+  /// Refleja la fase confirmada sin alterar visibilidad, unidad, fechas ni fotografias.
+  AgriculturalProduct withDirectSale({
+    required int phaseId,
+    required double quantity,
+    required double price,
+  }) => AgriculturalProduct(
+    id: id,
+    producerId: producerId,
+    categoryId: categoryId,
+    phaseId: phaseId,
+    name: name,
+    description: description,
+    availableQuantity: quantity,
+    unitPrice: price,
+    unit: unit,
+    isPublished: isPublished,
+    categoryName: categoryName,
+    phaseName: 'Venta directa',
+    estimatedHarvestDate: estimatedHarvestDate,
+    imagenUrl: imagenUrl,
+    fotografias: fotografias,
+  );
+
+  /// Conserva unidad, fotos y visibilidad tras confirmar Canales alternativos.
+  AgriculturalProduct withAlternativeChannels({
+    required int phaseId,
+    required double quantity,
+    required double price,
+  }) => AgriculturalProduct(
+    id: id,
+    producerId: producerId,
+    categoryId: categoryId,
+    phaseId: phaseId,
+    name: name,
+    description: description,
+    availableQuantity: quantity,
+    unitPrice: price,
+    unit: unit,
+    isPublished: isPublished,
+    categoryName: categoryName,
+    phaseName: 'Canales alternativos',
+    estimatedHarvestDate: estimatedHarvestDate,
+    imagenUrl: imagenUrl,
+    fotografias: fotografias,
+  );
+  AgriculturalProduct withOrganic({required int phaseId}) =>
+      AgriculturalProduct(
+        id: id,
+        producerId: producerId,
+        categoryId: categoryId,
+        phaseId: phaseId,
+        name: name,
+        description: description,
+        availableQuantity: availableQuantity,
+        unitPrice: unitPrice,
+        unit: unit,
+        isPublished: false,
+        categoryName: categoryName,
+        phaseName: 'Aprovechamiento orgánico',
+        estimatedHarvestDate: estimatedHarvestDate,
+        imagenUrl: imagenUrl,
+        fotografias: fotografias,
+      );
   final String phaseName;
   final DateTime? estimatedHarvestDate;
 
@@ -90,6 +163,7 @@ class AgriculturalProduct {
         categoryId: categoryId,
         phaseId: phaseId,
         name: name,
+        description: description,
         availableQuantity: quantity,
         unitPrice: unitPrice,
         isPublished: isPublished,
@@ -129,6 +203,7 @@ class AgriculturalProduct {
       categoryId: (map['id_categoria'] as num).toInt(),
       phaseId: (map['id_fase_actual'] as num).toInt(),
       name: map['nombre_producto'] as String,
+      description: map['descripcion'] as String?,
       availableQuantity: (map['cantidad_disponible'] as num).toDouble(),
       unitPrice: (map['precio_unitario'] as num).toDouble(),
       isPublished: map['estado_publicacion'] as bool? ?? false,

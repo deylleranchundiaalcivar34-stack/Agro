@@ -14,6 +14,7 @@ import '../../data/repositories/public_contact_profile_repository.dart';
 import '../widgets/profile_subpage.dart';
 import '../widgets/public_profile_avatar.dart';
 
+/// Presenta los datos de la cuenta para su edicion.
 class ProfileDataView extends StatefulWidget {
   const ProfileDataView({super.key});
 
@@ -21,6 +22,7 @@ class ProfileDataView extends StatefulWidget {
   State<ProfileDataView> createState() => _ProfileDataViewState();
 }
 
+/// Gestiona la carga y el guardado de los datos de cuenta.
 class _ProfileDataViewState extends State<ProfileDataView> {
   late final _supabase = SupabaseService();
   late final _publicContactRepository = PublicContactProfileRepository(

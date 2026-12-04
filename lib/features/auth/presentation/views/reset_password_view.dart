@@ -7,6 +7,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../viewmodels/auth_viewmodel.dart';
 
+/// Permite establecer una nueva contrasena.
 class ResetPasswordView extends StatefulWidget {
   const ResetPasswordView({super.key});
 
@@ -14,6 +15,7 @@ class ResetPasswordView extends StatefulWidget {
   State<ResetPasswordView> createState() => _ResetPasswordViewState();
 }
 
+/// Gestiona la validacion y actualizacion de la contrasena.
 class _ResetPasswordViewState extends State<ResetPasswordView> {
   final _formKey = GlobalKey<FormState>();
   final _passwordController = TextEditingController();

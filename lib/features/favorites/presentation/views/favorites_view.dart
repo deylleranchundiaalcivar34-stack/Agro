@@ -169,6 +169,7 @@ class FavoritesView extends StatelessWidget {
   }
 }
 
+/// Presenta la cabecera de publicaciones favoritas.
 class _FavoritesHeader extends StatelessWidget {
   const _FavoritesHeader({required this.count});
 
@@ -224,6 +225,7 @@ class _FavoritesHeader extends StatelessWidget {
   );
 }
 
+/// Explica el estado sin publicaciones favoritas.
 class _EmptyFavorites extends StatelessWidget {
   const _EmptyFavorites();
 
@@ -273,6 +275,7 @@ class _EmptyFavorites extends StatelessWidget {
   );
 }
 
+/// Presenta un favorito que ya no esta disponible.
 class _UnavailableFavorite extends StatelessWidget {
   const _UnavailableFavorite({required this.title, required this.onRemove});
 
@@ -315,6 +318,7 @@ class _UnavailableFavorite extends StatelessWidget {
   );
 }
 
+/// Presenta un error de carga o actualizacion.
 class _ErrorBanner extends StatelessWidget {
   const _ErrorBanner({required this.onRetry});
 

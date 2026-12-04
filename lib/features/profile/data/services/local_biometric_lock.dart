@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Describe el resultado de configurar el bloqueo biometrico.
 enum BiometricSetupResult { enabled, unavailable, canceled, failed }
 
+/// Gestiona la configuracion y el desbloqueo biometrico local.
 class LocalBiometricLock extends ChangeNotifier {
   LocalBiometricLock({LocalAuthentication? authentication})
     : _authentication = authentication ?? LocalAuthentication();

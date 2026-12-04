@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/weather_forecast.dart';
 
+/// Comunica un fallo al consultar el pronostico.
 class WeatherRepositoryException implements Exception {
   const WeatherRepositoryException(this.message);
 
@@ -14,6 +15,7 @@ class WeatherRepositoryException implements Exception {
   String toString() => message;
 }
 
+/// Consulta Open-Meteo y reutiliza el pronostico almacenado.
 class OpenMeteoWeatherRepository {
   OpenMeteoWeatherRepository({http.Client? client, this.preferences})
     : _client = client ?? http.Client();
@@ -25,6 +27,7 @@ class OpenMeteoWeatherRepository {
   final http.Client _client;
   final SharedPreferences? preferences;
 
+  /// Consulta el pronostico y reutiliza la cache cuando corresponde.
   Future<WeatherForecast> fetchForecast({
     required double latitude,
     required double longitude,
@@ -83,6 +86,7 @@ class OpenMeteoWeatherRepository {
   String _key(double latitude, double longitude) =>
       '$_cachePrefix${latitude.toStringAsFixed(2)}_${longitude.toStringAsFixed(2)}';
 
+  /// Recupera un pronostico almacenado si su formato es valido.
   WeatherForecast? _readCache(String? value) {
     if (value == null) return null;
     try {
@@ -101,6 +105,7 @@ class OpenMeteoWeatherRepository {
     }
   }
 
+  /// Comprueba que las coordenadas sean finitas y esten en rango.
   void _validateCoordinates(double latitude, double longitude) {
     if (!latitude.isFinite ||
         !longitude.isFinite ||

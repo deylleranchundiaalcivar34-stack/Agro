@@ -7,6 +7,7 @@ import '../../../../core/network/supabase_service.dart';
 import '../../data/models/contact_request.dart';
 import '../../data/repositories/contact_requests_repository.dart';
 
+/// Presenta las solicitudes de contacto de la cuenta.
 class ContactRequestsView extends StatefulWidget {
   const ContactRequestsView({super.key, this.repository});
 
@@ -16,6 +17,7 @@ class ContactRequestsView extends StatefulWidget {
   State<ContactRequestsView> createState() => _ContactRequestsViewState();
 }
 
+/// Carga y gestiona las respuestas a solicitudes.
 class _ContactRequestsViewState extends State<ContactRequestsView> {
   late final ContactRequestsRepository _repository =
       widget.repository ??
@@ -141,6 +143,7 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
   }
 }
 
+/// Presenta una solicitud y sus acciones disponibles.
 class _ContactRequestCard extends StatelessWidget {
   const _ContactRequestCard({
     required this.request,
@@ -269,6 +272,7 @@ class _ContactRequestCard extends StatelessWidget {
   }
 }
 
+/// Muestra el estado de una solicitud.
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.label, required this.accepted});
 
@@ -294,6 +298,7 @@ class _StatusChip extends StatelessWidget {
   );
 }
 
+/// Presenta un mensaje de estado de las solicitudes.
 class _RequestMessageState extends StatelessWidget {
   const _RequestMessageState({
     required this.icon,

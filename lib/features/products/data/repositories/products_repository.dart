@@ -1,5 +1,7 @@
 // Acceso a datos del catalogo y coordinacion del alta de preventas con fotografia.
 
+import '../models/product_initial_phase.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -42,22 +44,81 @@ class ProductsRepository {
   final ProductStorageService _storageService;
   String? get currentUserId => _supabaseService.currentUser?.id;
 
+  /// Delega la transicion en el mismo servicio, sin duplicar escrituras ni historial.
+  Future<int> transitionToDirectSale(
+    String productId, {
+    required double quantity,
+    required double price,
+    required ProductUnit unit,
+  }) => ProductService(supabaseService: _supabaseService)
+      .transitionToDirectSale(
+        productId,
+        quantity: quantity,
+        price: price,
+        unit: unit,
+      );
+
+  /// La segunda transicion tambien se confirma exclusivamente mediante su RPC.
+  Future<int> transitionToAlternativeChannels(
+    String productId, {
+    required double quantity,
+    required double price,
+    required ProductUnit unit,
+  }) => ProductService(supabaseService: _supabaseService)
+      .transitionToAlternativeChannels(
+        productId,
+        quantity: quantity,
+        price: price,
+        unit: unit,
+      );
+
+  Future<int> transitionToOrganic(String productId) =>
+      ProductService(supabaseService: _supabaseService)
+          .transitionToOrganic(productId);
+
+  Future<List<Map<String, dynamic>>> getOrganicRecommendations(
+    int categoryId,
+  ) async {
+    final rows = await _supabaseService.client
+        .from('alternativas_aprovechamiento')
+        .select('titulo_recomendacion, descripcion_proceso, id_categoria')
+        .or('id_categoria.eq.$categoryId,id_categoria.is.null')
+        .order('titulo_recomendacion');
+    final recommendations = List<Map<String, dynamic>>.from(rows);
+    final specific = recommendations
+        .where((row) => row['id_categoria'] == categoryId)
+        .toList();
+    if (specific.isNotEmpty) return specific;
+    // Una recomendación general sólo sirve de respaldo si no hay específicas.
+    return recommendations
+        .where((row) => row['id_categoria'] == null)
+        .take(1)
+        .toList();
+  }
+
   /// Lista privada del productor: no filtrar estado para incluir visibles y ocultos.
   Future<List<AgriculturalProduct>> getMyProducts() async {
     final userId = _requireUserId();
-    final profile = await ProfileRepository(supabaseService: _supabaseService)
-        .getCurrentProfile();
+    final profile = await _readOperation(
+      'getMyProducts / perfil y rol',
+      () =>
+          ProfileRepository(supabaseService: _supabaseService)
+              .getCurrentProfile(),
+    );
     if (profile == null || profile.id != userId || profile.role != 'producer') {
       throw const ProductEditException('Esta seccion es para productores.');
     }
-    final rows = await _withOptionalUnit(
-      (select) async => await _supabaseService.client
-          .from('productos')
-          .select(select)
-          .eq('id_productor', userId)
-          .order('created_at', ascending: false),
-    );
-    return rows.map((row) => AgriculturalProduct.fromMap(row)).toList();
+    // Identifica la lectura privada sin registrar el identificador del propietario.
+    return _readOperation('getMyProducts / productos y relaciones', () async {
+      final rows = await _withOptionalUnit(
+        (select) async => await _supabaseService.client
+            .from('productos')
+            .select(select)
+            .eq('id_productor', userId)
+            .order('created_at', ascending: false),
+      );
+      return rows.map((row) => AgriculturalProduct.fromMap(row)).toList();
+    });
   }
 
   /// La misma comprobacion de rol y propiedad protege ambos cambios de visibilidad.
@@ -65,50 +126,101 @@ class ProductsRepository {
       ProductService(supabaseService: _supabaseService)
           .setVisibility(productId, visible);
 
+  Future<void> permanentlyDeleteProduct(String productId, String name) =>
+      ProductService(supabaseService: _supabaseService)
+          .permanentlyDeleteProduct(productId, name);
+
   // Campos y alias comunes del catalogo y detalle; las fotografias son una relacion hija.
   static const _productSelect = '''
     id_producto, id_productor, id_categoria, id_fase_actual,
-    nombre_producto, cantidad_disponible, precio_unitario,
+    nombre_producto, descripcion, cantidad_disponible, precio_unitario,
     fecha_estimada_cosecha, estado_publicacion,
     categoria:categorias_agricolas(nombre_categoria),
     fase:fases_comercializacion(nombre_fase),
     fotografias_producto(id_fotografia, url_fotografia)
   ''';
 
-  // La unidad es opcional para lectura mientras el esquema remoto no la tenga.
-  // No ocultar errores de otras columnas, relaciones ni permisos.
+  // La unidad es opcional en lectura durante el despliegue de migraciones.
+  // Cada reintento retira solo la columna ausente y conserva filtros y relaciones.
   Future<T> _withOptionalUnit<T>(
     Future<T> Function(String select) query,
   ) async {
-    try {
-      return await query('unidad_medida, $_productSelect');
-    } on PostgrestException catch (error) {
-      var code = error.code;
-      var message = error.message;
-      // maybeSingle del SDK puede envolver un error con su estado HTTP y JSON.
-      if (code == '400') {
-        try {
-          final body = jsonDecode(message);
-          if (body is Map &&
-              body['code'] is String &&
-              body['message'] is String) {
-            code = body['code'] as String;
-            message = body['message'] as String;
-          }
-        } on FormatException {
-          // No es un error JSON estructurado; propagar la excepcion original.
+    final optional = ['unidad_medida'];
+    while (true) {
+      try {
+        return await query([...optional, _productSelect].join(', '));
+      } on PostgrestException catch (error) {
+        final (code, message) = _postgrestFields(error);
+        final missing = optional
+            .where(
+              (column) =>
+                  RegExp('column productos\\.$column does not exist')
+                      .hasMatch(message),
+            )
+            .firstOrNull;
+        // No silenciar permisos, relaciones ni otras columnas requeridas.
+        if (code != '42703' || missing == null) rethrow;
+        optional.remove(missing);
+        if (kDebugMode) {
+          debugPrint(
+            '[ProductsRepository] productos.$missing no existe (42703). '
+            'Se consulta sin esa columna; no se modifica el esquema.',
+          );
         }
       }
-      if (code != '42703' || !message.contains('productos.unidad_medida')) {
-        rethrow;
+    }
+  }
+
+  // Recupera solo codigo y mensaje cuando maybeSingle envuelve el error en JSON.
+  static (String?, String) _postgrestFields(PostgrestException error) {
+    if (RegExp(r'^[45]\d{2}$').hasMatch(error.code ?? '')) {
+      try {
+        final body = jsonDecode(error.message);
+        if (body is Map &&
+            body['code'] is String &&
+            body['message'] is String) {
+          return (body['code'] as String, body['message'] as String);
+        }
+      } on FormatException {
+        // Conserva el error original si no es una respuesta JSON estructurada.
       }
-      if (kDebugMode) {
-        debugPrint(
-          '[ProductsRepository] productos.unidad_medida no existe (42703). '
-          'Se consulta sin unidad; no se modifica el esquema.',
-        );
-      }
-      return await query(_productSelect);
+    }
+    return (error.code, error.message);
+  }
+
+  // El diagnostico solo admite codigos y mensajes publicos predefinidos.
+  static void debugReadError(String operation, Object error) {
+    if (!kDebugMode) return;
+    if (error is PostgrestException) {
+      final (rawCode, rawMessage) = _postgrestFields(error);
+      final code = RegExp(r'^[A-Z0-9]{5}$|^[45]\d{2}$').hasMatch(rawCode ?? '')
+          ? rawCode
+          : 'REMOTE_ERROR';
+      final permission = RegExp(
+        r'^permission denied for table (usuarios|productos|categorias_agricolas)(?:\s|$)',
+      ).firstMatch(rawMessage);
+      final message = permission == null
+          ? 'Error remoto de lectura'
+          : 'permission denied for table ${permission.group(1)}';
+      debugPrint('[ProductsRead] $operation: code=$code; message=$message');
+    } else {
+      final code = error is FormatException
+          ? 'CLIENT_RESPONSE'
+          : 'CLIENT_ERROR';
+      debugPrint('[ProductsRead] $operation: code=$code');
+    }
+  }
+
+  // Conserva la excepcion original para que el ViewModel gestione el estado de error.
+  Future<T> _readOperation<T>(
+    String operation,
+    Future<T> Function() action,
+  ) async {
+    try {
+      return await action();
+    } catch (error) {
+      debugReadError(operation, error);
+      rethrow;
     }
   }
 
@@ -217,6 +329,7 @@ class ProductsRepository {
   Future<void> updateProduct({
     required String productId,
     required String name,
+    String? description,
     required int categoryId,
     required double quantity,
     required double price,
@@ -233,6 +346,11 @@ class ProductsRepository {
     if (unit == null) {
       throw const ProductEditException('Selecciona la unidad de medida.');
     }
+    if (description != null && description.runes.length > 500) {
+      throw const ProductEditException(
+        'La descripción admite hasta 500 caracteres.',
+      );
+    }
     final service = ProductService(
       supabaseService: _supabaseService,
       storageService: _storageService,
@@ -241,9 +359,11 @@ class ProductsRepository {
     if (current.idProductor != userId) {
       throw const ProductEditException('Solo puedes editar tus publicaciones.');
     }
-    await service.updateProduct(
+    final updated = await service.updateProduct(
       current.copyWith(
         nombreProducto: name,
+        descripcion: description?.trim(),
+        clearDescripcion: description != null && description.trim().isEmpty,
         idCategoria: categoryId,
         cantidadDisponible: quantity,
         unidadMedida: unit,
@@ -254,11 +374,18 @@ class ProductsRepository {
       ),
       image: image,
     );
+    // Confirma el texto devuelto para no anunciar un guardado que no se conservó.
+    if (description != null &&
+        updated.descripcion != (description.trim().isEmpty ? null : description.trim())) {
+      throw const ProductEditException('No se pudo confirmar la descripción. Revisa la publicación.');
+    }
   }
 
-  /// Valida, resuelve la fase Preventa, sube la imagen y registra producto y URL en ese orden.
+  /// Valida, resuelve la fase inicial, sube la imagen y registra producto y URL en ese orden.
   Future<void> createPreorderProduct({
+    ProductInitialPhase initialPhase = ProductInitialPhase.preorder,
     required String name,
+    String? description,
     required int categoryId,
     required double quantity,
     required double price,
@@ -279,6 +406,11 @@ class ProductsRepository {
         'Revisa el nombre y el precio del producto.',
       );
     }
+    if (description != null && description.runes.length > 500) {
+      throw const ProductPublicationException(
+        'La descripción admite hasta 500 caracteres.',
+      );
+    }
     if (unit == null) {
       throw const ProductPublicationException(
         'Selecciona la unidad de medida.',
@@ -290,11 +422,11 @@ class ProductsRepository {
     );
     if (quantityError != null) throw ProductPublicationException(quantityError);
 
-    // Identificar la fase de preventa.
+    // Identificar la fase inicial por nombre.
     final phase = await _supabaseService.client
         .from('fases_comercializacion')
         .select('id_fase')
-        .eq('nombre_fase', 'Preventa')
+        .eq('nombre_fase', initialPhase.label)
         .single();
 
     // Subir la fotografia a Cloudinary, si se selecciono una.
@@ -323,19 +455,31 @@ class ProductsRepository {
             'id_categoria': categoryId,
             'id_fase_actual': phase['id_fase'],
             'nombre_producto': name.trim(),
+            'descripcion': description == null || description.trim().isEmpty
+                ? null
+                : description.trim(),
             'cantidad_disponible': quantity,
             'unidad_medida': unit.value,
             'precio_unitario': price,
-            'fecha_estimada_cosecha': estimatedHarvestDate
-                ?.toIso8601String()
-                .split('T')
-                .first,
+            'fecha_estimada_cosecha':
+                (initialPhase == ProductInitialPhase.preorder
+                        ? estimatedHarvestDate
+                        : null)
+                    ?.toIso8601String()
+                    .split('T')
+                    .first,
             'estado_publicacion': true,
           })
-          .select('id_producto')
+          .select('id_producto, descripcion')
           .single();
 
       productId = product['id_producto'].toString();
+      final expectedDescription = description == null || description.trim().isEmpty ? null : description.trim();
+      if (expectedDescription != null && product['descripcion'] != expectedDescription) {
+        throw ProductPublicationException('El producto se guardó, pero no se pudo confirmar la descripción. Revisa la publicación.', productId: productId);
+      }
+    } on ProductPublicationException {
+      rethrow;
     } catch (_) {
       throw const ProductPublicationException(
         'No se pudo confirmar la creacion del producto. Revisa tus publicaciones antes de reintentar.',

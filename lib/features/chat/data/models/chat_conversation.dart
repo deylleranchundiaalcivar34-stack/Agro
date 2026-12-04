@@ -1,5 +1,6 @@
 import '../../../profile/data/models/public_contact_profile.dart';
 
+/// Representa una conversacion y sus datos de presentacion.
 class ChatConversation {
   const ChatConversation({
     required this.id,

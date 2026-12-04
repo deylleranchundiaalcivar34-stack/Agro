@@ -1,6 +1,11 @@
 // Pantalla de alta: recoge datos y fotografia, valida y solicita publicar una preventa.
 
+import '../../data/models/product_initial_phase.dart';
+
 import 'package:flutter/material.dart';
+
+import '../widgets/product_scaffold.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -15,7 +20,7 @@ import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
 
-/// Formulario para que un productor publique un lote en preventa.
+/// Formulario para que un productor publique un lote en Preventa o Venta directa.
 class ProductCreateView extends StatefulWidget {
   const ProductCreateView({super.key});
   @override
@@ -27,8 +32,10 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   // Controladores, seleccion de unidad/categoria y fotografia pendiente de subir.
   final _key = GlobalKey<FormState>();
   final _name = TextEditingController();
+  final _description = TextEditingController();
   final _quantity = TextEditingController();
   final _price = TextEditingController();
+  ProductInitialPhase _initialPhase = ProductInitialPhase.preorder;
   ProductUnit? _unit;
   int? _category;
   XFile? _selectedImage;
@@ -47,6 +54,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   void dispose() {
     // Libera los controladores asociados a los campos de texto.
     _name.dispose();
+    _description.dispose();
     _quantity.dispose();
     _price.dispose();
     super.dispose();
@@ -81,7 +89,9 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     }
     // La imagen sigue siendo local aqui; el repositorio coordina su subida y asociacion.
     final ok = await context.read<ProductsViewModel>().createPreorderProduct(
+      initialPhase: _initialPhase,
       name: _name.text,
+      description: _description.text,
       image: _selectedImage,
       categoryId: _category!,
       quantity: double.parse(_quantity.text.replaceAll(',', '.')),
@@ -95,7 +105,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         SnackBar(
           content: Text(
             context.read<ProductsViewModel>().publicationWarning ??
-                'Tu lote quedo publicado en preventa.',
+                'Tu lote quedo publicado en ${_initialPhase.label}.',
           ),
         ),
       );
@@ -119,20 +129,20 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       (auth) => auth.selectedRole == UserRole.producer,
     );
     if (!producer) {
-      return Scaffold(
-        appBar: const AgroPageAppBar(title: 'Publicar preventa'),
+      return ProductScaffold(
+        appBar: const AgroPageAppBar(title: 'Publicar producto'),
         body: const Center(child: Text('Esta accion es para productores.')),
       );
     }
-    return Scaffold(
+    return ProductScaffold(
       backgroundColor: AppColors.background,
-      appBar: const AgroPageAppBar(title: 'Publicar preventa'),
+      appBar: const AgroPageAppBar(title: 'Publicar producto'),
       body: Consumer<ProductsViewModel>(
         builder: (context, vm, _) => SafeArea(
           child: Form(
             key: _key,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
               children: [
                 Text(
                   'Un lote, informacion clara',
@@ -143,16 +153,42 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Se mostrara como preventa a compradores con sesion iniciada.',
+                  'Se mostrara en ${_initialPhase.label} a compradores con sesion iniciada.',
                   style: GoogleFonts.inter(color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 24),
+                DropdownButtonFormField<ProductInitialPhase>(
+                  isExpanded: true,
+                  initialValue: _initialPhase,
+                  decoration: const InputDecoration(labelText: 'Fase inicial'),
+                  items: ProductInitialPhase.values
+                      .map(
+                        (phase) => DropdownMenuItem(
+                          value: phase,
+                          child: Text(phase.label),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: vm.isSubmitting
+                      ? null
+                      : (phase) {
+                          if (phase != null) {
+                            setState(() => _initialPhase = phase);
+                          }
+                        },
+                ),
+                const SizedBox(height: 24),
                 // Identificacion del lote y categoria agricola para su clasificacion.
+                const ProductSectionHeading(
+                  'Informacion del producto',
+                  subtitle: 'Los campos indicados como obligatorios deben completarse.',
+                ),
                 TextFormField(
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
                     labelText: 'Nombre del producto',
+                    helperText: 'Obligatorio',
                     hintText: 'Ej. Aguacate Hass',
                     prefixIcon: Icon(Icons.eco_outlined),
                   ),
@@ -162,10 +198,13 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<int>(
+                  validator: (value) =>
+                      value == null ? 'Selecciona una categoria.' : null,
                   initialValue: _category,
                   isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Categoria agricola',
+                    helperText: 'Obligatorio',
                     prefixIcon: Icon(Icons.category_outlined),
                   ),
                   items: vm.categories
@@ -179,7 +218,24 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                       : (value) => setState(() => _category = value),
                 ),
                 const SizedBox(height: 16),
+                // La descripción es opcional y se comparte entre ambas fases iniciales.
+                TextFormField(
+                  controller: _description,
+                  minLines: 2,
+                  maxLines: 5,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                    labelText: 'Descripción del producto',
+                    helperText: 'Describe las características, calidad o condiciones de tu producto',
+                    helperMaxLines: 3,
+                  ),
+                  validator: (value) => (value?.runes.length ?? 0) > 500
+                      ? 'Máximo 500 caracteres.'
+                      : null,
+                ),
+                const SizedBox(height: 16),
                 // Cantidad y unidad comparten la validacion con el formulario de edicion.
+                const ProductSectionHeading('Disponibilidad y precio'),
                 ProductQuantityFields(
                   controller: _quantity,
                   unit: _unit,
@@ -195,25 +251,32 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   ),
                   decoration: const InputDecoration(
                     labelText: 'Precio unitario (USD)',
+                    helperText: 'Obligatorio · Precio por unidad seleccionada',
+                    prefixIcon: Icon(Icons.payments_outlined),
                     hintText: '0.00',
                   ),
                   validator: _nonNegative,
                 ),
                 const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _pickDate,
-                  icon: const Icon(Icons.calendar_today_outlined),
-                  label: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      _harvest == null
-                          ? 'Fecha estimada de cosecha (opcional)'
-                          : 'Cosecha estimada: ${_date(_harvest!)}',
+                if (_initialPhase == ProductInitialPhase.preorder)
+                  OutlinedButton.icon(
+                    onPressed: vm.isSubmitting ? null : _pickDate,
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _harvest == null
+                            ? 'Fecha estimada de cosecha (opcional)'
+                            : 'Cosecha estimada: ${_date(_harvest!)}',
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(height: 16),
                 // Seleccion y vista previa; se impide publicar mientras se lee la imagen.
+                const ProductSectionHeading(
+                  'Fotografia',
+                  subtitle: 'Opcional · Una imagen clara ayuda a presentar tu producto.',
+                ),
                 ProductImagePicker(
                   enabled: !vm.isSubmitting,
                   onLoadingChanged: (loading) {
@@ -249,8 +312,14 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                         )
                       : const Icon(Icons.publish_outlined),
                   label: Text(
-                    vm.isSubmitting ? 'Publicando...' : 'Publicar preventa',
+                    vm.isSubmitting ? 'Publicando...' : 'Publicar producto',
                   ),
+                ),
+                TextButton(
+                  onPressed: vm.isSubmitting
+                      ? null
+                      : () => context.go(AppRoutes.products),
+                  child: const Text('Cancelar'),
                 ),
               ],
             ),

@@ -16,6 +16,8 @@ class ProductModel {
   final int idCategoria;
   final int idFaseActual;
   final String nombreProducto;
+  // Texto opcional persistido; NULL representa ausencia de descripción.
+  final String? descripcion;
   final double cantidadDisponible;
   final double precioUnitario;
   final DateTime? fechaEstimadaCosecha;
@@ -36,6 +38,7 @@ class ProductModel {
     required this.idCategoria,
     required this.idFaseActual,
     required this.nombreProducto,
+    this.descripcion,
     required this.cantidadDisponible,
     required this.precioUnitario,
     this.fechaEstimadaCosecha,
@@ -54,6 +57,7 @@ class ProductModel {
       idCategoria: (json['id_categoria'] as num).toInt(),
       idFaseActual: (json['id_fase_actual'] as num).toInt(),
       nombreProducto: json['nombre_producto'] as String,
+      descripcion: json['descripcion'] as String?,
       cantidadDisponible: (json['cantidad_disponible'] as num).toDouble(),
       precioUnitario: (json['precio_unitario'] as num).toDouble(),
       fechaEstimadaCosecha: json['fecha_estimada_cosecha'] != null
@@ -80,6 +84,9 @@ class ProductModel {
       'id_categoria': idCategoria,
       'id_fase_actual': idFaseActual,
       'nombre_producto': nombreProducto,
+      'descripcion': descripcion == null || descripcion!.trim().isEmpty
+          ? null
+          : descripcion!.trim(),
       'cantidad_disponible': cantidadDisponible,
       'unidad_medida': unidadMedida?.value,
       'precio_unitario': precioUnitario,
@@ -100,6 +107,8 @@ class ProductModel {
     int? idCategoria,
     int? idFaseActual,
     String? nombreProducto,
+    String? descripcion,
+    bool clearDescripcion = false,
     double? cantidadDisponible,
     double? precioUnitario,
     DateTime? fechaEstimadaCosecha,
@@ -116,6 +125,7 @@ class ProductModel {
       idCategoria: idCategoria ?? this.idCategoria,
       idFaseActual: idFaseActual ?? this.idFaseActual,
       nombreProducto: nombreProducto ?? this.nombreProducto,
+      descripcion: clearDescripcion ? null : descripcion ?? this.descripcion,
       cantidadDisponible: cantidadDisponible ?? this.cantidadDisponible,
       precioUnitario: precioUnitario ?? this.precioUnitario,
       fechaEstimadaCosecha: clearHarvestDate

@@ -1,5 +1,6 @@
 import '../../../../../core/network/supabase_service.dart';
 
+/// Agrupa los indicadores que se muestran en el inicio.
 class HomeSummary {
   const HomeSummary({
     required this.availableLots,
@@ -12,6 +13,7 @@ class HomeSummary {
   final int categories;
 }
 
+/// Consulta los datos necesarios para el resumen de inicio.
 class HomeSummaryRepository {
   const HomeSummaryRepository({required this.supabaseService});
 

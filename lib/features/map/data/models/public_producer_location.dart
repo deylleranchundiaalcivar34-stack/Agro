@@ -1,3 +1,4 @@
+/// Representa la zona publica compartida por un productor.
 class PublicProducerLocation {
   const PublicProducerLocation({
     required this.producerId,

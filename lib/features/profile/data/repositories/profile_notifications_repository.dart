@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../../../core/network/supabase_service.dart';
 import '../models/profile_notification.dart';
 
+/// Consulta y actualiza las notificaciones de la cuenta.
 class ProfileNotificationsRepository {
   ProfileNotificationsRepository({required this._supabaseService});
 

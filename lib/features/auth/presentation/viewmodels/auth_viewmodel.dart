@@ -9,8 +9,10 @@ import '../../../../core/notifications/push_notifications_service.dart';
 import '../../data/models/user_profile.dart';
 import '../../data/repositories/profile_repository.dart';
 
+/// Identifica los roles disponibles para las cuentas.
 enum UserRole { producer, buyer, admin }
 
+/// Convierte los roles entre sus etiquetas y valores persistidos.
 extension UserRoleExtension on UserRole {
   String get label {
     switch (this) {
@@ -42,8 +44,10 @@ extension UserRoleExtension on UserRole {
   }
 }
 
+/// Describe el estado de autenticacion expuesto a las vistas.
 enum AuthStatus { initial, loading, authenticated, unauthenticated, error }
 
+/// Coordina la sesion, el perfil y los cambios de autenticacion.
 class AuthViewModel extends ChangeNotifier {
   final SupabaseService _supabaseService;
   final ProfileRepository _profileRepository;
@@ -90,6 +94,7 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Actualiza el rol de la cuenta y rechaza la asignacion de administrador.
   Future<bool> updateUserRole(UserRole role) async {
     if (role == UserRole.admin) {
       _setError('El rol administrador solo puede ser asignado internamente.');
@@ -112,6 +117,7 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Inicia sesion y actualiza el estado observable.
   Future<bool> signIn({required String email, required String password}) async {
     _setLoading();
     try {
@@ -136,6 +142,7 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Registra la cuenta con los datos proporcionados.
   Future<bool> signUp({
     required String email,
     required String password,
@@ -144,6 +151,11 @@ class AuthViewModel extends ChangeNotifier {
     String? companyName,
     String? administratorReason,
   }) async {
+    // El registro público nunca solicita una cuenta administrativa.
+    if (role == UserRole.admin) {
+      _setError('El rol administrador solo puede ser asignado internamente.');
+      return false;
+    }
     _setLoading();
     try {
       final response = await _supabaseService.client.auth.signUp(
@@ -176,6 +188,7 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Cierra la sesion y limpia el estado de la cuenta.
   Future<void> signOut() async {
     try {
       await PushNotificationsService.instance.unregisterCurrentDevice();
@@ -191,6 +204,7 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Actualiza la contrasena de la cuenta autenticada.
   Future<bool> updatePassword(String newPassword) async {
     _setLoading();
     try {
@@ -213,6 +227,7 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Gestiona el cambio de contrasena desde la cuenta.
   Future<bool> changePassword({
     required String currentPassword,
     required String newPassword,
@@ -240,6 +255,7 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Actualiza los datos editables del perfil.
   Future<bool> updateProfileData({
     required String firstName,
     required String lastName,
@@ -273,6 +289,7 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sincroniza el estado local con los cambios de sesion.
   void _onAuthStateChanged(AuthState state) {
     if (state.event == AuthChangeEvent.signedOut || state.session == null) {
       _currentUser = null;
@@ -285,6 +302,7 @@ class AuthViewModel extends ChangeNotifier {
     _hydrateAuthenticatedUser(state.session!.user);
   }
 
+  /// Carga el perfil correspondiente al usuario autenticado.
   Future<void> _hydrateAuthenticatedUser(User user) async {
     _currentUser = user;
     _setStatus(AuthStatus.loading);

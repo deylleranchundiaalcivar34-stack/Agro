@@ -1,6 +1,7 @@
 import '../../../../core/network/supabase_service.dart';
 import '../models/profile_order.dart';
 
+/// Consulta los pedidos asociados a la cuenta.
 class ProfileOrdersRepository {
   ProfileOrdersRepository({required this._supabaseService});
 

@@ -38,6 +38,7 @@ class ProductImagePicker extends StatefulWidget {
   State<ProductImagePicker> createState() => _ProductImagePickerState();
 }
 
+/// Gestiona la seleccion y vista previa de la fotografia.
 class _ProductImagePickerState extends State<ProductImagePicker> {
   late final ProductStorageService _storageService;
   String? _selectionError;
@@ -231,10 +232,10 @@ class _ProductImagePickerState extends State<ProductImagePicker> {
         // BoxFit.contain mantiene la fotografia completa dentro de una altura limitada.
         Container(
           width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 150, maxHeight: 320),
+          constraints: const BoxConstraints(minHeight: 150, maxHeight: 240),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: AppColors.surfaceVariant,
+            color: AppColors.primarySurface,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.divider),
           ),

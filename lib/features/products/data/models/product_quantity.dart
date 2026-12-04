@@ -29,6 +29,7 @@ class ProductQuantity {
   /// Reutiliza las mismas reglas al validar cantidades que ya son numericas.
   static bool isValid(double value, {ProductUnit? unit}) =>
       validate(value.toString(), unit: unit) == null;
+
   /// Convierte una entrada validada; lanza FormatException si incumple las reglas.
   static double parse(String input) {
     final error = validate(input);

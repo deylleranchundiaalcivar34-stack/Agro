@@ -1,3 +1,4 @@
+/// Representa los datos del perfil asociado a una cuenta.
 class UserProfile {
   final String id;
   final String firstName;

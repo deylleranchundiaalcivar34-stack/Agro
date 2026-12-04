@@ -8,12 +8,14 @@ import '../../../../core/constants/app_routes.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../widgets/password_rules.dart';
 
+/// Presenta el registro de una cuenta nueva.
 class RegisterView extends StatefulWidget {
   const RegisterView({super.key});
   @override
   State<RegisterView> createState() => _RegisterViewState();
 }
 
+/// Coordina los pasos y los datos del registro.
 class _RegisterViewState extends State<RegisterView> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
@@ -174,6 +176,7 @@ class _RegisterViewState extends State<RegisterView> {
   );
 }
 
+/// Presenta la cabecera del formulario.
 class _Header extends StatelessWidget {
   const _Header({required this.step, required this.onBack});
   final int step;
@@ -227,6 +230,7 @@ class _Header extends StatelessWidget {
   );
 }
 
+/// Agrupa el contenido visual del formulario de registro.
 class _FormSheet extends StatelessWidget {
   const _FormSheet({required this.minHeight, required this.child});
   final double minHeight;
@@ -249,6 +253,7 @@ class _FormSheet extends StatelessWidget {
   );
 }
 
+/// Solicita los datos de identidad durante el registro.
 class _IdentityStep extends StatelessWidget {
   const _IdentityStep({super.key, required this.state});
   final _RegisterViewState state;
@@ -328,6 +333,7 @@ class _IdentityStep extends StatelessWidget {
   ).animate().fadeIn(duration: 220.ms).slideY(begin: .025, end: 0);
 }
 
+/// Solicita las credenciales y opciones de seguridad.
 class _SecurityStep extends StatelessWidget {
   const _SecurityStep({super.key, required this.state});
   final _RegisterViewState state;
@@ -428,6 +434,7 @@ class _SecurityStep extends StatelessWidget {
   ).animate().fadeIn(duration: 220.ms).slideY(begin: .025, end: 0);
 }
 
+/// Representa el progreso entre pasos del registro.
 class _Progress extends StatelessWidget {
   const _Progress({required this.active});
   final int active;
@@ -449,6 +456,7 @@ class _Progress extends StatelessWidget {
   );
 }
 
+/// Presenta un rol disponible durante el registro.
 class _RoleCard extends StatelessWidget {
   const _RoleCard({
     required this.role,
@@ -515,6 +523,7 @@ class _RoleCard extends StatelessWidget {
   }
 }
 
+/// Presenta una etiqueta reutilizable del formulario.
 class _Label extends StatelessWidget {
   const _Label(this.text);
   final String text;
@@ -551,6 +560,7 @@ InputDecoration _passwordField(String hint, bool visible, VoidCallback onTap) =>
       ),
     );
 
+/// Agrupa ayudas privadas para el flujo de registro.
 extension on _RegisterViewState {
   String? _required(String? value) => value == null || value.trim().isEmpty
       ? 'Este campo es obligatorio.'

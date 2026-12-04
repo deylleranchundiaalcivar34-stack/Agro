@@ -9,6 +9,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_routes.dart';
 import '../widgets/product_delete_button.dart';
+import '../widgets/product_permanent_delete_button.dart';
+import '../widgets/product_phase_section.dart';
+import '../widgets/organic_recommendations.dart';
+import '../widgets/product_scaffold.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
@@ -26,12 +30,21 @@ import '../viewmodels/products_viewmodel.dart';
 
 /// Carga una publicacion por ID y actualiza su lectura al regresar de la edicion.
 class ProductDetailView extends StatefulWidget {
-  const ProductDetailView({super.key, required this.productId});
+  const ProductDetailView({
+    super.key,
+    required this.productId,
+    this.producerLocation,
+    this.producerAvatar,
+  });
   final String productId;
+  // Permite controlar las consultas publicas al verificar el detalle de productos.
+  final Future<PublicProducerLocation?>? producerLocation;
+  final Future<String?>? producerAvatar;
   @override
   State<ProductDetailView> createState() => _ProductDetailViewState();
 }
 
+/// Carga el detalle y lo actualiza tras cambios confirmados.
 class _ProductDetailViewState extends State<ProductDetailView> {
   // La misma Future se conserva entre reconstrucciones para no repetir consultas involuntarias.
   late Future<AgriculturalProduct?> _product;
@@ -42,9 +55,9 @@ class _ProductDetailViewState extends State<ProductDetailView> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ProductScaffold(
     backgroundColor: AppColors.background,
-    appBar: const AgroPageAppBar(title: 'Detalle de preventa'),
+    appBar: const AgroPageAppBar(title: 'Detalle del producto'),
     body: FutureBuilder<AgriculturalProduct?>(
       future: _product,
       builder: (context, snapshot) {
@@ -59,6 +72,19 @@ class _ProductDetailViewState extends State<ProductDetailView> {
         }
         return _Detail(
           product: product,
+          producerLocation: widget.producerLocation,
+          producerAvatar: widget.producerAvatar,
+          // La fase confirmada actualiza el detalle sin otra consulta.
+          onPhaseChanged: (updated) {
+            setState(() {
+              _product = Future.value(updated);
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Producto actualizado a ${updated.phaseName}'),
+              ),
+            );
+          },
           onQuantity: () => _editQuantity(product.id),
           onEdit: () async {
             await context.push<bool>(
@@ -96,7 +122,13 @@ class _Detail extends StatefulWidget {
     required this.product,
     required this.onEdit,
     required this.onQuantity,
+    required this.onPhaseChanged,
+    this.producerLocation,
+    this.producerAvatar,
   });
+  final Future<PublicProducerLocation?>? producerLocation;
+  final Future<String?>? producerAvatar;
+  final ValueChanged<AgriculturalProduct> onPhaseChanged;
   final VoidCallback onEdit;
   final VoidCallback onQuantity;
   final AgriculturalProduct product;
@@ -105,11 +137,14 @@ class _Detail extends StatefulWidget {
   State<_Detail> createState() => _DetailState();
 }
 
+/// Compone la informacion y acciones disponibles para el producto.
 class _DetailState extends State<_Detail> {
   late final Future<PublicProducerLocation?> _producerLocation =
+      widget.producerLocation ??
       PublicLocationRepository(supabaseService: SupabaseService())
           .getPublishedForProducer(widget.product.producerId);
   late final Future<String?> _producerAvatar =
+      widget.producerAvatar ??
       PublicContactProfileRepository(supabaseService: SupabaseService())
           .getMany([widget.product.producerId])
           .then((profiles) => profiles[widget.product.producerId]?.avatarUrl);
@@ -140,7 +175,7 @@ class _DetailState extends State<_Detail> {
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 114),
                 sliver: SliverList.list(
                   children: [
                     _ProductGallery(product: product, isOwner: owner),
@@ -148,6 +183,16 @@ class _DetailState extends State<_Detail> {
                     _ProductHeading(product: product),
                     const SizedBox(height: 18),
                     _ProductFacts(product: product),
+                    // Las recomendaciones y transiciones respetan la fase del producto.
+                    if (product.isOrganic)
+                      OrganicRecommendations(
+                        key: ValueKey(product.id),
+                        categoryId: product.categoryId,
+                      ),
+                    ProductPhaseSection(
+                      product: product,
+                      onChanged: widget.onPhaseChanged,
+                    ),
                     const SizedBox(height: 18),
                     FutureBuilder<PublicProducerLocation?>(
                       future: _producerLocation,
@@ -195,6 +240,7 @@ class _DetailState extends State<_Detail> {
   }
 }
 
+/// Presenta las fotografias y la accion de favoritos.
 class _ProductGallery extends StatelessWidget {
   const _ProductGallery({required this.product, required this.isOwner});
   final AgriculturalProduct product;
@@ -291,6 +337,7 @@ class _ProductGallery extends StatelessWidget {
   }
 }
 
+/// Presenta el nombre, categoria y fase del producto.
 class _ProductHeading extends StatelessWidget {
   const _ProductHeading({required this.product});
   final AgriculturalProduct product;
@@ -322,6 +369,13 @@ class _ProductHeading extends StatelessWidget {
           color: AppColors.textPrimary,
         ),
       ),
+      // La sección solo aparece cuando existe texto informado por el productor.
+      if (product.description?.trim().isNotEmpty == true) ...[
+        const SizedBox(height: 12),
+        Text('Descripción', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Text(product.description!),
+      ],
       const SizedBox(height: 4),
       Row(
         children: [
@@ -342,6 +396,7 @@ class _ProductHeading extends StatelessWidget {
   );
 }
 
+/// Agrupa cantidad, precio y fecha estimada del producto.
 class _ProductFacts extends StatelessWidget {
   const _ProductFacts({required this.product});
   final AgriculturalProduct product;
@@ -385,6 +440,7 @@ class _ProductFacts extends StatelessWidget {
       '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 }
 
+/// Presenta un dato del producto en una tarjeta.
 class _FactCard extends StatelessWidget {
   const _FactCard({
     required this.icon,
@@ -429,6 +485,7 @@ class _FactCard extends StatelessWidget {
   );
 }
 
+/// Presenta la etiqueta y el valor de un dato.
 class _FactText extends StatelessWidget {
   const _FactText({
     required this.label,
@@ -464,6 +521,7 @@ class _FactText extends StatelessWidget {
   );
 }
 
+/// Presenta la informacion publica disponible del productor.
 class _ProducerCard extends StatelessWidget {
   const _ProducerCard({
     required this.location,
@@ -560,6 +618,7 @@ class _ProducerCard extends StatelessWidget {
   }
 }
 
+/// Agrupa las acciones de gestion del productor propietario.
 class _OwnerActions extends StatelessWidget {
   const _OwnerActions({
     required this.product,
@@ -580,7 +639,8 @@ class _OwnerActions extends StatelessWidget {
         children: [
           const Icon(Icons.visibility_outlined, color: AppColors.primary),
           const SizedBox(width: 8),
-          Text('Estado: ${product.visibilityLabel}'),
+          // El estado ocupa el ancho disponible y se ajusta con texto ampliado.
+          Expanded(child: Text('Estado: ${product.visibilityLabel}')),
         ],
       ),
       const SizedBox(height: 12),
@@ -601,6 +661,17 @@ class _OwnerActions extends StatelessWidget {
         onDeleted: () => context.go(AppRoutes.products),
       ),
       const SizedBox(height: 8),
+      // La eliminacion definitiva exige confirmacion y validacion del servidor.
+      ProductPermanentDeleteButton(
+        product: product,
+        busy: isSubmitting,
+        onConfirmed: (name) => context
+            .read<ProductsViewModel>()
+            .permanentlyDeleteProduct(product.id, name),
+        errorMessage: () => context.read<ProductsViewModel>().errorMessage,
+        onDeleted: () => context.go(AppRoutes.products),
+      ),
+      const SizedBox(height: 8),
       const _Notice(
         text: 'Las consultas de compradores aparecerán en Conversaciones > Solicitudes.',
       ),
@@ -608,6 +679,7 @@ class _OwnerActions extends StatelessWidget {
   );
 }
 
+/// Presenta la consulta al productor para publicaciones disponibles.
 class _ContactFooter extends StatelessWidget {
   const _ContactFooter({required this.product});
   final AgriculturalProduct product;

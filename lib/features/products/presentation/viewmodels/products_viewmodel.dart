@@ -1,5 +1,7 @@
 // Estado compartido del modulo: catalogo, publicaciones y edicion de productos.
 
+import '../../data/models/product_initial_phase.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -42,6 +44,131 @@ class ProductsViewModel extends ChangeNotifier {
   bool get publicationRequiresReview => _publicationRequiresReview;
   ProductUploadException? get lastUploadError => _lastUploadError;
 
+  /// Publica en memoria unicamente una transicion confirmada con historial por la RPC.
+  Future<AgriculturalProduct?> transitionToDirectSale(
+    AgriculturalProduct product, {
+    required double quantity,
+    required double price,
+  }) => _transitionCommercialPhase(
+    product,
+    quantity: quantity,
+    price: price,
+    alternative: false,
+  );
+
+  /// Solo actualiza detalle y listas despues de confirmar el historial remoto.
+  Future<AgriculturalProduct?> transitionToAlternativeChannels(
+    AgriculturalProduct product, {
+    required double quantity,
+    required double price,
+  }) => _transitionCommercialPhase(
+    product,
+    quantity: quantity,
+    price: price,
+    alternative: true,
+  );
+
+  Future<List<Map<String, dynamic>>> getOrganicRecommendations(
+    int categoryId,
+  ) => _productsRepository.getOrganicRecommendations(categoryId);
+
+  Future<AgriculturalProduct?> transitionToOrganic(
+    AgriculturalProduct product,
+  ) async {
+    if (_isSubmitting) return null;
+    _isSubmitting = true;
+    _errorMessage = null;
+    final owner = _productsRepository.currentUserId;
+    notifyListeners();
+    try {
+      final phaseId = await _productsRepository.transitionToOrganic(product.id);
+      if (owner != _productsRepository.currentUserId) {
+        throw const ProductPhaseException(
+          'La sesión cambió. Actualiza tus publicaciones.',
+        );
+      }
+      final updated = product.withOrganic(phaseId: phaseId);
+      _products = _products.where((p) => p.id != product.id).toList();
+      _myProducts = _myProducts
+          .map((p) => p.id == product.id ? updated : p)
+          .toList();
+      notifyListeners();
+      await _refreshLists();
+      return updated;
+    } on ProductPhaseException catch (error) {
+      _errorMessage = error.message;
+      return null;
+    } catch (_) {
+      _errorMessage =
+          'No se pudo confirmar el cambio. Actualiza antes de reintentar.';
+      return null;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
+  Future<AgriculturalProduct?> _transitionCommercialPhase(
+    AgriculturalProduct product, {
+    required double quantity,
+    required double price,
+    required bool alternative,
+  }) async {
+    if (_isSubmitting) return null;
+    _isSubmitting = true;
+    _errorMessage = null;
+    final owner = _productsRepository.currentUserId;
+    notifyListeners();
+    try {
+      // No inventar una unidad para productos historicos sin clasificar.
+      if (product.unit == null) {
+        throw const ProductPhaseException(
+          'Registra primero la unidad del producto mediante Editar.',
+        );
+      }
+      final transition = alternative
+          ? _productsRepository.transitionToAlternativeChannels
+          : _productsRepository.transitionToDirectSale;
+      final phaseId = await transition(
+        product.id,
+        quantity: quantity,
+        price: price,
+        unit: product.unit!,
+      );
+      if (_productsRepository.currentUserId != owner) {
+        throw const ProductPhaseException(
+          'La sesion cambio. Actualiza tus publicaciones.',
+        );
+      }
+      final withPhase = alternative
+          ? product.withAlternativeChannels
+          : product.withDirectSale;
+      final updated = withPhase(
+        phaseId: phaseId,
+        quantity: quantity,
+        price: price,
+      );
+      _products = _products
+          .map((p) => p.id == product.id ? updated : p)
+          .toList();
+      _myProducts = _myProducts
+          .map((p) => p.id == product.id ? updated : p)
+          .toList();
+      notifyListeners();
+      await _refreshLists();
+      return updated;
+    } on ProductPhaseException catch (error) {
+      _errorMessage = error.message;
+      return null;
+    } catch (_) {
+      _errorMessage = 'No se pudo confirmar el cambio. Revisa tu conexion y actualiza el producto antes de reintentar.';
+      return null;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
   // La lista privada se vincula a la sesion para no mostrar publicaciones de una cuenta anterior.
   List<AgriculturalProduct> _myProducts = const [];
   ProductsStatus _myStatus = ProductsStatus.idle;
@@ -58,6 +185,12 @@ class ProductsViewModel extends ChangeNotifier {
   String? get myError =>
       _myOwnerId == _productsRepository.currentUserId ? _myError : null;
   String? get visibilityWarning => _visibilityWarning;
+
+  // La busqueda y los filtros no cambian los indicadores de la lista completa.
+  int get myPublicationsTotal => myProducts.length;
+  int get myPublicationsVisible =>
+      myProducts.where((p) => p.isPublished).length;
+  int get myPublicationsHidden => myPublicationsTotal - myPublicationsVisible;
 
   /// Carga privada con control de solicitudes simultaneas y de cambios de sesion.
   Future<void> loadMyPublications({bool force = false}) async {
@@ -87,7 +220,8 @@ class ProductsViewModel extends ChangeNotifier {
       }
     } catch (error, stackTrace) {
       if (kDebugMode) {
-        debugPrint('[ProductsViewModel.getMyProducts] $error');
+        // Mantiene el diagnostico sin imprimir cuerpos ni datos privados.
+        ProductsRepository.debugReadError('loadMyPublications', error);
         debugPrintStack(stackTrace: stackTrace);
       }
       if (_myOwnerId == owner) {
@@ -117,7 +251,7 @@ class ProductsViewModel extends ChangeNotifier {
       return await action();
     } catch (error, stackTrace) {
       if (kDebugMode) {
-        debugPrint('[ProductsCatalogue] $operation: $error');
+        ProductsRepository.debugReadError(operation, error);
         debugPrintStack(
           label: '[ProductsCatalogue] $operation',
           stackTrace: stackTrace,
@@ -159,7 +293,7 @@ class ProductsViewModel extends ChangeNotifier {
       _catalogueStatus = ProductsStatus.ready;
     } catch (error) {
       if (kDebugMode) {
-        debugPrint('[ProductsCatalogue] loadCatalogue fallo: $error');
+        ProductsRepository.debugReadError('loadCatalogue', error);
       }
       _catalogueStatus = ProductsStatus.error;
       _errorMessage =
@@ -171,7 +305,9 @@ class ProductsViewModel extends ChangeNotifier {
 
   /// Publica una preventa y distingue fallos de subida, creacion incierta y guardado parcial.
   Future<bool> createPreorderProduct({
+    ProductInitialPhase initialPhase = ProductInitialPhase.preorder,
     required String name,
+    String? description,
     XFile? image,
     required int categoryId,
     required double quantity,
@@ -188,7 +324,9 @@ class ProductsViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       await _productsRepository.createPreorderProduct(
+        initialPhase: initialPhase,
         name: name,
+        description: description,
         image: image,
         categoryId: categoryId,
         quantity: quantity,
@@ -198,7 +336,7 @@ class ProductsViewModel extends ChangeNotifier {
       );
       await _refreshLists();
       if (_catalogueStatus == ProductsStatus.error) {
-        _publicationWarning = 'La preventa se guardo, pero no se pudo actualizar el catalogo. Recarga tus publicaciones; no vuelvas a publicarla.';
+        _publicationWarning = 'El producto se guardo, pero no se pudo actualizar el catalogo. Recarga tus publicaciones; no vuelvas a publicarla.';
       }
       return true;
     } on ProductUploadException catch (error) {
@@ -216,7 +354,7 @@ class ProductsViewModel extends ChangeNotifier {
       _errorMessage = error.message;
       return false;
     } catch (_) {
-      _errorMessage = 'No se pudo publicar la preventa. Intenta de nuevo.';
+      _errorMessage = 'No se pudo publicar el producto. Intenta de nuevo.';
       return false;
     } finally {
       _isSubmitting = false;
@@ -311,6 +449,7 @@ class ProductsViewModel extends ChangeNotifier {
   Future<bool> updateProduct({
     required String productId,
     required String name,
+    String? description,
     required int categoryId,
     required double quantity,
     required double price,
@@ -328,6 +467,7 @@ class ProductsViewModel extends ChangeNotifier {
       await _productsRepository.updateProduct(
         productId: productId,
         name: name,
+        description: description,
         categoryId: categoryId,
         quantity: quantity,
         price: price,
@@ -353,6 +493,29 @@ class ProductsViewModel extends ChangeNotifier {
         debugPrintStack(stackTrace: stackTrace);
       }
       _errorMessage = 'No se pudo confirmar la actualizacion. Revisa la publicacion antes de reintentar.';
+      return false;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> permanentlyDeleteProduct(String productId, String name) async {
+    if (_isSubmitting) return false;
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _productsRepository.permanentlyDeleteProduct(productId, name);
+      _products = _products.where((p) => p.id != productId).toList();
+      _myProducts = _myProducts.where((p) => p.id != productId).toList();
+      await _refreshLists();
+      return true;
+    } on ProductPermanentDeleteException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } catch (_) {
+      _errorMessage = 'No se pudo confirmar la eliminacion. Revisa tu conexion y la publicacion. Puedes utilizar «Ocultar producto».';
       return false;
     } finally {
       _isSubmitting = false;

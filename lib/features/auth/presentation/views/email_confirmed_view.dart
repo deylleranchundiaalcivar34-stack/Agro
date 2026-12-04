@@ -7,6 +7,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../viewmodels/auth_viewmodel.dart';
 
+/// Informa el resultado de la confirmacion de correo.
 class EmailConfirmedView extends StatelessWidget {
   const EmailConfirmedView({super.key});
 

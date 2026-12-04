@@ -16,6 +16,7 @@ import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/chat_typing_service.dart';
 import '../../utils/chat_timestamp_formatter.dart';
 
+/// Presenta los mensajes de una conversacion.
 class ChatRoomView extends StatefulWidget {
   const ChatRoomView({super.key, required this.roomId, this.repository});
   final String roomId;
@@ -25,6 +26,7 @@ class ChatRoomView extends StatefulWidget {
   State<ChatRoomView> createState() => _ChatRoomViewState();
 }
 
+/// Gestiona la lectura, envio y actualizacion de mensajes.
 class _ChatRoomViewState extends State<ChatRoomView>
     with WidgetsBindingObserver {
   late final ChatRepository _repository =
@@ -915,6 +917,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
   }
 }
 
+/// Agrupa una entrada para la cronologia de la conversacion.
 class _ChatTimelineEntry {
   const _ChatTimelineEntry.message(this.messageIndex)
     : isDivider = false,
@@ -927,6 +930,7 @@ class _ChatTimelineEntry {
   final String label;
 }
 
+/// Separa visualmente mensajes de fechas distintas.
 class _DateDivider extends StatelessWidget {
   const _DateDivider({required this.label});
   final String label;
@@ -956,6 +960,7 @@ class _DateDivider extends StatelessWidget {
   );
 }
 
+/// Presenta una imagen incluida en un mensaje.
 class _MessageImage extends StatelessWidget {
   const _MessageImage({
     required this.width,
@@ -1015,6 +1020,7 @@ class _MessageImage extends StatelessWidget {
   );
 }
 
+/// Muestra una estructura temporal mientras carga la conversacion.
 class _ChatRoomSkeleton extends StatelessWidget {
   const _ChatRoomSkeleton();
 
@@ -1033,6 +1039,7 @@ class _ChatRoomSkeleton extends StatelessWidget {
   );
 }
 
+/// Representa una burbuja temporal de carga.
 class _SkeletonBubble extends StatelessWidget {
   const _SkeletonBubble({
     required this.widthFactor,

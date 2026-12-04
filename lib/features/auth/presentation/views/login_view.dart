@@ -9,6 +9,7 @@ import '../../../../core/constants/app_strings.dart';
 import '../../../../core/widgets/agro_logo.dart';
 import '../viewmodels/auth_viewmodel.dart';
 
+/// Presenta el acceso a una cuenta existente.
 class LoginView extends StatefulWidget {
   const LoginView({super.key, this.adminOnly = false});
   final bool adminOnly;
@@ -17,6 +18,7 @@ class LoginView extends StatefulWidget {
   State<LoginView> createState() => _LoginViewState();
 }
 
+/// Gestiona las credenciales y el estado del acceso.
 class _LoginViewState extends State<LoginView> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
@@ -353,6 +355,7 @@ class _LoginViewState extends State<LoginView> {
   }
 }
 
+/// Presenta una etiqueta reutilizable del formulario.
 class _Label extends StatelessWidget {
   const _Label(this.text);
   final String text;

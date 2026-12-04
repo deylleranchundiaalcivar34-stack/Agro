@@ -1,6 +1,7 @@
 import '../../../../core/network/supabase_service.dart';
 import '../models/public_producer_location.dart';
 
+/// Consulta y gestiona las ubicaciones publicas de productores.
 class PublicLocationRepository {
   PublicLocationRepository({required SupabaseService supabaseService})
     : _service = supabaseService;

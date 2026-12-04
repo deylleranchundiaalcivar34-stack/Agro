@@ -29,6 +29,7 @@ class ProductPermanentDeleteButton extends StatefulWidget {
       _ProductPermanentDeleteButtonState();
 }
 
+/// Coordina la confirmacion de eliminacion definitiva.
 class _ProductPermanentDeleteButtonState
     extends State<ProductPermanentDeleteButton> {
   bool _confirming = false;
@@ -65,7 +66,7 @@ class _ProductPermanentDeleteButtonState
         return;
       }
       setState(() => _deleting = true);
-      // La escritura se delegara al flujo autorizado una vez revisadas las relaciones reales.
+      // El servicio confirma la fila eliminada y el trigger protege las relaciones.
       final deleted = await widget.onConfirmed(confirmation);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -74,7 +75,7 @@ class _ProductPermanentDeleteButtonState
           content: Text(
             deleted
                 ? 'Producto eliminado definitivamente'
-                : widget.errorMessage?.call() ?? 'No se pudo confirmar la eliminacion. Revisa el producto antes de reintentar.',
+                : widget.errorMessage?.call() ?? 'No se pudo confirmar la eliminacion. Puedes utilizar «Ocultar producto».',
           ),
         ),
       );
@@ -84,7 +85,7 @@ class _ProductPermanentDeleteButtonState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'No se pudo confirmar la eliminacion. Revisa el producto antes de reintentar.',
+            'No se pudo confirmar la eliminacion. Puedes utilizar «Ocultar producto».',
           ),
         ),
       );
@@ -131,11 +132,14 @@ class _PermanentDeleteDialog extends StatefulWidget {
   State<_PermanentDeleteDialog> createState() => _PermanentDeleteDialogState();
 }
 
+/// Valida la confirmacion solicitada para eliminar.
 class _PermanentDeleteDialogState extends State<_PermanentDeleteDialog> {
   String _typedName = '';
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    icon: const Icon(Icons.warning_amber_rounded, color: AppColors.error),
     title: const Text('¿Eliminar producto definitivamente?'),
     content: Column(
       mainAxisSize: MainAxisSize.min,

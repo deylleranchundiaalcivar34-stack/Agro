@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 
+/// Proporciona una estructura compartida para pantallas de perfil.
 class ProfileSubpage extends StatelessWidget {
   const ProfileSubpage({
     super.key,

@@ -7,6 +7,7 @@ import '../../../../core/constants/app_routes.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/services/local_biometric_lock.dart';
 
+/// Protege el acceso con el bloqueo biometrico configurado.
 class BiometricLockGate extends StatefulWidget {
   const BiometricLockGate({super.key, required this.child});
 
@@ -16,6 +17,7 @@ class BiometricLockGate extends StatefulWidget {
   State<BiometricLockGate> createState() => _BiometricLockGateState();
 }
 
+/// Gestiona el estado del bloqueo al cambiar el ciclo de vida.
 class _BiometricLockGateState extends State<BiometricLockGate>
     with WidgetsBindingObserver {
   bool _locked = false;
