@@ -14,7 +14,7 @@ class DeviceFeatures extends ChangeNotifier {
   String _key(DeviceFeature feature) {
     // Retain the saved camera preference when adding gallery access to it.
     final name = feature == DeviceFeature.photos ? 'camera' : feature.name;
-    return 'agro_device_feature_${name}';
+    return 'agro_device_feature_$name';
   }
 
   Future<void> load() async {

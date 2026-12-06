@@ -444,8 +444,9 @@ class _ChatRoomViewState extends State<ChatRoomView>
   }
 
   void _markLatestIncomingRead() {
-    if (widget.readOnly || !_isAppResumed || !_isNearLatest || _chat == null)
+    if (widget.readOnly || !_isAppResumed || !_isNearLatest || _chat == null) {
       return;
+    }
     final currentUserId = _repository.currentUserId;
     ChatMessage? latestIncoming;
     for (final message in _messages.reversed) {

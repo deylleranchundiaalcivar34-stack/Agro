@@ -15,16 +15,14 @@ class AgroSelectOption<T> {
 class AgroSelectField<T> extends FormField<T> {
   AgroSelectField({
     super.key,
-    T? initialValue,
+    super.initialValue,
     required this.decoration,
     required this.options,
     required this.onChanged,
     this.hint,
-    FormFieldValidator<T>? validator,
+    super.validator,
   }) : super(
-         initialValue: initialValue,
          enabled: onChanged != null && options.isNotEmpty,
-         validator: validator,
          builder: (field) => (field as _AgroSelectFieldState<T>)._buildField(),
        );
 
@@ -46,8 +44,9 @@ class _AgroSelectFieldState<T> extends FormFieldState<T> {
   @override
   void didUpdateWidget(AgroSelectField<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialValue != oldWidget.initialValue)
+    if (widget.initialValue != oldWidget.initialValue) {
       setValue(widget.initialValue);
+    }
   }
 
   @override
