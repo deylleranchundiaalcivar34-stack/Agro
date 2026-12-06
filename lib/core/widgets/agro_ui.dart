@@ -106,11 +106,18 @@ class AgroChoiceChip extends StatelessWidget {
 }
 
 class AgroTag extends StatelessWidget {
-  const AgroTag(this.label, {super.key, this.muted = false, this.style});
+  const AgroTag(
+    this.label, {
+    super.key,
+    this.muted = false,
+    this.style,
+    this.multiline = false,
+  });
 
   final String label;
   final bool muted;
   final TextStyle? style;
+  final bool multiline;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -121,8 +128,8 @@ class AgroTag extends StatelessWidget {
     ),
     child: Text(
       label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      maxLines: multiline ? null : 1,
+      overflow: multiline ? TextOverflow.clip : TextOverflow.ellipsis,
       style: (style ?? Theme.of(context).textTheme.labelMedium)?.copyWith(
         fontWeight: FontWeight.w700,
         color: muted ? AppColors.textSecondary : AppColors.primaryDark,

@@ -89,7 +89,17 @@ void main() {
               size: Size(320, 700),
               textScaler: TextScaler.linear(1.2),
             ),
-            child: Scaffold(body: AdminProductsView(viewModel: model)),
+            child: Scaffold(
+              appBar: AppBar(title: const Text('Agro+ Administración')),
+              body: Navigator(
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (_) => AdminProductsView(viewModel: model),
+                ),
+              ),
+              bottomNavigationBar: const SafeArea(
+                child: Text('Pestañas administrativas'),
+              ),
+            ),
           ),
         ),
       );
@@ -106,10 +116,24 @@ void main() {
       await tester.tap(product);
       await tester.pumpAndSettle();
       expect(find.text('Detalle de publicación'), findsOneWidget);
+      expect(find.text('Agro+ Administración'), findsNothing);
+      expect(find.text('Pestañas administrativas'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.textContaining('fuera del catálogo'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.textContaining('fuera del catálogo'), findsOneWidget);
       expect(find.text('Comprar'), findsNothing);
       expect(find.text('Editar'), findsNothing);
       expect(find.text('Eliminar'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(find.text('Detalle de publicación'), findsNothing);
+      expect(find.text('Agro+ Administración'), findsOneWidget);
+      expect(find.text('Pestañas administrativas'), findsOneWidget);
+      expect(product, findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       model.dispose();
     },

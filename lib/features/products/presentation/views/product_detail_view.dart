@@ -1,7 +1,6 @@
 // Detalle del lote y acciones disponibles para su propietario o una cuenta compradora.
 
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +9,7 @@ import '../../../../core/constants/app_routes.dart';
 import '../widgets/product_phase_section.dart';
 import '../widgets/organic_recommendations.dart';
 import '../widgets/product_scaffold.dart';
+import '../widgets/product_photo_gallery.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
@@ -21,7 +21,6 @@ import '../../../map/data/models/public_producer_location.dart';
 import '../../../map/data/repositories/public_location_repository.dart';
 import '../../../profile/data/repositories/public_contact_profile_repository.dart';
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
-import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
 import '../viewmodels/products_viewmodel.dart';
 
@@ -190,9 +189,18 @@ class _DetailState extends State<_Detail> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 114),
                 sliver: SliverList.list(
                   children: [
-                    _ProductGallery(
-                      product: product,
-                      showFavorite: !readOnly && !owner,
+                    ProductPhotoGallery(
+                      images: product.fotografias.isNotEmpty
+                          ? product.fotografias
+                          : [?product.imagenUrl],
+                      topAction: !readOnly && !owner
+                          ? Material(
+                              color: AppColors.surface.withValues(alpha: .96),
+                              shape: const CircleBorder(),
+                              elevation: 2,
+                              child: FavoriteToggleButton(product: product),
+                            )
+                          : null,
                     ),
                     const SizedBox(height: 22),
                     _ProductHeading(product: product),
@@ -251,103 +259,6 @@ class _DetailState extends State<_Detail> {
         ),
         if (canContact) _ContactFooter(product: product),
       ],
-    );
-  }
-}
-
-/// Presenta las fotografias y la accion de favoritos.
-class _ProductGallery extends StatelessWidget {
-  const _ProductGallery({required this.product, required this.showFavorite});
-  final AgriculturalProduct product;
-  final bool showFavorite;
-
-  @override
-  Widget build(BuildContext context) {
-    final images = product.fotografias.isNotEmpty
-        ? product.fotografias
-        : product.imagenUrl == null
-        ? const <String>[]
-        : <String>[product.imagenUrl!];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final height = (constraints.maxWidth * .72)
-            .clamp(250.0, 360.0)
-            .toDouble();
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: SizedBox(
-            width: double.infinity,
-            height: height,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ColoredBox(
-                  color: AppColors.primarySurface,
-                  child: images.isEmpty
-                      ? const Center(
-                          child: Icon(
-                            Icons.eco_outlined,
-                            size: 72,
-                            color: AppColors.primary,
-                          ),
-                        )
-                      : PageView.builder(
-                          itemCount: images.length,
-                          itemBuilder: (context, index) => CachedNetworkImage(
-                            imageUrl: images[index],
-                            fit: BoxFit.contain,
-                            placeholder: (_, _) => const SkeletonBlock(),
-                            errorWidget: (_, _, _) => const Center(
-                              child: Icon(
-                                Icons.broken_image_outlined,
-                                size: 48,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ),
-                ),
-                if (showFavorite)
-                  Positioned(
-                    top: 12,
-                    right: 12,
-                    child: Material(
-                      color: AppColors.surface.withValues(alpha: .96),
-                      shape: const CircleBorder(),
-                      elevation: 2,
-                      child: FavoriteToggleButton(product: product),
-                    ),
-                  ),
-                if (images.length > 1)
-                  Positioned(
-                    bottom: 12,
-                    left: 0,
-                    right: 0,
-                    child: Center(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: AppColors.textPrimary.withValues(alpha: .62),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            '${images.length} fotos · desliza para ver',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: AppColors.surface),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

@@ -39,17 +39,73 @@ void main() {
         home: AdminProductDetailView(product: AdminProduct.fromMap(row)),
       ),
     );
-    expect(find.text('Descripción: Producto maduro'), findsOneWidget);
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Producto maduro'),
+      150,
+      scrollable: scrollable,
+    );
+    expect(find.text('Descripción'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Información administrativa'),
+      150,
+      scrollable: scrollable,
+    );
+    expect(find.text('Visibilidad'), findsOneWidget);
+    expect(find.text('Oculto'), findsWidgets);
     await tester.scrollUntilVisible(
       find.text('Compostaje'),
-      180,
-      scrollable: find.byType(Scrollable).first,
+      150,
+      scrollable: scrollable,
     );
     expect(find.text('Abono'), findsOneWidget);
     expect(find.text('Compostaje'), findsOneWidget);
-    expect(find.textContaining('Precio:'), findsNothing);
-    expect(find.text('Visibilidad comercial: Oculto'), findsOneWidget);
+    expect(find.text('Precio'), findsNothing);
   });
+  testWidgets('precio, cantidad y fechas corresponden al registro', (
+    tester,
+  ) async {
+    final product = AdminProduct.fromMap({
+      'id': '1',
+      'nombre': 'Aguacate',
+      'productor': 'Productora de prueba',
+      'categoria': 'Frutas',
+      'fase': 'Preventa',
+      'cantidad': 10,
+      'unidad': 'kg',
+      'precio': 2,
+      'visible': true,
+      'cosecha': '2026-12-31',
+      'registro': '2026-12-02T12:00:00Z',
+    });
+    await tester.pumpWidget(
+      MaterialApp(home: AdminProductDetailView(product: product)),
+    );
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Cantidad disponible'),
+      140,
+      scrollable: scrollable,
+    );
+    expect(find.text('\$2.00'), findsOneWidget);
+    expect(find.text('por kg'), findsOneWidget);
+    expect(find.text('10'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('31/12/2026'),
+      140,
+      scrollable: scrollable,
+    );
+    expect(find.text('Fecha estimada de cosecha'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('02/12/2026'),
+      140,
+      scrollable: scrollable,
+    );
+    expect(find.text('Productor responsable'), findsWidgets);
+    expect(find.text('Información administrativa'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'detalle administrativo muestra descripción real y oculta texto vacío',
     (tester) async {
@@ -69,14 +125,19 @@ void main() {
           home: AdminProductDetailView(product: AdminProduct.fromMap(row)),
         ),
       );
-      expect(find.text('Descripción: Cosecha de mañana'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Cosecha de mañana'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Descripción'), findsOneWidget);
       row = {...row, 'descripcion': '  '};
       await tester.pumpWidget(
         MaterialApp(
           home: AdminProductDetailView(product: AdminProduct.fromMap(row)),
         ),
       );
-      expect(find.textContaining('Descripción:'), findsNothing);
+      expect(find.text('Descripción'), findsNothing);
     },
   );
 }

@@ -197,7 +197,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
             for (final product in page.products)
               Card(
                 child: InkWell(
-                  onTap: () => Navigator.of(context).push(
+                  onTap: () => Navigator.of(context, rootNavigator: true).push(
                     MaterialPageRoute<void>(
                       builder: (_) => AdminProductDetailView(product: product),
                     ),
