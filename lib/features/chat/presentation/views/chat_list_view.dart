@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_ui.dart';
+import '../../../../core/widgets/agro_loading.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
@@ -97,28 +99,24 @@ class _ChatListViewState extends State<ChatListView> {
     body: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: false,
-                  icon: Icon(Icons.chat_bubble_outline_rounded),
-                  label: Text('Conversaciones'),
-                ),
-                ButtonSegment(
-                  value: true,
-                  icon: Icon(Icons.mark_chat_unread_outlined),
-                  label: Text('Solicitudes'),
-                ),
-              ],
-              selected: {_showRequests},
-              onSelectionChanged: (selection) {
-                setState(() => _showRequests = selection.first);
-              },
-            ),
+          padding: const EdgeInsets.fromLTRB(AgroUi.inset, 16, AgroUi.inset, 4),
+          child: SegmentedButton<bool>(
+            expandedInsets: EdgeInsets.zero,
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: false,
+                label: Text('Conversaciones', textAlign: TextAlign.center),
+              ),
+              ButtonSegment(
+                value: true,
+                label: Text('Solicitudes', textAlign: TextAlign.center),
+              ),
+            ],
+            selected: {_showRequests},
+            onSelectionChanged: (selection) {
+              setState(() => _showRequests = selection.single);
+            },
           ),
         ),
         Expanded(
@@ -132,7 +130,7 @@ class _ChatListViewState extends State<ChatListView> {
 
   Widget _buildConversationBody(BuildContext context) =>
       _loading && _chats.isEmpty
-      ? const Center(child: CircularProgressIndicator())
+      ? const AgroModuleLoading('Cargando conversaciones…')
       : _error != null
       ? Center(
           child: Column(
@@ -182,7 +180,7 @@ class _ChatListViewState extends State<ChatListView> {
           child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             itemCount: _chats.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            separatorBuilder: (_, _) => const SizedBox(height: AgroUi.gap),
             itemBuilder: (context, index) {
               final chat = _chats[index];
               final isInterestedUser =
@@ -197,129 +195,83 @@ class _ChatListViewState extends State<ChatListView> {
                   messagePreview != null && messagePreview.isNotEmpty;
               final isImage = chat.lastMessageContentType == 'imagen';
               final preview = isImage ? 'Imagen adjunta' : messagePreview;
-              return Material(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => context
-                      .push('${AppRoutes.chatList}/${chat.id}')
-                      .then((_) {
-                        if (mounted) _load();
-                      }),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: AppColors.divider.withValues(alpha: .75),
-                      ),
+              return AgroPanel(
+                onTap: () =>
+                    context.push('${AppRoutes.chatList}/${chat.id}').then((_) {
+                      if (mounted) _load();
+                    }),
+                child: Row(
+                  children: [
+                    PublicProfileAvatar(
+                      radius: 25,
+                      initial: displayName[0].toUpperCase(),
+                      imageUrl: chat.participantAvatarUrl,
                     ),
-                    child: Row(
-                      children: [
-                        PublicProfileAvatar(
-                          radius: 25,
-                          initial: displayName[0].toUpperCase(),
-                          imageUrl: chat.participantAvatarUrl,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      displayName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                    ),
-                                  ),
-                                  if (chat.lastMessageAt != null)
-                                    Text(
-                                      _formatMessageTime(chat.lastMessageAt!),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: AppColors.textSecondary,
-                                          ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 5),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: AppColors.primarySurface,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  child: Text(
-                                    chat.productName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: AppColors.primaryDark,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                  ),
+                              Expanded(
+                                child: Text(
+                                  displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w800),
                                 ),
                               ),
-                              const SizedBox(height: 5),
-                              Row(
-                                children: [
-                                  if (isImage) ...[
-                                    const Icon(
-                                      Icons.image_outlined,
-                                      size: 16,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                    const SizedBox(width: 4),
-                                  ],
-                                  Expanded(
-                                    child: Text(
-                                      hasMessage
-                                          ? '${chat.lastMessageSenderId == _repository.currentUserId ? 'Tú: ' : ''}${preview ?? ''}'
-                                          : isInterestedUser
-                                          ? 'Tu consulta está en esta conversación'
-                                          : 'Consulta sobre tu publicación',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: AppColors.textSecondary,
-                                          ),
-                                    ),
-                                  ),
-                                ],
+                              if (chat.lastMessageAt != null)
+                                Text(
+                                  _formatMessageTime(chat.lastMessageAt!),
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          AgroTag(chat.productName),
+                          const SizedBox(height: 5),
+                          Row(
+                            children: [
+                              if (isImage) ...[
+                                const Icon(
+                                  Icons.image_outlined,
+                                  size: 16,
+                                  color: AppColors.textSecondary,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  hasMessage
+                                      ? '${chat.lastMessageSenderId == _repository.currentUserId ? 'Tú: ' : ''}${preview ?? ''}'
+                                      : isInterestedUser
+                                      ? 'Tu consulta está en esta conversación'
+                                      : 'Consulta sobre tu publicación',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                ),
                               ),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: AppColors.textSecondary,
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: AppColors.textSecondary,
+                    ),
+                  ],
                 ),
               );
             },

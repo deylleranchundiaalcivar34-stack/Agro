@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../data/repositories/admin_products_repository.dart';
 import '../../data/services/admin_products_service.dart';
 import '../viewmodels/admin_products_viewmodel.dart';
@@ -105,22 +106,16 @@ class _AdminProductsViewState extends State<AdminProductsView> {
             },
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
+          AgroSelectField<int>(
             initialValue: model.category,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Categoría',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              const DropdownMenuItem<int>(value: null, child: Text('Todas')),
-              for (final c in page?.categories ?? <Map<String, dynamic>>[])
-                DropdownMenuItem<int>(
-                  value: (c['id'] as num).toInt(),
-                  child: Text(
-                    c['nombre'] as String,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+            decoration: const InputDecoration(labelText: 'Categoría'),
+            options: [
+              const AgroSelectOption(null, 'Todas'),
+              for (final category
+                  in page?.categories ?? <Map<String, dynamic>>[])
+                AgroSelectOption(
+                  (category['id'] as num).toInt(),
+                  category['nombre'] as String,
                 ),
             ],
             onChanged: (value) {
@@ -129,20 +124,13 @@ class _AdminProductsViewState extends State<AdminProductsView> {
             },
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
+          AgroSelectField<String>(
             initialValue: model.phase,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Fase comercial',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              const DropdownMenuItem<String>(value: null, child: Text('Todas')),
+            decoration: const InputDecoration(labelText: 'Fase comercial'),
+            options: [
+              const AgroSelectOption(null, 'Todas'),
               for (final phase in AdminProductsViewModel.phases)
-                DropdownMenuItem(
-                  value: phase,
-                  child: Text(phase, overflow: TextOverflow.ellipsis),
-                ),
+                AgroSelectOption(phase, phase),
             ],
             onChanged: (value) {
               model.phase = value;
@@ -150,21 +138,19 @@ class _AdminProductsViewState extends State<AdminProductsView> {
             },
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
+          AgroSelectField<String>(
             initialValue: model.visible == null
                 ? 'all'
                 : model.visible!
                 ? 'yes'
                 : 'no',
-            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Visibilidad comercial',
-              border: OutlineInputBorder(),
             ),
-            items: const [
-              DropdownMenuItem(value: 'all', child: Text('Todas')),
-              DropdownMenuItem(value: 'yes', child: Text('Visible')),
-              DropdownMenuItem(value: 'no', child: Text('Oculto')),
+            options: const [
+              AgroSelectOption('all', 'Todas'),
+              AgroSelectOption('yes', 'Visible'),
+              AgroSelectOption('no', 'Oculto'),
             ],
             onChanged: (value) {
               model.visible = value == 'all' ? null : value == 'yes';

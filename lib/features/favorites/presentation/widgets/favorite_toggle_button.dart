@@ -6,7 +6,7 @@ import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../products/data/models/agricultural_product.dart';
 import '../viewmodels/favorites_viewmodel.dart';
 
-/// Corazon animado y estado accesible para guardar/quitar una publicacion.
+/// Estado accesible para guardar/quitar una publicacion.
 class FavoriteToggleButton extends StatelessWidget {
   const FavoriteToggleButton({
     super.key,
@@ -32,32 +32,24 @@ class FavoriteToggleButton extends StatelessWidget {
     return IconButton(
       tooltip: isFavorite ? 'Quitar de favoritos' : 'Guardar en favoritos',
       onPressed: isPending ? null : () => _toggle(context),
-      iconSize: compact ? 21 : 25,
-      constraints: BoxConstraints.tightFor(
-        width: compact ? 42 : 48,
-        height: compact ? 42 : 48,
-      ),
+      iconSize: 24,
+      constraints: BoxConstraints.tightFor(width: 48, height: 48),
       visualDensity: VisualDensity.standard,
-      icon: AnimatedScale(
-        scale: isFavorite ? 1.08 : 1,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutBack,
-        child: isPending
-            ? const SizedBox(
-                width: 17,
-                height: 17,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.primary,
-                ),
-              )
-            : Icon(
-                isFavorite
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-                color: isFavorite ? AppColors.error : AppColors.textPrimary,
+      icon: isPending
+          ? const SizedBox(
+              width: 17,
+              height: 17,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.primary,
               ),
-      ),
+            )
+          : Icon(
+              isFavorite
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              color: isFavorite ? AppColors.error : AppColors.textPrimary,
+            ),
     );
   }
 

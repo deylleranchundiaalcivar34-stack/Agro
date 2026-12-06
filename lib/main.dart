@@ -9,13 +9,17 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'core/network/supabase_service.dart';
+import 'core/behavior/device_features.dart';
 import 'core/constants/app_colors.dart';
+import 'core/widgets/agro_ui.dart';
 import 'features/auth/data/repositories/profile_repository.dart';
 import 'features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'features/products/data/repositories/products_repository.dart';
 import 'features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'features/splash/splash_view.dart';
 import 'features/profile/data/services/local_biometric_lock.dart';
+import 'features/profile/data/repositories/profile_notifications_repository.dart';
+import 'features/profile/presentation/viewmodels/profile_notifications_viewmodel.dart';
 import 'features/favorites/data/repositories/favorites_repository.dart';
 import 'features/favorites/presentation/viewmodels/favorites_viewmodel.dart';
 import 'core/notifications/push_notifications_service.dart';
@@ -30,14 +34,7 @@ Future<void> main() async {
       debugPrint('Agro+ inicia sin Firebase Push: $error');
     }
   }
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: AppColors.primary,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: AppColors.primaryDark,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
+  SystemChrome.setSystemUIOverlayStyle(AgroUi.lightSystemBars);
 
   runApp(const _AgroBootstrap());
 }
@@ -62,7 +59,10 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
   Future<void> _initialize() async {
     final startupWatch = Stopwatch()..start();
     try {
-      await dotenv.load(fileName: '.env');
+      await Future.wait([
+        dotenv.load(fileName: '.env'),
+        DeviceFeatures.instance.load(),
+      ]);
       await Supabase.initialize(
         url: dotenv.env['SUPABASE_URL']!,
         // ignore: deprecated_member_use
@@ -74,10 +74,6 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
         profileRepository: ProfileRepository(supabaseService: service),
       );
       await auth.initialLoad;
-      const minimumBrandTime = Duration(milliseconds: 800);
-      if (startupWatch.elapsed < minimumBrandTime) {
-        await Future<void>.delayed(minimumBrandTime - startupWatch.elapsed);
-      }
       if (kProfileMode) {
         debugPrint(
           'Agro+ servicios y perfil: ${startupWatch.elapsedMilliseconds} ms',
@@ -104,24 +100,18 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
     if (_startupError != null) {
       return MaterialApp(
         home: Scaffold(
-          backgroundColor: AppColors.primary,
+          backgroundColor: AppColors.background,
           body: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'No se pudo iniciar Agro+.',
-                  style: TextStyle(color: AppColors.surface),
-                ),
+                const Text('No se pudo iniciar Agro+.'),
                 TextButton(
                   onPressed: () {
                     setState(() => _startupError = null);
                     _initialize();
                   },
-                  child: const Text(
-                    'Reintentar',
-                    style: TextStyle(color: AppColors.surface),
-                  ),
+                  child: const Text('Reintentar'),
                 ),
               ],
             ),
@@ -131,41 +121,48 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
     }
     final auth = _authViewModel;
     return ColoredBox(
-      color: AppColors.primary,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) =>
-            FadeTransition(opacity: animation, child: child),
-        child: auth == null
-            ? const MaterialApp(
-                key: ValueKey('brand'),
-                home: SplashView(autoNavigate: false),
-              )
-            : MultiProvider(
-                key: const ValueKey('app'),
-                providers: [
-                  ChangeNotifierProvider<AuthViewModel>.value(value: auth),
-                  ChangeNotifierProvider(create: (_) => LocalBiometricLock()),
-                  ChangeNotifierProvider(
-                    create: (_) => FavoritesViewModel(
-                      repository: FavoritesRepository(
-                        supabaseService: SupabaseService(),
-                      ),
+      color: AppColors.background,
+      child: auth == null
+          ? MaterialApp(
+              key: const ValueKey('brand'),
+              debugShowCheckedModeBanner: false,
+
+              home: const SplashView(autoNavigate: false),
+            )
+          : MultiProvider(
+              key: const ValueKey('app'),
+              providers: [
+                ChangeNotifierProvider<AuthViewModel>.value(value: auth),
+                ChangeNotifierProvider(create: (_) => LocalBiometricLock()),
+                ChangeNotifierProxyProvider<
+                  AuthViewModel,
+                  ProfileNotificationsViewModel
+                >(
+                  create: (_) => ProfileNotificationsViewModel(
+                    ProfileNotificationsRepository(
+                      supabaseService: SupabaseService(),
                     ),
                   ),
-                  ChangeNotifierProvider(
-                    create: (_) => ProductsViewModel(
-                      productsRepository: ProductsRepository(
-                        supabaseService: SupabaseService(),
-                      ),
+                  update: (_, auth, inbox) =>
+                      inbox!..setAccount(auth.currentUser?.id),
+                ),
+                ChangeNotifierProvider(
+                  create: (_) => FavoritesViewModel(
+                    repository: FavoritesRepository(
+                      supabaseService: SupabaseService(),
                     ),
                   ),
-                ],
-                child: const AgroApp(),
-              ),
-      ),
+                ),
+                ChangeNotifierProvider(
+                  create: (_) => ProductsViewModel(
+                    productsRepository: ProductsRepository(
+                      supabaseService: SupabaseService(),
+                    ),
+                  ),
+                ),
+              ],
+              child: const AgroApp(),
+            ),
     );
   }
 }

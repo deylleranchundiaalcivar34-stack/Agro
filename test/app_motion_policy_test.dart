@@ -4,9 +4,10 @@ import 'package:proyecto_agro/core/constants/app_durations.dart';
 
 void main() {
   test('shared interaction durations stay short', () {
-    expect(AppDurations.tapFeedback, const Duration(milliseconds: 120));
-    expect(AppDurations.stateChange, const Duration(milliseconds: 180));
-    expect(AppDurations.routeTransition, const Duration(milliseconds: 180));
+    expect(AppDurations.tapFeedback, Duration.zero);
+    expect(AppDurations.stateChange, Duration.zero);
+    expect(AppDurations.routeTransition, Duration.zero);
+    expect(AppDurations.accountTransition, Duration.zero);
   });
 
   testWidgets('motion duration becomes immediate when reduced motion is on', (

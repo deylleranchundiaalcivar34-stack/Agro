@@ -13,6 +13,19 @@ import 'public_profile_avatar.dart';
 class AccountNavigationDrawer extends StatelessWidget {
   const AccountNavigationDrawer({super.key});
 
+  static void open(BuildContext context) {
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      transitionDuration: Duration.zero,
+      pageBuilder: (_, _, _) => const Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: AccountNavigationDrawer(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
@@ -106,12 +119,6 @@ class AccountNavigationDrawer extends StatelessWidget {
                   ],
                   _destination(
                     context,
-                    icon: Icons.notifications_none_rounded,
-                    label: 'Notificaciones',
-                    route: AppRoutes.profileNotifications,
-                  ),
-                  _destination(
-                    context,
                     icon: Icons.shield_outlined,
                     label: 'Seguridad',
                     route: AppRoutes.profileSecurity,
@@ -182,6 +189,16 @@ class AccountNavigationDrawer extends StatelessWidget {
     required IconData icon,
     required String label,
     required String route,
+  }) => _menuItem(
+    icon: icon,
+    label: label,
+    onTap: () => _openDestination(context, route),
+  );
+
+  Widget _menuItem({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
   }) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 10),
     child: ListTile(
@@ -189,14 +206,15 @@ class AccountNavigationDrawer extends StatelessWidget {
       leading: Icon(icon, color: AppColors.textSecondary),
       title: Text(label),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      onTap: () => _openDestination(context, route),
+      onTap: onTap,
     ),
   );
 }
 
 void _openDestination(BuildContext context, String route) {
+  final router = GoRouter.of(context);
   Navigator.of(context).pop();
-  context.push(route);
+  router.push(route);
 }
 
 Future<void> confirmSignOut(BuildContext context) async {

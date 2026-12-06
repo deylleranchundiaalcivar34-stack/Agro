@@ -297,7 +297,7 @@ class AppRouter {
           );
         },
         navigatorContainerBuilder: (context, navigationShell, children) =>
-            AnimatedBranchContainer(
+            ModuleBranchContainer(
               navigationShell: navigationShell,
               children: children,
             ),

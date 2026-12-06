@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/permission_notice.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../profile/data/models/public_contact_profile.dart';
@@ -303,6 +305,10 @@ class _ChatRoomViewState extends State<ChatRoomView>
 
   Future<void> _attachImage() async {
     if (_sendingImage || _chat == null) return;
+    if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
+      showPermissionNotice(context, addPhotoPermissionMessage);
+      return;
+    }
     try {
       final image = await _imagePicker.pickImage(
         source: ImageSource.gallery,

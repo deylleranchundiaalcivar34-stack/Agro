@@ -4,8 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
-import '../../../profile/presentation/widgets/account_navigation_drawer.dart';
 import '../../../profile/presentation/widgets/profile_avatar_action.dart';
+import '../../../profile/presentation/widgets/profile_notifications_action.dart';
 
 /// Mantiene los accesos administrativos y el menú de cuenta compartido.
 class AdminNavigation extends StatelessWidget {
@@ -35,9 +35,8 @@ class AdminNavigation extends StatelessWidget {
             ? 'Agro+ Administración'
             : labels[index < 0 ? 0 : index],
         showBackButton: false,
-        actions: const [ProfileAvatarAction()],
+        actions: const [ProfileNotificationsAction(), ProfileAvatarAction()],
       ),
-      endDrawer: const AccountNavigationDrawer(),
       body: child,
       bottomNavigationBar: SafeArea(
         top: false,

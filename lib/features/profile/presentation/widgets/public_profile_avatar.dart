@@ -28,6 +28,10 @@ class PublicProfileAvatar extends StatelessWidget {
     }
     return CachedNetworkImage(
       imageUrl: url,
+      memCacheWidth: (radius * 2 * MediaQuery.devicePixelRatioOf(context))
+          .ceil(),
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
       imageBuilder: (context, imageProvider) => CircleAvatar(
         radius: radius,
         backgroundColor: backgroundColor,

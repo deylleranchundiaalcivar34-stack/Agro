@@ -1,201 +1,208 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
-import '../../../../core/network/supabase_service.dart';
+import '../../../../core/widgets/agro_loading.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../data/models/profile_notification.dart';
-import '../../data/repositories/profile_notifications_repository.dart';
+import '../viewmodels/profile_notifications_viewmodel.dart';
 import '../widgets/profile_subpage.dart';
 
 /// Presenta las notificaciones de la cuenta.
-class ProfileNotificationsView extends StatefulWidget {
+class ProfileNotificationsView extends StatelessWidget {
   const ProfileNotificationsView({super.key});
 
   @override
-  State<ProfileNotificationsView> createState() =>
-      _ProfileNotificationsViewState();
-}
-
-/// Gestiona la carga y lectura de notificaciones.
-class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
-  late final _repository = ProfileNotificationsRepository(
-    supabaseService: SupabaseService(),
-  );
-  List<ProfileNotification> _notifications = const [];
-  bool _loading = true;
-  String? _error;
-  StreamSubscription<List<ProfileNotification>>? _subscription;
-
-  @override
-  void initState() {
-    super.initState();
-    _subscription = _repository.watchMine().listen(
-      (rows) {
-        if (!mounted) return;
-        setState(() {
-          _notifications = rows;
-          _loading = false;
-          _error = null;
-        });
-      },
-      onError: (_) {
-        if (!mounted) return;
-        setState(() {
-          _error = 'No pudimos cargar tus notificaciones.';
-          _loading = false;
-        });
-      },
+  Widget build(BuildContext context) {
+    final inbox = context.watch<ProfileNotificationsViewModel>();
+    return ProfileSubpage(
+      title: 'Notificaciones',
+      actions: [
+        IconButton(
+          tooltip: 'Actualizar notificaciones',
+          onPressed: inbox.isLoading ? null : inbox.refresh,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: _buildInbox(context, inbox),
     );
   }
 
-  @override
-  void dispose() {
-    _subscription?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final rows = await _repository.listMine();
-      if (!mounted) return;
-      setState(() {
-        _notifications = rows;
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'No pudimos cargar tus notificaciones.';
-        _loading = false;
-      });
-    }
-  }
-
-  Future<void> _markAsRead(ProfileNotification notification) async {
-    try {
-      await _repository.markAsRead(notification.id);
-      if (!mounted) return;
-      setState(() {
-        _notifications = [
-          for (final item in _notifications)
-            if (item.id == notification.id)
-              ProfileNotification(
-                id: item.id,
-                title: item.title,
-                message: item.message,
-                isRead: true,
-                referenceType: item.referenceType,
-                referenceId: item.referenceId,
-              )
-            else
-              item,
-        ];
-      });
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo marcar como leida.')),
+  Widget _buildInbox(
+    BuildContext context,
+    ProfileNotificationsViewModel inbox,
+  ) {
+    final notifications = inbox.notifications;
+    if (notifications.isEmpty) {
+      if (inbox.isLoading) {
+        return const AgroModuleLoading('Cargando notificaciones…');
+      }
+      if (inbox.error case final message?) {
+        return _MessageState(
+          icon: Icons.cloud_off_outlined,
+          message: message,
+          action: TextButton(
+            onPressed: inbox.refresh,
+            child: const Text('Reintentar'),
+          ),
         );
       }
+      return const _MessageState(
+        icon: Icons.notifications_none_rounded,
+        message: 'Todavía no tienes notificaciones.',
+      );
     }
+    final error = inbox.error;
+    return RefreshIndicator(
+      onRefresh: inbox.refresh,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(AgroUi.inset, 16, AgroUi.inset, 24),
+        itemCount: notifications.length + (error == null ? 0 : 1),
+        separatorBuilder: (_, _) => const SizedBox(height: AgroUi.gap),
+        itemBuilder: (_, index) {
+          if (error != null && index == 0) {
+            return AgroPanel(child: Text(error));
+          }
+          final item = notifications[index - (error == null ? 0 : 1)];
+          return _NotificationRow(
+            key: ValueKey(item.id),
+            notification: item,
+            onOpen: inbox.isMarking(item.id)
+                ? null
+                : () => _open(context, inbox, item),
+          );
+        },
+      ),
+    );
   }
 
-  @override
-  Widget build(BuildContext context) => ProfileSubpage(
-    title: 'Notificaciones',
-    actions: [
-      IconButton(
-        tooltip: 'Actualizar notificaciones',
-        onPressed: _load,
-        icon: const Icon(Icons.refresh_rounded),
-      ),
-    ],
-    child: _loading
-        ? const Center(child: CircularProgressIndicator())
-        : _error != null
-        ? _MessageState(
-            icon: Icons.cloud_off_outlined,
-            message: _error!,
-            action: TextButton(
-              onPressed: _load,
-              child: const Text('Reintentar'),
-            ),
-          )
-        : _notifications.isEmpty
-        ? const _MessageState(
-            icon: Icons.notifications_none_rounded,
-            message: 'No tienes notificaciones por ahora.',
-          )
-        : RefreshIndicator(
-            onRefresh: _load,
-            color: AppColors.primary,
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              itemCount: _notifications.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                final notification = _notifications[index];
-                return Card(
-                  color: notification.isRead
-                      ? AppColors.surface
-                      : AppColors.primarySurface,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(
-                      color: AppColors.divider.withValues(alpha: .7),
-                    ),
-                  ),
-                  child: ListTile(
-                    onTap: () async {
-                      if (!notification.isRead) {
-                        await _markAsRead(notification);
-                      }
-                      if (notification.referenceType == 'solicitud_contacto' &&
-                          context.mounted) {
-                        context.go(AppRoutes.contactRequests);
-                      } else if (notification.referenceType == 'chat' &&
-                          notification.referenceId != null &&
-                          context.mounted) {
-                        context.go(
-                          '${AppRoutes.chatList}/${notification.referenceId}',
-                        );
-                      }
-                    },
-                    leading: Icon(
-                      notification.isRead
-                          ? Icons.notifications_none_rounded
-                          : Icons.notifications_active_rounded,
-                      color: AppColors.primary,
-                    ),
-                    title: Text(
-                      notification.title,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(notification.message),
-                    trailing: notification.isRead
-                        ? null
-                        : const Icon(
-                            Icons.circle,
-                            size: 9,
-                            color: AppColors.info,
-                          ),
-                  ),
-                );
-              },
-            ),
-          ),
-  );
+  Future<void> _open(
+    BuildContext context,
+    ProfileNotificationsViewModel inbox,
+    ProfileNotification item,
+  ) async {
+    if (!item.isRead) {
+      try {
+        if (!await inbox.markAsRead(item.id)) return;
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('No se pudo marcar como leída.')),
+          );
+        }
+      }
+    }
+    if (!context.mounted) return;
+    switch (item.referenceType) {
+      case 'solicitud_contacto':
+        context.go(AppRoutes.contactRequests);
+      case 'chat':
+        if (item.referenceId case final id? when id.isNotEmpty) {
+          context.go('${AppRoutes.chatList}/$id');
+        }
+    }
+  }
 }
 
-/// Presenta un mensaje para un estado de la pantalla.
+class _NotificationRow extends StatelessWidget {
+  const _NotificationRow({
+    super.key,
+    required this.notification,
+    required this.onOpen,
+  });
+
+  final ProfileNotification notification;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final unread = !notification.isRead;
+    final date = notification.createdAt?.toLocal();
+    final icon = switch (notification.referenceType) {
+      'chat' => Icons.chat_bubble_outline_rounded,
+      'solicitud_contacto' => Icons.handshake_outlined,
+      _ => Icons.notifications_none_rounded,
+    };
+    return AgroPanel(
+      color: unread ? AppColors.primarySurface : AppColors.surface,
+      onTap: onOpen,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: unread
+                ? AppColors.surface
+                : AppColors.surfaceVariant,
+            foregroundColor: unread
+                ? AppColors.primaryDark
+                : AppColors.textSecondary,
+            child: Icon(icon, size: 20),
+          ),
+          const SizedBox(width: AgroUi.gap),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  notification.title,
+                  style: unread
+                      ? text.titleSmall?.copyWith(fontWeight: FontWeight.w800)
+                      : text.titleSmall,
+                ),
+                if (notification.message.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(notification.message, style: text.bodyMedium),
+                ],
+                if (unread || date != null) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (unread)
+                        Text(
+                          'Sin leer',
+                          style: text.labelMedium?.copyWith(
+                            color: AppColors.primaryDark,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      if (date != null)
+                        Text(
+                          _dateLabel(context, date),
+                          style: text.bodySmall?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _dateLabel(BuildContext context, DateTime date) {
+    final now = DateTime.now();
+    final time = MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(date));
+    if (DateUtils.isSameDay(date, now)) return 'Hoy · $time';
+    if (DateUtils.isSameDay(date, DateUtils.addDaysToDate(now, -1))) {
+      return 'Ayer · $time';
+    }
+    return '${date.day}/${date.month}/${date.year} · $time';
+  }
+}
+
 class _MessageState extends StatelessWidget {
   const _MessageState({required this.icon, required this.message, this.action});
 
@@ -205,13 +212,13 @@ class _MessageState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(28),
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: AppColors.textSecondary, size: 56),
-          const SizedBox(height: 16),
+          Icon(icon, color: AppColors.textSecondary, size: 32),
+          const SizedBox(height: 12),
           Text(message, textAlign: TextAlign.center),
           ?action,
         ],

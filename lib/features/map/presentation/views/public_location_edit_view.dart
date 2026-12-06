@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../data/models/ecuador_administrative_catalog.dart';
 import '../../data/repositories/public_location_repository.dart';
 import '../../data/services/administrative_area_resolver.dart';
@@ -317,53 +318,33 @@ class _PublicLocationEditViewState extends State<PublicLocationEditView> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey('province-$_selectedProvince'),
+                      AgroSelectField<String>(
                         initialValue: _selectedProvince,
-                        isExpanded: true,
-                        menuMaxHeight: 224,
                         decoration: const InputDecoration(
                           labelText: 'Provincia',
-                          border: OutlineInputBorder(),
                         ),
-                        hint: const Text('Selecciona una provincia'),
-                        items: _provinces
-                            .map(
-                              (province) => DropdownMenuItem(
-                                value: province.name,
-                                child: Text(province.name),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (value) {
-                          _selectProvince(value);
-                        },
+                        hint: 'Selecciona una provincia',
+                        options: [
+                          for (final province in _provinces)
+                            AgroSelectOption(province.name, province.name),
+                        ],
+                        onChanged: _selectProvince,
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey(
-                          'canton-$_selectedProvince-$_selectedCanton',
-                        ),
+                      AgroSelectField<String>(
                         initialValue: _selectedCanton,
-                        isExpanded: true,
-                        menuMaxHeight: 224,
                         decoration: const InputDecoration(
                           labelText: 'Cantón / ciudad',
-                          border: OutlineInputBorder(),
                         ),
-                        hint: Text(
-                          _selectedProvince == null
-                              ? 'Primero selecciona una provincia'
-                              : 'Selecciona un cantón o ciudad',
-                        ),
-                        items: (_selectedProvinceModel?.cantons ?? const [])
-                            .map(
-                              (canton) => DropdownMenuItem(
-                                value: canton.name,
-                                child: Text(canton.name),
-                              ),
-                            )
-                            .toList(),
+                        hint: _selectedProvince == null
+                            ? 'Primero selecciona una provincia'
+                            : 'Selecciona un cantón o ciudad',
+                        options: [
+                          for (final canton
+                              in _selectedProvinceModel?.cantons ??
+                                  const <EcuadorCanton>[])
+                            AgroSelectOption(canton.name, canton.name),
+                        ],
                         onChanged: _selectedProvince == null
                             ? null
                             : _selectCanton,

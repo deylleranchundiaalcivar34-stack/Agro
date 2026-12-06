@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/permission_notice.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../products/data/services/product_storage_service.dart';
@@ -105,6 +107,10 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   }
 
   Future<void> _pickAvatar() async {
+    if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
+      showPermissionNotice(context, addPhotoPermissionMessage);
+      return;
+    }
     try {
       final file = await _productStorage.seleccionarAvatar();
       if (file == null || !mounted) return;

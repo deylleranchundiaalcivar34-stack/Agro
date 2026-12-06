@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../map/data/repositories/public_location_repository.dart';
@@ -27,7 +28,6 @@ class WeatherSummaryCard extends StatelessWidget {
   );
 }
 
-/// Compone el contenido de la tarjeta de clima.
 class _WeatherSummaryCardContent extends StatelessWidget {
   const _WeatherSummaryCardContent();
 
@@ -36,13 +36,7 @@ class _WeatherSummaryCardContent extends StatelessWidget {
     final viewModel = context.watch<WeatherViewModel>();
     final theme = Theme.of(context);
     final forecast = viewModel.forecast;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.divider),
-      ),
+    return AgroPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -68,18 +62,7 @@ class _WeatherSummaryCardContent extends StatelessWidget {
                 ),
             ],
           ),
-          if (viewModel.isLoading && forecast == null)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 18),
-              child: Center(
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2.4),
-                ),
-              ),
-            )
-          else if (!viewModel.hasLoaded)
+          if (!viewModel.hasLoaded || (viewModel.isLoading && forecast == null))
             const SizedBox(height: 4)
           else if (viewModel.location == null && viewModel.errorMessage != null)
             _Unavailable(

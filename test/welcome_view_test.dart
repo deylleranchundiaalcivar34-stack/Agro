@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proyecto_agro/core/constants/app_colors.dart';
+import 'package:proyecto_agro/core/widgets/agro_loading.dart';
 import 'package:proyecto_agro/features/auth/presentation/views/welcome_view.dart';
 
 void main() {
@@ -10,30 +11,48 @@ void main() {
   setUp(() => router = _router());
   tearDown(() => router.dispose());
 
-  testWidgets('muestra logo, frase y tres acciones', (tester) async {
+  testWidgets('muestra ilustración, frase y tres acciones', (tester) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
 
-    expect(find.bySemanticsLabel('Logo de Agro+'), findsOneWidget);
+    expect(find.byType(AgroSprout), findsOneWidget);
     expect(find.text('Del campo a tu mano'), findsOneWidget);
-    expect(find.text('Iniciar sesion'), findsOneWidget);
+    expect(find.text('Iniciar sesión'), findsOneWidget);
     expect(find.text('Crear cuenta'), findsOneWidget);
     expect(find.text('Acceso administrativo'), findsOneWidget);
   });
 
-  testWidgets('usa fondo verde y no muestra una tarjeta de bienvenida', (
+  testWidgets('conserva la bienvenida verde con el logo de Agro+', (
     tester,
   ) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
 
-    final background = tester.widget<DecoratedBox>(
-      find.byKey(const ValueKey('welcome-background')),
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+      AppColors.primary,
     );
-    final decoration = background.decoration as BoxDecoration;
-    final gradient = decoration.gradient! as LinearGradient;
-    expect(gradient.colors, [AppColors.primaryDark, AppColors.primary]);
-    expect(find.byKey(const ValueKey('welcome-hero')), findsNothing);
+    expect(find.bySemanticsLabel('Logo de Agro+'), findsOneWidget);
+  });
+
+  testWidgets('anima el motivo al entrar y al elegir otra frase', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    final lift = find.byType(AgroLift);
+    expect(tester.widget<AgroLift>(lift).progress, lessThan(1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AgroLift>(lift).progress, 1);
+
+    await tester.tap(find.byTooltip('Frase 3 de 3'));
+    await tester.pump();
+    expect(tester.widget<AgroLift>(lift).progress, lessThan(1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AgroLift>(lift).progress, 1);
+    expect(
+      find.text('Descubre zonas públicas y conversa por chat.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('muestra los tres accesos en una pantalla vertical de celular', (
@@ -48,14 +67,14 @@ void main() {
     await tester.pumpAndSettle();
 
     for (final label in [
-      'Iniciar sesion',
+      'Iniciar sesión',
       'Crear cuenta',
       'Acceso administrativo',
     ]) {
       expect(tester.getRect(find.text(label)).bottom, lessThan(800));
     }
     expect(
-      tester.getRect(find.text('Iniciar sesion')).top,
+      tester.getRect(find.text('Iniciar sesión')).top,
       tester.getRect(find.text('Crear cuenta')).top,
     );
     expect(tester.takeException(), isNull);
@@ -78,107 +97,29 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Explora productos de productores agricolas.'),
+      find.text('Explora productos de productores agrícolas.'),
       findsOneWidget,
     );
   });
 
-  testWidgets('avanza las frases automaticamente y vuelve a la primera', (
+  testWidgets('las frases permanecen quietas hasta una accion manual', (
     tester,
   ) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Explora productos de productores agricolas.'),
-      findsOneWidget,
-    );
-
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Descubre zonas publicas y conversa por chat.'),
-      findsOneWidget,
-    );
-
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 20));
     expect(
       find.text('Publica tus cosechas y conecta con compradores.'),
       findsOneWidget,
     );
-  });
-
-  testWidgets('deslizar reinicia el tiempo de avance automatico', (
-    tester,
-  ) async {
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-
     await tester.drag(
       find.byKey(const ValueKey('welcome-phrases')),
       const Offset(-260, 0),
     );
     await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(seconds: 20));
     expect(
-      find.text('Explora productos de productores agricolas.'),
-      findsOneWidget,
-    );
-
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Descubre zonas publicas y conversa por chat.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets(
-    'pausa el avance automatico mientras la app esta en segundo plano',
-    (tester) async {
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-      await tester.pumpAndSettle();
-
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pump(const Duration(seconds: 8));
-      expect(
-        find.text('Publica tus cosechas y conecta con compradores.'),
-        findsOneWidget,
-      );
-
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Explora productos de productores agricolas.'),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets('no avanza mientras el usuario mantiene el dedo en la frase', (
-    tester,
-  ) async {
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byKey(const ValueKey('welcome-phrases'))),
-    );
-    await tester.pump(const Duration(seconds: 6));
-    expect(
-      find.text('Publica tus cosechas y conecta con compradores.'),
-      findsOneWidget,
-    );
-
-    await gesture.up();
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Explora productos de productores agricolas.'),
+      find.text('Explora productos de productores agrícolas.'),
       findsOneWidget,
     );
   });
@@ -198,12 +139,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 12));
 
+    expect(tester.widget<AgroLift>(find.byType(AgroLift)).progress, 1);
     expect(
       find.text('Publica tus cosechas y conecta con compradores.'),
       findsOneWidget,
     );
     expect(
-      find.text('Explora productos de productores agricolas.'),
+      find.text('Explora productos de productores agrícolas.'),
       findsNothing,
     );
   });
@@ -228,7 +170,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Iniciar sesion'), findsOneWidget);
+    expect(find.text('Iniciar sesión'), findsOneWidget);
     expect(find.text('Crear cuenta'), findsOneWidget);
     expect(find.text('Acceso administrativo'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -239,7 +181,7 @@ void main() {
   ) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Iniciar sesion'));
+    await tester.tap(find.text('Iniciar sesión'));
     await tester.pumpAndSettle();
 
     expect(find.text('Destino login'), findsOneWidget);

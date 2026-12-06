@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_ui.dart';
+import '../../../../core/widgets/agro_loading.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../data/models/contact_request.dart';
@@ -82,13 +84,11 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: _buildContent(context),
-  );
+  Widget build(BuildContext context) =>
+      SafeArea(top: false, child: _buildContent(context));
 
   Widget _buildContent(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const AgroModuleLoading('Cargando solicitudes…');
     if (_error != null) {
       return _RequestMessageState(
         icon: Icons.cloud_off_outlined,
@@ -172,94 +172,85 @@ class _ContactRequestCard extends StatelessWidget {
         ? request.productName
         : '${request.buyerName} consulta por ${request.productName}';
 
-    return Card(
-      color: AppColors.surface,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: AppColors.divider.withValues(alpha: .7)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
+    return AgroPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w800),
                 ),
-                _StatusChip(label: statusLabel, accepted: request.isAccepted),
+              ),
+              AgroTag(statusLabel, muted: !request.isAccepted),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            isBuyer
+                ? 'Tu consulta por ${_quantityLabel(request)}'
+                : 'Cantidad solicitada: ${_quantityLabel(request)}',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              request.initialMessage,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          if (request.isPending && !isBuyer) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: responding ? null : onAccept,
+                  icon: responding
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chat_outlined),
+                  label: const Text('Aceptar y abrir chat'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: responding ? null : onReject,
+                  icon: const Icon(Icons.close_rounded),
+                  label: const Text('Rechazar'),
+                ),
               ],
             ),
-            const SizedBox(height: 10),
+          ] else if (request.isPending && isBuyer) ...[
+            const SizedBox(height: 8),
             Text(
-              isBuyer
-                  ? 'Tu consulta por ${_quantityLabel(request)}'
-                  : 'Cantidad solicitada: ${_quantityLabel(request)}',
+              'Esperando respuesta del productor. Aun no es un pedido.',
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: AppColors.textSecondary),
             ),
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.background,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                request.initialMessage,
-                style: Theme.of(context).textTheme.bodyMedium,
+          ] else if (request.isAccepted && onOpenChat != null) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: onOpenChat,
+                icon: const Icon(Icons.chat_bubble_outline_rounded),
+                label: const Text('Abrir conversación'),
               ),
             ),
-            if (request.isPending && !isBuyer) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    onPressed: responding ? null : onAccept,
-                    icon: responding
-                        ? const SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.chat_outlined),
-                    label: const Text('Aceptar y abrir chat'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: responding ? null : onReject,
-                    icon: const Icon(Icons.close_rounded),
-                    label: const Text('Rechazar'),
-                  ),
-                ],
-              ),
-            ] else if (request.isPending && isBuyer) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Esperando respuesta del productor. Aun no es un pedido.',
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: AppColors.textSecondary),
-              ),
-            ] else if (request.isAccepted && onOpenChat != null) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: TextButton.icon(
-                  onPressed: onOpenChat,
-                  icon: const Icon(Icons.chat_bubble_outline_rounded),
-                  label: const Text('Abrir conversación'),
-                ),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -270,32 +261,6 @@ class _ContactRequestCard extends StatelessWidget {
         : value.quantity.toString();
     return [quantity, value.productUnit].whereType<String>().join(' ');
   }
-}
-
-/// Muestra el estado de una solicitud.
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.label, required this.accepted});
-
-  final String label;
-  final bool accepted;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: accepted ? AppColors.primarySurface : AppColors.background,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: accepted ? AppColors.primaryDark : AppColors.textSecondary,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    ),
-  );
 }
 
 /// Presenta un mensaje de estado de las solicitudes.

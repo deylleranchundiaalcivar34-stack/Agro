@@ -123,7 +123,8 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
                     child: Container(
                       width: double.infinity,
                       constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight - headerHeight + 20,
+                        minHeight: (constraints.maxHeight - headerHeight + 20)
+                            .clamp(0.0, double.infinity),
                       ),
                       padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
                       decoration: const BoxDecoration(

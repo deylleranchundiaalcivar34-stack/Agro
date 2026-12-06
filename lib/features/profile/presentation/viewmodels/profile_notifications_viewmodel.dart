@@ -1,0 +1,147 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../data/models/profile_notification.dart';
+import '../../data/repositories/profile_notifications_repository.dart';
+
+/// Shares the account inbox and read status between the bell and the list.
+class ProfileNotificationsViewModel extends ChangeNotifier {
+  ProfileNotificationsViewModel(this._repository);
+
+  final ProfileNotificationsRepository _repository;
+  StreamSubscription<List<ProfileNotification>>? _subscription;
+  Completer<void>? _firstResult;
+  Timer? _initialTimeout;
+  String? _userId;
+  int _subscriptionVersion = 0;
+  int _accountVersion = 0;
+  bool _disposed = false;
+  final _confirmedRead = <String>{};
+  final _marking = <String>{};
+
+  List<ProfileNotification> _notifications = const [];
+  List<ProfileNotification> get notifications => _notifications;
+  int get unreadCount => _notifications.where((item) => !item.isRead).length;
+  bool get isLoading => _firstResult != null;
+  String? _error;
+  String? get error => _error;
+
+  void setAccount(String? userId) {
+    if (_userId == userId) return;
+    _cancelSubscription();
+    _accountVersion++;
+    _userId = userId;
+    _confirmedRead.clear();
+    _marking.clear();
+    _notifications = const [];
+    _error = null;
+    if (userId == null) {
+      notifyListeners();
+    } else {
+      unawaited(refresh());
+    }
+  }
+
+  Future<void> refresh() async {
+    final userId = _userId;
+    if (userId == null) return;
+    if (_firstResult case final pending?) return pending.future;
+    _cancelSubscription();
+    final version = _subscriptionVersion;
+    final firstResult = Completer<void>();
+    _firstResult = firstResult;
+    _error = null;
+    notifyListeners();
+
+    void failed() {
+      if (version != _subscriptionVersion) return;
+      _error = 'No pudimos actualizar tus notificaciones.';
+      _finishFirstResult();
+      notifyListeners();
+    }
+
+    _initialTimeout = Timer(const Duration(seconds: 12), failed);
+    try {
+      _subscription = _repository
+          .watchMine(userId)
+          .listen(
+            (rows) {
+              if (version != _subscriptionVersion) return;
+              _notifications = List.unmodifiable(_newestFirst(rows));
+              _error = null;
+              _finishFirstResult();
+              notifyListeners();
+            },
+            onError: (Object _) => failed(),
+            onDone: () {
+              if (_firstResult != null) failed();
+            },
+          );
+    } catch (_) {
+      failed();
+    }
+    return firstResult.future;
+  }
+
+  List<ProfileNotification> _newestFirst(List<ProfileNotification> rows) {
+    final dated = <ProfileNotification>[];
+    final undated = <ProfileNotification>[];
+    for (final row in rows.reversed) {
+      final item = _confirmedRead.contains(row.id) ? row.asRead() : row;
+      (item.createdAt == null ? undated : dated).add(item);
+    }
+    dated.sort((a, b) {
+      final byDate = b.createdAt!.compareTo(a.createdAt!);
+      return byDate == 0 ? b.id.compareTo(a.id) : byDate;
+    });
+    return [
+      ...dated,
+      ...undated.where((item) => !item.isRead),
+      ...undated.where((item) => item.isRead),
+    ];
+  }
+
+  bool isMarking(String id) => _marking.contains(id);
+
+  Future<bool> markAsRead(String id) async {
+    final userId = _userId;
+    if (userId == null || !_marking.add(id)) return false;
+    final account = _accountVersion;
+    notifyListeners();
+    try {
+      await _repository.markAsRead(userId, id);
+      if (_disposed || account != _accountVersion) return false;
+      _confirmedRead.add(id);
+      _notifications = List.unmodifiable(
+        _notifications.map((item) => item.id == id ? item.asRead() : item),
+      );
+      return true;
+    } finally {
+      if (!_disposed && account == _accountVersion) {
+        _marking.remove(id);
+        notifyListeners();
+      }
+    }
+  }
+
+  void _finishFirstResult() {
+    _initialTimeout?.cancel();
+    _firstResult?.complete();
+    _firstResult = null;
+  }
+
+  void _cancelSubscription() {
+    _subscriptionVersion++;
+    unawaited(_subscription?.cancel());
+    _subscription = null;
+    _finishFirstResult();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _cancelSubscription();
+    super.dispose();
+  }
+}

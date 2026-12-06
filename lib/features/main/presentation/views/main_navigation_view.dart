@@ -7,8 +7,9 @@ import '../../../../core/constants/app_durations.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
-import '../../../profile/presentation/widgets/account_navigation_drawer.dart';
+import '../../../profile/presentation/widgets/permission_onboarding_tip.dart';
 import '../../../profile/presentation/widgets/profile_avatar_action.dart';
+import '../../../profile/presentation/widgets/profile_notifications_action.dart';
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
 
 typedef ModuleRefreshCallback = Future<void> Function();
@@ -110,9 +111,9 @@ class MainNavigationView extends StatefulWidget {
   State<MainNavigationView> createState() => _MainNavigationViewState();
 }
 
-/// Presents GoRouter's persistent branch Navigators with tab-selection motion.
-class AnimatedBranchContainer extends StatefulWidget {
-  const AnimatedBranchContainer({
+/// Keeps each module's navigator and scroll state without sliding other modules.
+class ModuleBranchContainer extends StatelessWidget {
+  const ModuleBranchContainer({
     super.key,
     required this.navigationShell,
     required this.children,
@@ -122,73 +123,53 @@ class AnimatedBranchContainer extends StatefulWidget {
   final List<Widget> children;
 
   @override
-  State<AnimatedBranchContainer> createState() =>
-      _AnimatedBranchContainerState();
-}
-
-/// Sincroniza la pagina visible con la rama de navegacion.
-class _AnimatedBranchContainerState extends State<AnimatedBranchContainer> {
-  late final PageController _pageController = PageController(
-    initialPage: widget.navigationShell.currentIndex,
-  );
-
-  @override
-  void didUpdateWidget(covariant AnimatedBranchContainer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncPageToBranch();
-  }
-
-  /// Sincroniza la pagina con la rama seleccionada y respeta reducir movimiento.
-  void _syncPageToBranch() {
-    if (!_pageController.hasClients) return;
-
-    final targetIndex = widget.navigationShell.currentIndex;
-    final currentPage = _pageController.page;
-    if (currentPage == null ||
-        currentPage.round() == targetIndex ||
-        (currentPage - targetIndex).abs() < 0.001) {
-      return;
-    }
-
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _pageController.jumpToPage(targetIndex);
-      return;
-    }
-
-    _pageController.animateToPage(
-      targetIndex,
-      duration: AppDurations.resolve(context, AppDurations.stateChange),
-      curve: Curves.easeOutCubic,
+  Widget build(BuildContext context) {
+    final keyboardInset =
+        context
+            .dependOnInheritedWidgetOfExactType<_ModuleKeyboardInset>()
+            ?.bottom ??
+        0.0;
+    final activeIndex = navigationShell.currentIndex;
+    return LayoutBuilder(
+      builder: (context, constraints) => IndexedStack(
+        key: const Key('module-stack'),
+        index: activeIndex,
+        sizing: StackFit.expand,
+        children: [
+          for (var index = 0; index < children.length; index++)
+            TickerMode(
+              key: Key('branch-ticker-mode-$index'),
+              enabled: index == activeIndex,
+              child: ExcludeFocus(
+                excluding: index != activeIndex,
+                // Hidden modules retain their layout while the visible one resizes.
+                child: OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: index == activeIndex
+                      ? null
+                      : constraints.maxHeight + keyboardInset,
+                  maxHeight: index == activeIndex
+                      ? null
+                      : constraints.maxHeight + keyboardInset,
+                  child: children[index],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
+}
 
-  void _onPageChanged(int index) {
-    if (index != widget.navigationShell.currentIndex) {
-      widget.navigationShell.goBranch(index);
-    }
-  }
+// The shell consumes the IME inset before passing MediaQuery to its body.
+class _ModuleKeyboardInset extends InheritedWidget {
+  const _ModuleKeyboardInset({required this.bottom, required super.child});
 
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
+  final double bottom;
 
   @override
-  Widget build(BuildContext context) => PageView(
-    key: const Key('module-page-view'),
-    controller: _pageController,
-    physics: const NeverScrollableScrollPhysics(),
-    onPageChanged: _onPageChanged,
-    children: [
-      for (var index = 0; index < widget.children.length; index++)
-        TickerMode(
-          key: Key('branch-ticker-mode-$index'),
-          enabled: index == widget.navigationShell.currentIndex,
-          child: widget.children[index],
-        ),
-    ],
-  );
+  bool updateShouldNotify(_ModuleKeyboardInset oldWidget) =>
+      bottom != oldWidget.bottom;
 }
 
 /// Gestiona los destinos y las cabeceras de navegacion.
@@ -232,23 +213,11 @@ class _MainNavigationViewState extends State<MainNavigationView> {
 
   String _moduleTitle(String location) => switch (location) {
     AppRoutes.home => 'Agro+',
-    AppRoutes.products => 'Preventa agricola',
+    AppRoutes.products => 'Catálogo',
     AppRoutes.map => 'Mapa de productores',
     AppRoutes.chatList => 'Mensajes Agro+',
     _ => 'Agro+',
   };
-
-  /// Solicita la actualizacion del modulo activo.
-  Future<void> _refreshCurrentModule() async {
-    final module = switch (widget.navigationShell.currentIndex) {
-      0 => AppRoutes.home,
-      1 => AppRoutes.products,
-      2 => AppRoutes.map,
-      3 => AppRoutes.chatList,
-      _ => '',
-    };
-    await _refreshRegistry.refresh(module);
-  }
 
   @override
   void didUpdateWidget(covariant MainNavigationView oldWidget) {
@@ -266,6 +235,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
 
   /// Cambia la rama mediante el destino seleccionado.
   void _onTabSelected(int index) {
+    FocusManager.instance.primaryFocus?.unfocus();
     widget.navigationShell.goBranch(
       index,
       initialLocation: index == widget.navigationShell.currentIndex,
@@ -278,6 +248,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     final isMainDestination = _isMainDestination(location);
     final isContactRequests = location == AppRoutes.contactRequests;
     final isChatRoom = _isChatRoomRoute(location);
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: isMainDestination
@@ -286,13 +257,9 @@ class _MainNavigationViewState extends State<MainNavigationView> {
               logoKey: const Key('agro-app-logo'),
               title: _moduleTitle(location),
               showBackButton: false,
-              actions: [
-                IconButton(
-                  tooltip: 'Actualizar ${_moduleTitle(location)}',
-                  onPressed: _refreshCurrentModule,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-                const ProfileAvatarAction(),
+              actions: const [
+                ProfileNotificationsAction(),
+                ProfileAvatarAction(),
               ],
             )
           : isContactRequests
@@ -305,17 +272,25 @@ class _MainNavigationViewState extends State<MainNavigationView> {
           : isChatRoom
           ? _buildChatRoomAppBar(context)
           : null,
-      endDrawer: isMainDestination ? const AccountNavigationDrawer() : null,
       body: ChatRoomHeaderScope(
         controller: _chatHeaderController,
         child: ModuleRefreshScope(
           registry: _refreshRegistry,
-          child: widget.navigationShell,
+          child: _ModuleKeyboardInset(
+            bottom: keyboardInset,
+            child: widget.navigationShell,
+          ),
         ),
       ),
-      bottomNavigationBar: isMainDestination
-          ? _buildNavigationBar(context)
-          : const SizedBox.shrink(),
+      bottomNavigationBar: isMainDestination && keyboardInset == 0
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (location == AppRoutes.home) const PermissionOnboardingTip(),
+                _buildNavigationBar(context),
+              ],
+            )
+          : null,
     );
   }
 
@@ -387,6 +362,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     final Widget bar = isProducer
         ? _buildProducerNavigation(context)
         : NavigationBar(
+            animationDuration: Duration.zero,
             selectedIndex: widget.navigationShell.currentIndex,
             onDestinationSelected: _onTabSelected,
             destinations: isMarketplaceUser
@@ -428,7 +404,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
 
   Widget _buildProducerNavigation(BuildContext context) {
     return SizedBox(
-      height: 76,
+      height: _producerNavigationHeight(context),
       child: Row(
         children: [
           _producerDestination(
@@ -459,7 +435,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
                     foregroundColor: AppColors.surface,
                     shape: const CircleBorder(),
                   ),
-                  icon: const Icon(Icons.add_rounded, size: 28),
+                  icon: const Icon(Icons.add_rounded, size: 24),
                 ),
               ),
             ),
@@ -502,7 +478,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
           child: InkWell(
             onTap: () => _onTabSelected(branchIndex),
             child: SizedBox(
-              height: 76,
+              height: _producerNavigationHeight(context),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -524,7 +500,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
                       color: selected
                           ? AppColors.primaryDark
                           : AppColors.textSecondary,
-                      size: 23,
+                      size: 24,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -537,7 +513,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
                           ? AppColors.primaryDark
                           : AppColors.textSecondary,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      fontSize: 10,
+                      fontSize: 12,
                     ),
                   ),
                 ],
@@ -546,6 +522,14 @@ class _MainNavigationViewState extends State<MainNavigationView> {
           ),
         ),
       ),
+    );
+  }
+
+  double _producerNavigationHeight(BuildContext context) {
+    final lineHeight = Theme.of(context).textTheme.labelSmall?.height ?? 1.45;
+    return (40 + MediaQuery.textScalerOf(context).scale(12) * lineHeight).clamp(
+      64.0,
+      double.infinity,
     );
   }
 }

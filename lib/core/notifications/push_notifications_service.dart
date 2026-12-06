@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../behavior/device_features.dart';
 import '../network/supabase_service.dart';
 
 typedef PushNotificationTap = void Function(Map<String, dynamic> data);
@@ -20,6 +21,8 @@ class PushNotificationsService {
   PushForegroundNotification? _onForegroundNotification;
   StreamSubscription<AuthState>? _authSubscription;
   StreamSubscription<String>? _tokenSubscription;
+  StreamSubscription<String>? _unregisteredSubscription;
+  Future<void> _deviceOperation = Future.value();
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
   StreamSubscription<RemoteMessage>? _openedSubscription;
   String? _registeredInstallationId;
@@ -27,6 +30,16 @@ class PushNotificationsService {
 
   bool get _supportsFcm =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  bool get _enabled =>
+      DeviceFeatures.instance.isEnabled(DeviceFeature.notifications);
+
+  Future<void> _serialize(Future<void> Function() operation) =>
+      _deviceOperation = _deviceOperation.then((_) => operation()).catchError((
+        Object error,
+      ) {
+        debugPrint('Agro+ no pudo actualizar las notificaciones push: $error');
+      });
 
   Future<void> initialize({
     required PushNotificationTap onTap,
@@ -38,47 +51,68 @@ class PushNotificationsService {
     _onTap = onTap;
     _onForegroundNotification = onForegroundNotification;
 
-    _foregroundSubscription = FirebaseMessaging.onMessage.listen(
-      (message) => _onForegroundNotification?.call(message),
-    );
+    _foregroundSubscription = FirebaseMessaging.onMessage.listen((message) {
+      if (_enabled) _onForegroundNotification?.call(message);
+    });
+    final messaging = FirebaseMessaging.instance;
+    _tokenSubscription = messaging.onRegistered.listen((installationId) {
+      _registeredInstallationId = installationId;
+      final user = _supabase?.currentUser;
+      if (user == null) return;
+      unawaited(
+        _serialize(() async {
+          if (_enabled && _supabase?.currentUser?.id == user.id) {
+            await _saveToken(installationId, user.id);
+          }
+        }),
+      );
+    });
+    _unregisteredSubscription = messaging.onUnregistered.listen((
+      installationId,
+    ) {
+      final user = _supabase?.currentUser;
+      if (user == null) return;
+      unawaited(
+        _serialize(() async {
+          if (!_enabled && _supabase?.currentUser?.id == user.id) {
+            await _deleteToken(installationId, user.id);
+          }
+        }),
+      );
+    });
     _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(
       (message) => _onTap?.call(message.data),
     );
     _authSubscription = _supabase!.authStateChanges.listen((state) {
-      if (state.session != null) unawaited(_registerCurrentDevice());
+      if (state.session != null) unawaited(registerIfAllowed());
     });
 
     final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
     if (initialMessage != null) _onTap?.call(initialMessage.data);
-    if (_supabase!.currentUser != null) await _registerCurrentDevice();
+    if (_supabase!.currentUser != null) await registerIfAllowed();
   }
 
-  Future<void> _registerCurrentDevice() async {
-    final supabase = _supabase;
-    final user = supabase?.currentUser;
+  Future<void> registerIfAllowed() => _serialize(() async {
+    final user = _supabase?.currentUser;
     if (!_supportsFcm || !_initialized || user == null) return;
 
-    try {
-      final messaging = FirebaseMessaging.instance;
-      final permission = await messaging.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-      if (permission.authorizationStatus == AuthorizationStatus.denied) return;
-
-      _tokenSubscription ??= messaging.onRegistered.listen((installationId) {
-        _registeredInstallationId = installationId;
-        final currentUser = _supabase?.currentUser;
-        if (currentUser != null) {
-          unawaited(_saveToken(installationId, currentUser.id));
-        }
-      });
-      await messaging.register();
-    } catch (error) {
-      debugPrint('Agro+ no pudo registrar notificaciones push: $error');
+    final messaging = FirebaseMessaging.instance;
+    if (!_enabled) {
+      await messaging.setAutoInitEnabled(false);
+      await _removeRegistration(user.id);
+      return;
     }
-  }
+    final settings = await messaging.getNotificationSettings();
+    final status = settings.authorizationStatus;
+    if (_enabled &&
+        (status == AuthorizationStatus.authorized ||
+            status == AuthorizationStatus.provisional)) {
+      if (!messaging.isAutoInitEnabled) {
+        await messaging.setAutoInitEnabled(true);
+      }
+      await messaging.register();
+    }
+  });
 
   Future<void> _saveToken(String token, String userId) async {
     await _supabase!.client.from('dispositivos_fcm').upsert({
@@ -89,28 +123,33 @@ class PushNotificationsService {
     }, onConflict: 'id_usuario,token');
   }
 
-  Future<void> unregisterCurrentDevice() async {
-    final supabase = _supabase;
-    final user = supabase?.currentUser;
-    if (!_supportsFcm || user == null || Firebase.apps.isEmpty) return;
-    try {
-      final installationId = _registeredInstallationId;
-      if (installationId == null || installationId.isEmpty) return;
-      await FirebaseMessaging.instance.unregister();
-      await supabase!.client
-          .from('dispositivos_fcm')
-          .delete()
-          .eq('id_usuario', user.id)
-          .eq('token', installationId);
-      _registeredInstallationId = null;
-    } catch (error) {
-      debugPrint('Agro+ no pudo desvincular el dispositivo push: $error');
-    }
+  Future<void> _deleteToken(String installationId, String userId) async {
+    await _supabase!.client
+        .from('dispositivos_fcm')
+        .delete()
+        .eq('id_usuario', userId)
+        .eq('token', installationId);
   }
+
+  Future<void> _removeRegistration(String userId) async {
+    final installationId = _registeredInstallationId;
+    await Future.wait([
+      FirebaseMessaging.instance.unregister(),
+      if (installationId != null) _deleteToken(installationId, userId),
+    ]);
+    _registeredInstallationId = null;
+  }
+
+  Future<void> unregisterCurrentDevice() => _serialize(() async {
+    final user = _supabase?.currentUser;
+    if (!_supportsFcm || user == null || Firebase.apps.isEmpty) return;
+    if (_registeredInstallationId != null) await _removeRegistration(user.id);
+  });
 
   Future<void> dispose() async {
     await _authSubscription?.cancel();
     await _tokenSubscription?.cancel();
+    await _unregisteredSubscription?.cancel();
     await _foregroundSubscription?.cancel();
     await _openedSubscription?.cancel();
     _initialized = false;

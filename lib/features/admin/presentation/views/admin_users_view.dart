@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../data/models/admin_user.dart';
 import '../../data/repositories/admin_users_repository.dart';
 import '../../data/services/admin_users_service.dart';
@@ -153,18 +154,14 @@ class _AdminUsersViewState extends State<AdminUsersView> {
             },
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
+          AgroSelectField<String>(
             initialValue: model.role ?? 'all',
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Tipo de usuario',
-              border: OutlineInputBorder(),
-            ),
-            items: const [
-              DropdownMenuItem(value: 'all', child: Text('Todos')),
-              DropdownMenuItem(value: 'producer', child: Text('Productores')),
-              DropdownMenuItem(value: 'buyer', child: Text('Compradores')),
-              DropdownMenuItem(value: 'admin', child: Text('Administradores')),
+            decoration: const InputDecoration(labelText: 'Tipo de usuario'),
+            options: const [
+              AgroSelectOption('all', 'Todos'),
+              AgroSelectOption('producer', 'Productores'),
+              AgroSelectOption('buyer', 'Compradores'),
+              AgroSelectOption('admin', 'Administradores'),
             ],
             onChanged: (value) {
               debounce?.cancel();

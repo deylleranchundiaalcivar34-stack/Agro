@@ -3,25 +3,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/features/auth/data/repositories/profile_repository.dart';
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:proyecto_agro/features/main/presentation/views/main_navigation_view.dart';
+import 'package:proyecto_agro/features/products/presentation/widgets/product_scaffold.dart';
 
 class _TestSupabaseService extends SupabaseService {
   @override
   Stream<AuthState> get authStateChanges => const Stream.empty();
 
   @override
-  User? get currentUser => null;
+  User? currentUser;
 }
 
 void main() {
   late GoRouter router;
   late AuthViewModel authViewModel;
+  late _TestSupabaseService supabase;
 
   setUp(() {
-    final supabase = _TestSupabaseService();
+    supabase = _TestSupabaseService();
     authViewModel = AuthViewModel(
       supabaseService: supabase,
       profileRepository: ProfileRepository(supabaseService: supabase),
@@ -39,6 +42,146 @@ void main() {
         value: authViewModel,
         child: MaterialApp.router(routerConfig: router, builder: builder),
       );
+
+  testWidgets('Comprar aparece completo en el primer cuadro, sin deslizar', (
+    tester,
+  ) async {
+    await tester.pumpWidget(testApp());
+    await tester.tap(find.text('Comprar'));
+    await tester.pump();
+    final catalog = find.text('Catalogo principal');
+    expect(catalog, findsOneWidget);
+    expect(tester.getCenter(catalog).dx, closeTo(400, 1));
+    expect(_currentPath(router), '/products');
+  });
+
+  testWidgets('el menú abre de inmediato y lleva a Seguridad', (tester) async {
+    await tester.pumpWidget(testApp());
+    await tester.tap(find.byTooltip('Abrir menú de cuenta'));
+    await tester.pump();
+    expect(find.text('Seguridad'), findsOneWidget);
+    expect(find.text('Actualizar pantalla'), findsNothing);
+    await tester.tap(find.text('Seguridad'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seguridad de prueba'), findsOneWidget);
+  });
+
+  testWidgets(
+    'la guía de permisos es solo para cuentas nuevas y se puede omitir',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      supabase.currentUser = const User(
+        id: 'new-account',
+        appMetadata: {},
+        userMetadata: {'show_device_permissions_tip': true},
+        aud: 'authenticated',
+        createdAt: '2026-12-04',
+      );
+      await tester.pumpWidget(testApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Configura tus permisos'), findsOneWidget);
+      await tester.tap(find.text('Abrir permisos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Seguridad de prueba'), findsOneWidget);
+      router.go('/home');
+      await tester.pumpAndSettle();
+      expect(find.text('Configura tus permisos'), findsNothing);
+    },
+  );
+
+  testWidgets('el teclado oculta la navegacion inferior', (tester) async {
+    await tester.pumpWidget(
+      testApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(viewInsets: const EdgeInsets.only(bottom: 280)),
+          child: child!,
+        ),
+      ),
+    );
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
+  testWidgets(
+    'el teclado redimensiona el modulo visible sin mover Inicio oculto',
+    (tester) async {
+      final keyboard = ValueNotifier(0.0);
+      addTearDown(keyboard.dispose);
+      await tester.pumpWidget(
+        testApp(
+          builder: (context, child) => ValueListenableBuilder<double>(
+            valueListenable: keyboard,
+            child: child,
+            builder: (context, height, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(viewInsets: EdgeInsets.only(bottom: height)),
+              child: child!,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Comprar'));
+      await tester.pumpAndSettle();
+      final home = find.byKey(const Key('home-scroll'), skipOffstage: false);
+      final catalog = find.text('Catalogo principal');
+
+      keyboard.value = 80;
+      await tester.pump();
+      final hiddenHeight = tester.getSize(home).height;
+      final visibleCenter = tester.getCenter(catalog).dy;
+      keyboard.value = 200;
+      await tester.pump();
+
+      expect(tester.getSize(home).height, hiddenHeight);
+      expect(tester.getCenter(catalog).dy, closeTo(visibleCenter - 60, 1));
+    },
+  );
+
+  testWidgets('la barra del productor admite texto ampliado', (tester) async {
+    authViewModel.setRole(UserRole.producer);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      testApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2.5)),
+          child: child!,
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final bottom in [24.0, 48.0]) {
+    testWidgets('edicion anidada conserva margen inferior $bottom', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      router.go('/products/test/edit');
+      await tester.pumpWidget(
+        testApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: EdgeInsets.only(bottom: bottom),
+              viewPadding: EdgeInsets.only(bottom: bottom),
+            ),
+            child: child!,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(find.byKey(const Key('nested-action'))).dy,
+        640 - bottom,
+      );
+    });
+  }
 
   testWidgets('muestra la navegacion integrada en una pantalla principal', (
     tester,
@@ -321,9 +464,9 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(testApp());
-      final pageViewFinder = find.byKey(const Key('module-page-view'));
+      final pageViewFinder = find.byKey(const Key('module-stack'));
       expect(pageViewFinder, findsOneWidget);
-      final controller = tester.widget<PageView>(pageViewFinder).controller!;
+      int activeIndex() => tester.widget<IndexedStack>(pageViewFinder).index!;
       final gesture = await tester.startGesture(
         tester.getCenter(pageViewFinder),
       );
@@ -332,24 +475,23 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
 
-      // El gesto no desplaza el PageView de main.
-      expect(controller.page, closeTo(0, 0.01));
+      expect(activeIndex(), 0);
       expect(_currentPath(router), '/home');
 
       for (var step = 0; step < 6; step++) {
         await gesture.moveBy(const Offset(-20, 0));
         await tester.pump(const Duration(milliseconds: 16));
       }
-      expect(controller.page, closeTo(0, 0.01));
+      expect(activeIndex(), 0);
       expect(_currentPath(router), '/home');
 
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(controller.page, closeTo(0, 0.01));
+      expect(activeIndex(), 0);
       await tester.tap(find.text('Comprar'));
       await tester.pumpAndSettle();
       expect(_currentPath(router), '/products');
-      expect(controller.page, closeTo(1, 0.01));
+      expect(activeIndex(), 1);
       expect(tester.takeException(), isNull);
     },
   );
@@ -366,6 +508,10 @@ GoRouter _testRouter() => GoRouter(
       builder: (_, _) => const Scaffold(body: Text('Perfil principal')),
       routes: [
         GoRoute(
+          path: 'security',
+          builder: (_, _) => const Scaffold(body: Text('Seguridad de prueba')),
+        ),
+        GoRoute(
           path: 'public-location',
           builder: (_, _) => const Scaffold(
             body: Center(child: Text('Zona publica de prueba')),
@@ -379,7 +525,7 @@ GoRouter _testRouter() => GoRouter(
         locationPath: state.uri.path,
       ),
       navigatorContainerBuilder: (context, shell, children) =>
-          AnimatedBranchContainer(navigationShell: shell, children: children),
+          ModuleBranchContainer(navigationShell: shell, children: children),
       branches: [
         StatefulShellBranch(
           routes: [
@@ -400,8 +546,13 @@ GoRouter _testRouter() => GoRouter(
                   routes: [
                     GoRoute(
                       path: 'edit',
-                      builder: (_, _) => const Scaffold(
+                      builder: (_, _) => const ProductScaffold(
                         body: Center(child: Text('Edicion de prueba')),
+                        bottomNavigationBar: SizedBox(
+                          key: Key('nested-action'),
+                          height: 48,
+                          child: Text('Guardar'),
+                        ),
                       ),
                     ),
                   ],

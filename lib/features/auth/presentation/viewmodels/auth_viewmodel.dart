@@ -166,6 +166,7 @@ class AuthViewModel extends ChangeNotifier {
             : AppConstants.mobileAuthCallbackUrl,
         data: {
           'full_name': fullName.trim(),
+          'show_device_permissions_tip': true,
           'role': role.value,
           'company_name': companyName?.trim(),
           'administrator_reason': administratorReason?.trim(),
