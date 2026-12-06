@@ -1,6 +1,6 @@
 import '../../../../core/network/supabase_service.dart';
 
-/// Consulta la RPC con la sesión autenticada, sin asumir acceso administrativo local.
+/// Invoca las RPC de categorías con la sesión autenticada.
 class AdminCategoriesService {
   AdminCategoriesService(this.supabase);
   final SupabaseService supabase;
@@ -11,5 +11,21 @@ class AdminCategoriesService {
       params: {'p_busqueda': query},
     );
     return Map<String, dynamic>.from(result as Map);
+  }
+
+  // El servidor autoriza la escritura y devuelve el ID y el nombre guardado.
+  Future<void> save({int? id, required String name}) async {
+    await supabase.client.rpc(
+      id == null ? 'agro_admin_crear_categoria' : 'agro_admin_editar_categoria',
+      params: {'p_nombre': name, 'p_id_categoria': ?id},
+    );
+  }
+
+  // El servidor comprueba las dependencias antes de eliminar.
+  Future<void> delete(int id) async {
+    await supabase.client.rpc(
+      'agro_admin_eliminar_categoria',
+      params: {'p_id_categoria': id},
+    );
   }
 }
