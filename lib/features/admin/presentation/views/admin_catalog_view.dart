@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../data/models/admin_catalog_reference.dart';
 import '../../data/services/admin_catalog_service.dart';
 import '../viewmodels/admin_catalog_viewmodel.dart';
@@ -346,17 +347,12 @@ class _ReferenceListState extends State<_ReferenceList> {
     required T? value,
     required Map<T?, String> options,
     required ValueChanged<T?> onChanged,
-  }) => DropdownButtonFormField<T>(
-    key: ValueKey((label, value)),
+  }) => AgroSelectField<T>(
     initialValue: value,
-    isExpanded: true,
     decoration: InputDecoration(labelText: label),
-    items: [
+    options: [
       for (final option in options.entries)
-        DropdownMenuItem(
-          value: option.key,
-          child: Text(option.value, overflow: TextOverflow.ellipsis),
-        ),
+        AgroSelectOption(option.key, option.value),
     ],
     onChanged: onChanged,
   );

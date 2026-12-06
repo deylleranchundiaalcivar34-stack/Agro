@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../data/models/admin_statistics.dart';
 import '../../data/services/admin_report_encoder.dart';
 import '../../data/services/admin_report_files.dart';
@@ -90,16 +91,12 @@ class _AdminReportsViewState extends State<AdminReportsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DropdownButtonFormField<AdminReportType>(
+              AgroSelectField<AdminReportType>(
                 initialValue: _type,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Tipo de reporte',
-                  border: OutlineInputBorder(),
-                ),
-                items: [
+                decoration: const InputDecoration(labelText: 'Tipo de reporte'),
+                options: [
                   for (final type in AdminReportType.values)
-                    DropdownMenuItem(value: type, child: Text(type.label)),
+                    AgroSelectOption(type, type.label),
                 ],
                 onChanged: _exporting
                     ? null
@@ -117,16 +114,14 @@ class _AdminReportsViewState extends State<AdminReportsView> {
                   onChanged: _reload,
                 ),
               const SizedBox(height: 16),
-              DropdownButtonFormField<AdminReportFormat>(
+              AgroSelectField<AdminReportFormat>(
                 initialValue: _format,
-                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Formato de archivo',
-                  border: OutlineInputBorder(),
                 ),
-                items: [
+                options: [
                   for (final format in AdminReportFormat.values)
-                    DropdownMenuItem(value: format, child: Text(format.label)),
+                    AgroSelectOption(format, format.label),
                 ],
                 onChanged: _exporting
                     ? null

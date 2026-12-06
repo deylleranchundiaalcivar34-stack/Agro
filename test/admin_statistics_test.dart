@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:proyecto_agro/core/widgets/agro_select_field.dart';
 import 'package:proyecto_agro/features/admin/data/models/admin_statistics.dart';
 import 'package:proyecto_agro/features/admin/data/services/admin_report_encoder.dart';
 import 'package:proyecto_agro/features/admin/presentation/views/admin_dashboard_view.dart';
@@ -191,13 +192,23 @@ void main() {
       0x4b,
     ]);
 
+    await tester.tap(find.byType(AgroSelectField<AdminReportType>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Referencias del catálogo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inventario actual del catálogo agrícola.'), findsWidgets);
+
+    await tester.tap(find.byType(AgroSelectField<AdminReportFormat>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'CSV (.csv)'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Compartir'));
     await tester.pumpAndSettle();
     expect(messages.last.method, 'share');
-    expect(
-      messages.last.arguments['mimeType'],
-      AdminReportFormat.xlsx.mimeType,
-    );
+    expect(messages.last.arguments['name'], contains('-references-'));
+    expect(messages.last.arguments['name'], endsWith('.csv'));
+    expect(messages.last.arguments['mimeType'], AdminReportFormat.csv.mimeType);
   });
 }
 

@@ -50,17 +50,25 @@ void main() {
   testWidgets('buscar en una lista larga encuentra nombres con tilde', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(320, 520);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const label = 'Bolívar y comunidades agrícolas de los alrededores';
     String? chosen;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: AgroSelectField<String>(
-            decoration: const InputDecoration(labelText: 'Provincia'),
-            options: List.generate(
-              12,
-              (index) => AgroSelectOption('$index', 'Zona $index'),
-            )..add(const AgroSelectOption('bolivar', 'Bolívar')),
-            onChanged: (choice) => chosen = choice,
+          body: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: AgroSelectField<String>(
+              decoration: const InputDecoration(labelText: 'Provincia'),
+              options: List.generate(
+                12,
+                (index) => AgroSelectOption('$index', 'Zona $index'),
+              )..add(const AgroSelectOption('bolivar', label)),
+              onChanged: (choice) => chosen = choice,
+            ),
           ),
         ),
       ),
@@ -71,8 +79,10 @@ void main() {
     await tester.enterText(find.byType(TextField), 'bolivar');
     await tester.pumpAndSettle();
     expect(find.text('Zona 0'), findsNothing);
-    await tester.tap(find.text('Bolívar'));
+    await tester.tap(find.widgetWithText(ListTile, label));
     await tester.pumpAndSettle();
     expect(chosen, 'bolivar');
+    expect(find.text(label), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

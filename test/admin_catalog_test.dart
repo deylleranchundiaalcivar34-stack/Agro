@@ -7,12 +7,14 @@ import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:proyecto_agro/core/network/supabase_service.dart';
+import 'package:proyecto_agro/core/widgets/agro_select_field.dart';
 import 'package:proyecto_agro/features/admin/data/models/admin_catalog_reference.dart';
 import 'package:proyecto_agro/features/admin/data/repositories/admin_categories_repository.dart';
 import 'package:proyecto_agro/features/admin/data/services/admin_catalog_service.dart';
 import 'package:proyecto_agro/features/admin/data/services/admin_categories_service.dart';
 import 'package:proyecto_agro/features/admin/presentation/viewmodels/admin_categories_viewmodel.dart';
 import 'package:proyecto_agro/features/admin/presentation/views/admin_catalog_view.dart';
+import 'package:proyecto_agro/features/admin/presentation/views/admin_reference_editor.dart';
 
 class _Supabase extends SupabaseService {
   _Supabase(this.client);
@@ -55,6 +57,7 @@ class _Catalog extends AdminCatalogService {
   final bool unavailable;
   int requests = 0;
   AdminCatalogReference? saved;
+  ({int? category, ReferenceStatus? status, bool descending})? selectedFilters;
 
   @override
   Future<AdminCatalogPage> fetch({
@@ -65,6 +68,11 @@ class _Catalog extends AdminCatalogService {
     required int offset,
   }) async {
     requests++;
+    selectedFilters = (
+      category: categoryId,
+      status: status,
+      descending: descending,
+    );
     if (unavailable) {
       throw const PostgrestException(
         code: 'PGRST202',
@@ -73,7 +81,7 @@ class _Catalog extends AdminCatalogService {
     }
     return const AdminCatalogPage(
       total: 1,
-      categories: {1: 'Frutas'},
+      categories: {1: 'Frutas', 2: 'Verduras'},
       references: [
         AdminCatalogReference(
           id: 12,
@@ -156,6 +164,51 @@ void main() {
     },
   );
 
+  testWidgets('aplica y limpia filtros sin perder el orden de referencias', (
+    tester,
+  ) async {
+    final catalog = _Catalog();
+    await _mount(tester, _Categories(), catalog);
+    await tester.tap(find.text('Referencias'));
+    await tester.pumpAndSettle();
+
+    final category = find.byType(AgroSelectField<int>);
+    final status = find.byType(AgroSelectField<ReferenceStatus>);
+    final order = find.byType(AgroSelectField<bool>);
+    await _choose(tester, category, 'Verduras');
+    await _choose(tester, status, 'Rechazada');
+    await _choose(tester, order, 'Nombre Z a A');
+    expect(catalog.selectedFilters, (
+      category: 2,
+      status: ReferenceStatus.rejected,
+      descending: true,
+    ));
+
+    await _choose(tester, category, 'Todas las categorías');
+    await _choose(tester, status, 'Todos los estados');
+    expect(catalog.selectedFilters, (
+      category: null,
+      status: null,
+      descending: true,
+    ));
+  });
+
+  testWidgets('requiere una categoría real para crear la referencia', (
+    tester,
+  ) async {
+    final catalog = _Catalog();
+    await _mount(tester, _Categories(), catalog);
+    await tester.tap(find.text('Referencias'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nueva referencia'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Selecciona una categoría.'), findsOneWidget);
+    expect(catalog.saved, isNull);
+  });
+
   testWidgets('explica el bloqueo de categoría ligada solo a referencias', (
     tester,
   ) async {
@@ -193,6 +246,23 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(edit);
       await tester.pumpAndSettle();
+      final editor = find.byType(AdminReferenceEditor);
+      await _choose(
+        tester,
+        find.descendant(
+          of: editor,
+          matching: find.byType(AgroSelectField<int>),
+        ),
+        'Verduras',
+      );
+      await _choose(
+        tester,
+        find.descendant(
+          of: editor,
+          matching: find.byType(AgroSelectField<ReferenceStatus>),
+        ),
+        'Pendiente',
+      );
       final removeAlias = find.byTooltip('Retirar sinónimo');
       await tester.ensureVisible(removeAlias);
       await tester.pumpAndSettle();
@@ -202,6 +272,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(catalog.saved?.id, 12);
       expect(catalog.saved?.version, '42');
+      expect(catalog.saved?.categoryId, 2);
+      expect(catalog.saved?.status, ReferenceStatus.pending);
       expect(catalog.saved?.aliases, isEmpty);
       expect(catalog.saved?.source.url, 'https://example.com/uvilla');
       expect(find.text('Referencia actualizada.'), findsOneWidget);
@@ -285,4 +357,16 @@ void main() {
       ]);
     },
   );
+}
+
+Future<void> _choose(WidgetTester tester, Finder field, String label) async {
+  await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
+  await tester.tap(field);
+  await tester.pumpAndSettle();
+  final option = find.widgetWithText(ListTile, label);
+  await tester.ensureVisible(option);
+  await tester.pumpAndSettle();
+  await tester.tap(option);
+  await tester.pumpAndSettle();
 }

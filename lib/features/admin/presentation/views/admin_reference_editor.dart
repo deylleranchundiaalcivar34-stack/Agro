@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../data/models/admin_catalog_reference.dart';
 
 class AdminReferenceEditor extends StatefulWidget {
@@ -96,19 +97,16 @@ class _AdminReferenceEditorState extends State<AdminReferenceEditor> {
             children: [
               _field(_name, 'Nombre principal', 120, validator: _validateName),
               const SizedBox(height: 16),
-              DropdownButtonFormField<int>(
+              AgroSelectField<int>(
                 initialValue: _category,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Categoría'),
-                items: [
+                hint: 'Selecciona una categoría',
+                decoration: const InputDecoration(
+                  labelText: 'Categoría',
+                  errorMaxLines: 2,
+                ),
+                options: [
                   for (final category in widget.categories.entries)
-                    DropdownMenuItem(
-                      value: category.key,
-                      child: Text(
-                        category.value,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                    AgroSelectOption(category.key, category.value),
                 ],
                 onChanged: _saving
                     ? null
@@ -123,15 +121,14 @@ class _AdminReferenceEditorState extends State<AdminReferenceEditor> {
               const SizedBox(height: 16),
               ..._sourceFields(_source),
               const SizedBox(height: 16),
-              DropdownButtonFormField<ReferenceStatus>(
+              AgroSelectField<ReferenceStatus>(
                 initialValue: _status,
-                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Estado de validación',
                 ),
-                items: [
+                options: [
                   for (final status in ReferenceStatus.values)
-                    DropdownMenuItem(value: status, child: Text(status.label)),
+                    AgroSelectOption(status, status.label),
                 ],
                 onChanged: _saving
                     ? null
