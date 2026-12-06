@@ -91,7 +91,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
     final home = context.watch<HomeViewModel>();
     final auth = context.watch<AuthViewModel>();
     final products = context.watch<ProductsViewModel>();
-    final isProducer = auth.showsProducerNavigation;
+    final isProducer = auth.selectedRole == UserRole.producer;
     final waitingForProducts =
         products.catalogueStatus == ProductsStatus.idle ||
         products.catalogueStatus == ProductsStatus.loading;
@@ -127,11 +127,6 @@ class _HomeViewContentState extends State<_HomeViewContent> {
               _buildHeader(context, auth, isProducer: isProducer),
               const SizedBox(height: 20),
               _buildMarketplaceHero(context, isProducer: isProducer),
-              if (auth.isAdminProducerMode)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: Text('Modo productor · Solo consulta'),
-                ),
               if (isProducer) ...[
                 const SizedBox(height: 16),
                 const WeatherSummaryCard(),

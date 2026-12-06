@@ -443,6 +443,9 @@ class ProductsViewModel extends ChangeNotifier {
     return _productsRepository.getProduct(productId);
   }
 
+  Future<AgriculturalProduct?> getPublishedProduct(String productId) =>
+      _productsRepository.getPublishedProduct(productId);
+
   /// Compatibilidad con llamadas anteriores: siempre es ocultacion logica, nunca borrado.
   Future<bool> deleteProduct(String productId) =>
       setVisibility(productId, false);

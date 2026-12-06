@@ -95,12 +95,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Preventa: 8'), findsOneWidget);
+      final product = find
+          .text('Producto Aprovechamiento orgánico')
+          .hitTestable();
       await tester.scrollUntilVisible(
-        find.text('Producto Aprovechamiento orgánico'),
-        300,
+        product,
+        180,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Producto Aprovechamiento orgánico'));
+      await tester.tap(product);
       await tester.pumpAndSettle();
       expect(find.text('Detalle de publicación'), findsOneWidget);
       expect(find.textContaining('fuera del catálogo'), findsOneWidget);

@@ -26,6 +26,7 @@ class MapFiltersSheet extends StatefulWidget {
     required this.provinces,
     required this.categories,
     required this.hasPosition,
+    this.showDistance = true,
     required this.countResults,
   });
 
@@ -33,6 +34,7 @@ class MapFiltersSheet extends StatefulWidget {
   final Future<List<EcuadorProvince>> provinces;
   final List<String> categories;
   final bool hasPosition;
+  final bool showDistance;
   final int Function(MapFilters) countResults;
 
   @override
@@ -255,7 +257,7 @@ class _MapFiltersSheetState extends State<MapFiltersSheet> {
                     _buildCategories(),
                   ],
                   const SizedBox(height: 12),
-                  _buildDistance(context),
+                  if (widget.showDistance) _buildDistance(context),
                 ],
               ),
             ),

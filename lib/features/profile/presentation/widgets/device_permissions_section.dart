@@ -11,7 +11,9 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/notifications/push_notifications_service.dart';
 
 class DevicePermissionsSection extends StatefulWidget {
-  const DevicePermissionsSection({super.key});
+  const DevicePermissionsSection({super.key, this.isAdministrator = false});
+
+  final bool isAdministrator;
 
   @override
   State<DevicePermissionsSection> createState() =>
@@ -48,6 +50,14 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
   }
 
   @override
+  void didUpdateWidget(covariant DevicePermissionsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isAdministrator != widget.isAdministrator) {
+      unawaited(_readPermissions());
+    }
+  }
+
+  @override
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
@@ -56,7 +66,7 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
   Future<void> _readPermissions() async {
     if (!_mobile) return;
     final (location, notifications) = await (
-      _readLocation(),
+      widget.isAdministrator ? Future<bool?>.value() : _readLocation(),
       _readNotifications(),
     ).wait;
     if (!mounted) return;
@@ -164,29 +174,35 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
           ),
           child: Column(
             children: [
-              _featureTile(
-                DeviceFeature.location,
-                icon: Icons.location_on_outlined,
-                title: 'Ubicación',
-                description: 'Encuentra productores cerca de ti en Mapa.',
-                systemAllowed: _locationAllowed,
-              ),
-              if (_pushAvailable) ...[
+              if (!widget.isAdministrator) ...[
+                _featureTile(
+                  DeviceFeature.location,
+                  icon: Icons.location_on_outlined,
+                  title: 'Ubicación',
+                  description: 'Encuentra productores cerca de ti en Mapa.',
+                  systemAllowed: _locationAllowed,
+                ),
                 const Divider(height: 1, indent: 16, endIndent: 16),
+              ],
+              if (_pushAvailable) ...[
                 _featureTile(
                   DeviceFeature.notifications,
                   icon: Icons.notifications_outlined,
                   title: 'Notificaciones',
-                  description: 'Recibe avisos de nuevos mensajes.',
+                  description: widget.isAdministrator
+                      ? 'Permite recibir avisos de Administración cuando estén disponibles.'
+                      : 'Recibe avisos de nuevos mensajes.',
                   systemAllowed: _notificationsAllowed,
                 ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
               ],
-              const Divider(height: 1, indent: 16, endIndent: 16),
               _featureTile(
                 DeviceFeature.photos,
                 icon: Icons.photo_camera_outlined,
                 title: 'Cámara y galería',
-                description: 'Toma fotos y elige imágenes en Agro+.',
+                description: widget.isAdministrator
+                    ? 'Elige una foto para tu perfil administrativo.'
+                    : 'Toma fotos y elige imágenes en Agro+.',
               ),
             ],
           ),

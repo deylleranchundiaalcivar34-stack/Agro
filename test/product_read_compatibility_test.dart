@@ -27,8 +27,8 @@ void main() {
     'fotografias_producto': [],
   };
 
-  // La lectura del administrador utiliza el catálogo propio con la sesión habitual.
-  test('Mis publicaciones del administrador solo consulta su UUID', () async {
+  test('el administrador no solicita publicaciones privadas', () async {
+    var productReads = 0;
     final client = SupabaseClient(
       'https://example.supabase.co',
       'fake',
@@ -45,8 +45,7 @@ void main() {
             request: request,
           );
         }
-        expect(request.url.path, endsWith('/productos'));
-        expect(request.url.queryParameters['id_productor'], 'eq.owner');
+        productReads++;
         return http.Response(jsonEncode([row]), 200, request: request);
       }),
     );
@@ -54,8 +53,30 @@ void main() {
     final repository = ProductsRepository(
       supabaseService: DeleteTestSupabase(client),
     );
-    expect((await repository.getMyProducts()).single.producerId, 'owner');
+    await expectLater(repository.getMyProducts(), throwsA(isA<Exception>()));
+    expect(productReads, 0);
   });
+
+  test(
+    'la supervisión excluye lotes ocultos incluso si pertenecen al usuario',
+    () async {
+      final client = SupabaseClient(
+        'https://example.supabase.co',
+        'fake',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient((request) async {
+          expect(request.url.queryParameters['estado_publicacion'], 'eq.true');
+          expect(request.url.queryParameters['id_producto'], 'eq.p1');
+          return http.Response(jsonEncode(row), 200, request: request);
+        }),
+      );
+      addTearDown(client.dispose);
+      final repository = ProductsRepository(
+        supabaseService: DeleteTestSupabase(client),
+      );
+      expect(await repository.getPublishedProduct('p1'), isNull);
+    },
+  );
 
   // Prueba columnas ausentes de forma independiente y en ambos ordenes de respuesta.
   for (final missing in [

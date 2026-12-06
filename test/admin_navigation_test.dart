@@ -10,7 +10,7 @@ import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmod
 import 'package:proyecto_agro/features/admin/presentation/views/admin_dashboard_view.dart';
 import 'package:proyecto_agro/features/admin/presentation/views/admin_users_view.dart';
 import 'package:proyecto_agro/features/admin/presentation/views/admin_products_view.dart';
-import 'package:proyecto_agro/features/admin/presentation/views/admin_categories_view.dart';
+import 'package:proyecto_agro/features/admin/presentation/views/admin_catalog_view.dart';
 
 class _Service extends SupabaseService {
   @override
@@ -30,6 +30,8 @@ class _Auth extends AuthViewModel {
   UserRole get selectedRole => role;
   @override
   bool get isAuthenticated => true;
+  @override
+  bool get isVerifiedAdministrator => role == UserRole.admin;
 }
 
 void main() {
@@ -60,7 +62,7 @@ void main() {
     for (final entry in <(String, Type)>[
       ('Usuarios', AdminUsersView),
       ('Productos', AdminProductsView),
-      ('Categorías', AdminCategoriesView),
+      ('Catálogo', AdminCatalogView),
       ('Inicio', AdminDashboardView),
     ]) {
       await tester.tap(find.text(entry.$1).last);

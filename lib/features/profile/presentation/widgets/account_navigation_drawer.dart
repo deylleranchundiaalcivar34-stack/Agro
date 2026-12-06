@@ -31,8 +31,8 @@ class AccountNavigationDrawer extends StatelessWidget {
     final auth = context.watch<AuthViewModel>();
     final role = auth.selectedRole;
     final isMarketplaceUser =
-        role == UserRole.buyer || auth.showsProducerNavigation;
-    final isProducer = auth.showsProducerNavigation;
+        role == UserRole.buyer || role == UserRole.producer;
+    final isProducer = role == UserRole.producer;
     final width = math.min(MediaQuery.sizeOf(context).width * .88, 360.0);
 
     return Drawer(
@@ -102,51 +102,23 @@ class AccountNavigationDrawer extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
-                  // Cambia la navegación sin tocar el perfil ni la sesión.
-                  if (auth.canSwitchAdminMode)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _sectionLabel(context, 'MODO ACTIVO'),
-                          Wrap(
-                            spacing: 8,
-                            children: [
-                              for (final (mode, label, icon) in [
-                                (
-                                  AdminNavigationMode.administrator,
-                                  'Administrador',
-                                  Icons.admin_panel_settings_outlined,
-                                ),
-                                (
-                                  AdminNavigationMode.producer,
-                                  'Productor',
-                                  Icons.agriculture_outlined,
-                                ),
-                              ])
-                                ChoiceChip(
-                                  key: ValueKey(mode),
-                                  label: Text(label),
-                                  avatar: Icon(icon, size: 18),
-                                  selected: auth.adminMode == mode,
-                                  onSelected: (selected) {
-                                    if (!selected) return;
-                                    final router = GoRouter.of(context);
-                                    Navigator.of(context).pop();
-                                    if (!auth.switchAdminMode(mode)) return;
-                                    router.go(
-                                      mode == AdminNavigationMode.administrator
-                                          ? AppRoutes.adminHome
-                                          : AppRoutes.home,
-                                    );
-                                  },
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
+                  if (auth.isVerifiedAdministrator) ...[
+                    _sectionLabel(context, 'SUPERVISIÓN'),
+                    _destination(
+                      context,
+                      icon: Icons.preview_outlined,
+                      label: 'Vista previa del productor',
+                      route: AppRoutes.adminProducerPreview,
                     ),
+                    _sectionLabel(context, 'ADMINISTRACIÓN'),
+                    _destination(
+                      context,
+                      icon: Icons.file_download_outlined,
+                      label: 'Reportes y exportación',
+                      route: AppRoutes.adminReports,
+                    ),
+                    const Divider(indent: 20, endIndent: 20),
+                  ],
                   _sectionLabel(context, 'CUENTA'),
                   if (isMarketplaceUser) ...[
                     _destination(
@@ -202,7 +174,7 @@ class AccountNavigationDrawer extends StatelessWidget {
               child: ListTile(
                 minLeadingWidth: 24,
                 leading: const Icon(Icons.logout_rounded),
-                title: const Text('Cerrar sesion'),
+                title: const Text('Cerrar sesión'),
                 textColor: AppColors.error,
                 iconColor: AppColors.error,
                 shape: RoundedRectangleBorder(

@@ -5,8 +5,12 @@ class AdminCategory {
     required this.name,
     required this.products,
     required this.recommendations,
+    this.references,
   });
   final int id, products, recommendations;
+  final int? references;
+  bool get hasDependencies =>
+      products > 0 || recommendations > 0 || (references ?? 0) > 0;
   final String name;
 
   factory AdminCategory.fromMap(Map<String, dynamic> map) => AdminCategory(
@@ -14,6 +18,7 @@ class AdminCategory {
     name: map['nombre'] as String,
     products: (map['productos'] as num).toInt(),
     recommendations: (map['recomendaciones'] as num).toInt(),
+    references: (map['referencias'] as num?)?.toInt(),
   );
 }
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../../core/widgets/agro_select_field.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../data/models/admin_user.dart';
 import '../../data/repositories/admin_users_repository.dart';
 import '../../data/services/admin_users_service.dart';
@@ -111,6 +112,9 @@ class _AdminUsersViewState extends State<AdminUsersView> {
               spacing: 8,
               runSpacing: 8,
               children: [
+                AgroTag(
+                  'Total: ${page.counts.values.fold(0, (sum, value) => sum + value)}',
+                ),
                 for (final entry in [
                   ('Productores', 'producer'),
                   ('Compradores', 'buyer'),
@@ -202,7 +206,11 @@ class _AdminUsersViewState extends State<AdminUsersView> {
           else ...[
             Row(
               children: [
-                Expanded(child: Text('${page.total} resultados')),
+                Expanded(
+                  child: Text(
+                    '${page.total} resultados · Más recientes primero',
+                  ),
+                ),
                 IconButton(
                   tooltip: 'Actualizar',
                   onPressed: () => model.load(),
@@ -231,7 +239,8 @@ class _AdminUsersViewState extends State<AdminUsersView> {
                         user.roleLabel,
                         style: const TextStyle(color: AppColors.primaryDark),
                       ),
-                      Text(user.email, softWrap: true),
+                      if (user.email.isNotEmpty)
+                        Text(user.email, softWrap: true),
                       Text('Registro: ${_date(user.registeredAt)}'),
                     ],
                   ),

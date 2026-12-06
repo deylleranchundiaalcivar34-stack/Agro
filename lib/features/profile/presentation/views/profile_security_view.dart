@@ -46,7 +46,9 @@ class _ProfileSecurityViewState extends State<ProfileSecurityView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         children: [
-          const DevicePermissionsSection(),
+          DevicePermissionsSection(
+            isAdministrator: auth.isVerifiedAdministrator,
+          ),
           const SizedBox(height: 24),
           Text(
             'Protección de la cuenta',

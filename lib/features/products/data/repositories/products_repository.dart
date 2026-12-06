@@ -106,10 +106,7 @@ class ProductsRepository {
           ProfileRepository(supabaseService: _supabaseService)
               .getCurrentProfile(),
     );
-    // Esta ampliación se limita a la lectura propia, filtrada por el UID y RLS.
-    if (profile == null ||
-        profile.id != userId ||
-        (profile.role != 'producer' && profile.role != 'admin')) {
+    if (profile == null || profile.id != userId || profile.role != 'producer') {
       throw const ProductEditException('Esta seccion es para productores.');
     }
     // Identifica la lectura privada sin registrar el identificador del propietario.
@@ -236,12 +233,13 @@ class ProductsRepository {
       params: {'p_busqueda': query},
     );
     return List.unmodifiable(
-      rows.take(6).map(
-        (row) => ProductNameSuggestion.fromMap(row as Map<String, dynamic>),
-      ),
+      rows
+          .take(6)
+          .map(
+            (row) => ProductNameSuggestion.fromMap(row as Map<String, dynamic>),
+          ),
     );
   }
-
 
   Future<List<AgriculturalCategory>> getCategories() async {
     final rows = await _supabaseService.client
@@ -313,17 +311,28 @@ class ProductsRepository {
   }
 
   /// Busca un lote por ID; una publicacion inactiva solo se devuelve a su propietario.
-  Future<AgriculturalProduct?> getProduct(String productId) async {
-    final row = await _withOptionalUnit(
-      (select) async => await _supabaseService.client
+  Future<AgriculturalProduct?> getProduct(String productId) =>
+      _readProduct(productId, publishedOnly: false);
+
+  Future<AgriculturalProduct?> getPublishedProduct(String productId) =>
+      _readProduct(productId, publishedOnly: true);
+
+  Future<AgriculturalProduct?> _readProduct(
+    String productId, {
+    required bool publishedOnly,
+  }) async {
+    final row = await _withOptionalUnit((select) async {
+      final query = _supabaseService.client
           .from('productos')
           .select(select)
-          .eq('id_producto', productId)
-          .maybeSingle(),
-    );
+          .eq('id_producto', productId);
+      return (publishedOnly ? query.eq('estado_publicacion', true) : query)
+          .maybeSingle();
+    });
     if (row == null) return null;
     if (row['estado_publicacion'] != true &&
-        row['id_productor'] != _supabaseService.currentUser?.id) {
+        (publishedOnly ||
+            row['id_productor'] != _supabaseService.currentUser?.id)) {
       return null;
     }
     return AgriculturalProduct.fromMap(row);
@@ -394,8 +403,11 @@ class ProductsRepository {
     );
     // Confirma el texto devuelto para no anunciar un guardado que no se conservó.
     if (description != null &&
-        updated.descripcion != (description.trim().isEmpty ? null : description.trim())) {
-      throw const ProductEditException('No se pudo confirmar la descripción. Revisa la publicación.');
+        updated.descripcion !=
+            (description.trim().isEmpty ? null : description.trim())) {
+      throw const ProductEditException(
+        'No se pudo confirmar la descripción. Revisa la publicación.',
+      );
     }
   }
 
@@ -492,9 +504,16 @@ class ProductsRepository {
           .single();
 
       productId = product['id_producto'].toString();
-      final expectedDescription = description == null || description.trim().isEmpty ? null : description.trim();
-      if (expectedDescription != null && product['descripcion'] != expectedDescription) {
-        throw ProductPublicationException('El producto se guardó, pero no se pudo confirmar la descripción. Revisa la publicación.', productId: productId);
+      final expectedDescription =
+          description == null || description.trim().isEmpty
+          ? null
+          : description.trim();
+      if (expectedDescription != null &&
+          product['descripcion'] != expectedDescription) {
+        throw ProductPublicationException(
+          'El producto se guardó, pero no se pudo confirmar la descripción. Revisa la publicación.',
+          productId: productId,
+        );
       }
     } on ProductPublicationException {
       rethrow;

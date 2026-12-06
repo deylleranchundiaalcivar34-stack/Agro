@@ -1,5 +1,132 @@
 package com.agro.app.proyecto_agro
 
+import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.IOException
+import java.util.UUID
 
-class MainActivity : FlutterFragmentActivity()
+class MainActivity : FlutterFragmentActivity() {
+    private data class Report(val name: String, val mimeType: String, val bytes: ByteArray)
+    private data class PendingSave(val report: Report, val result: MethodChannel.Result)
+
+    private var pendingSave: PendingSave? = null
+
+    private val createReport = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { response ->
+        val pending = pendingSave ?: return@registerForActivityResult
+        pendingSave = null
+        val uri = response.data?.data
+        if (response.resultCode != Activity.RESULT_OK || uri == null) {
+            pending.result.success(false)
+        } else {
+            try {
+                val output = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("No output stream")
+                output.use { it.write(pending.report.bytes) }
+                pending.result.success(true)
+            } catch (error: IOException) {
+                pending.result.error("save_failed", null, null)
+            } catch (error: SecurityException) {
+                pending.result.error("save_failed", null, null)
+            }
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "agro/admin_report_files",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "save" && call.method != "share") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+
+            val name = call.argument<String>("name")
+            val mimeType = call.argument<String>("mimeType")
+            val bytes = call.argument<ByteArray>("bytes")
+            if (name == null || !REPORT_NAME.matches(name) || bytes == null ||
+                bytes.isEmpty() || bytes.size > MAX_SIZE ||
+                mimeType == null || MIME_BY_EXTENSION[name.substringAfterLast('.')] != mimeType
+            ) {
+                result.error("invalid_report", null, null)
+                return@setMethodCallHandler
+            }
+
+            val report = Report(name, mimeType, bytes)
+            if (call.method == "save") {
+                save(report, result)
+            } else {
+                share(report, result)
+            }
+        }
+    }
+
+    private fun save(report: Report, result: MethodChannel.Result) {
+        if (pendingSave != null) {
+            result.error("save_in_progress", null, null)
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = report.mimeType
+            putExtra(Intent.EXTRA_TITLE, report.name)
+        }
+
+        pendingSave = PendingSave(report, result)
+        try {
+            createReport.launch(intent)
+        } catch (error: RuntimeException) {
+            pendingSave = null
+            result.error("document_picker_unavailable", null, null)
+        }
+    }
+
+    private fun share(report: Report, result: MethodChannel.Result) {
+        val sharedFiles = File(cacheDir, "admin_reports")
+        val expiredBefore = System.currentTimeMillis() - CACHE_RETENTION_MS
+        sharedFiles.listFiles()?.filter { it.lastModified() < expiredBefore }
+            ?.forEach { it.deleteRecursively() }
+
+        val directory = File(sharedFiles, UUID.randomUUID().toString())
+        try {
+            if (!directory.mkdirs()) throw IOException("No cache directory")
+            val file = File(directory, report.name)
+            file.writeBytes(report.bytes)
+            val uri = FileProvider.getUriForFile(this, "$packageName.admin_reports", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = report.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, report.name, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, null))
+            result.success(true)
+        } catch (error: IOException) {
+            directory.deleteRecursively()
+            result.error("share_failed", null, null)
+        } catch (error: RuntimeException) {
+            directory.deleteRecursively()
+            result.error("share_failed", null, null)
+        }
+    }
+
+    private companion object {
+        val REPORT_NAME = Regex("""AGRO\+-[a-z]+-\d{4}-\d{2}-\d{2}\.(csv|xlsx)""")
+        val MIME_BY_EXTENSION = mapOf(
+            "csv" to "text/csv",
+            "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        const val MAX_SIZE = 2 * 1024 * 1024
+        const val CACHE_RETENTION_MS = 24L * 60 * 60 * 1000
+    }
+}

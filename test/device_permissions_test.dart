@@ -13,10 +13,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _TestLocation extends GeolocatorPlatform {
   int openedSettings = 0;
   int permissionRequests = 0;
+  int permissionChecks = 0;
 
   @override
-  Future<LocationPermission> checkPermission() async =>
-      LocationPermission.whileInUse;
+  Future<LocationPermission> checkPermission() async {
+    permissionChecks++;
+    return LocationPermission.whileInUse;
+  }
 
   @override
   Future<LocationPermission> requestPermission() async {
@@ -138,6 +141,37 @@ void main() {
       await tester.tap(find.text('Abrir ajustes del teléfono'));
       await tester.pumpAndSettle();
       expect(location.openedSettings, 1);
+      expect(location.permissionRequests, 0);
+    },
+  );
+  testWidgets(
+    'los permisos administrativos conservan fotos y ajustes sin consultar GPS',
+    (tester) async {
+      final location = _TestLocation();
+      final previous = GeolocatorPlatform.instance;
+      GeolocatorPlatform.instance = location;
+      addTearDown(() => GeolocatorPlatform.instance = previous);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: DevicePermissionsSection(isAdministrator: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ubicación'), findsNothing);
+      expect(find.text('Cámara y galería'), findsOneWidget);
+      expect(
+        find.text('Elige una foto para tu perfil administrativo.'),
+        findsOneWidget,
+      );
+      expect(location.permissionChecks, 0);
+      expect(location.permissionRequests, 0);
+
+      await tester.tap(find.text('Abrir ajustes del teléfono'));
+      await tester.pumpAndSettle();
+      expect(location.openedSettings, 1);
+      expect(location.permissionChecks, 0);
       expect(location.permissionRequests, 0);
     },
   );

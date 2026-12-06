@@ -17,15 +17,39 @@ import '../widgets/profile_subpage.dart';
 import '../widgets/public_profile_avatar.dart';
 
 /// Presenta los datos de la cuenta para su edicion.
-class ProfileDataView extends StatefulWidget {
+class ProfileDataView extends StatelessWidget {
   const ProfileDataView({super.key});
 
   @override
-  State<ProfileDataView> createState() => _ProfileDataViewState();
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthViewModel>();
+    final profile = auth.profile;
+    if (profile == null) {
+      return const ProfileSubpage(
+        title: 'Mis datos',
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    final isAdmin = auth.isVerifiedAdministrator;
+    return _ProfileDataForm(
+      key: ValueKey((profile.id, isAdmin)),
+      isAdmin: isAdmin,
+    );
+  }
+}
+
+class _ProfileDataForm extends StatefulWidget {
+  const _ProfileDataForm({required this.isAdmin, super.key});
+
+  final bool isAdmin;
+
+  @override
+  State<_ProfileDataForm> createState() => _ProfileDataViewState();
 }
 
 /// Gestiona la carga y el guardado de los datos de cuenta.
-class _ProfileDataViewState extends State<ProfileDataView> {
+class _ProfileDataViewState extends State<_ProfileDataForm> {
   late final _supabase = SupabaseService();
   late final _publicContactRepository = PublicContactProfileRepository(
     supabaseService: _supabase,
@@ -41,7 +65,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   final _mobileNumber = TextEditingController();
 
   bool _initialized = false;
-  bool _loadingContact = true;
+  late bool _loadingContact = !widget.isAdmin;
   bool _contactLoadFailed = false;
   bool _saving = false;
   bool _uploading = false;
@@ -51,7 +75,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   @override
   void initState() {
     super.initState();
-    _loadContactData();
+    if (!widget.isAdmin) _loadContactData();
   }
 
   @override
@@ -107,15 +131,15 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   }
 
   Future<void> _pickAvatar() async {
-    if (context.read<AuthViewModel>().isAdminProfileReadOnly) return;
+    if (_uploading || _saving || _loadingContact) return;
     if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
       showPermissionNotice(context, addPhotoPermissionMessage);
       return;
     }
+    setState(() => _uploading = true);
     try {
       final file = await _productStorage.seleccionarAvatar();
       if (file == null || !mounted) return;
-      setState(() => _uploading = true);
       final url = await _productStorage.subirAvatar(file);
       if (!mounted) return;
       setState(() => _avatarUrl = url);
@@ -130,13 +154,17 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   }
 
   Future<void> _save() async {
-    if (_saving || context.read<AuthViewModel>().isAdminProfileReadOnly) return;
-    if (_contactLoadFailed || _loadingContact || _uploading) return;
+    if (_saving || _contactLoadFailed || _loadingContact || _uploading) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
 
-    final phone = EcuadorMobilePhone.toInternational(_mobileNumber.text);
     final auth = context.read<AuthViewModel>();
+    if (widget.isAdmin) {
+      await _saveAdminProfile(auth);
+      return;
+    }
+
+    final phone = EcuadorMobilePhone.toInternational(_mobileNumber.text);
     final profile = auth.profile;
     final isProducer = profile?.role == UserRole.producer.value;
     final companyName = isProducer
@@ -190,6 +218,24 @@ class _ProfileDataViewState extends State<ProfileDataView> {
     }
   }
 
+  Future<void> _saveAdminProfile(AuthViewModel auth) async {
+    final saved = await auth.updateAdminProfileData(
+      firstName: _firstName.text,
+      lastName: _lastName.text,
+      avatarUrl: _avatarUrl,
+    );
+    if (!mounted) return;
+    setState(() {
+      if (saved) _avatarUrl = null;
+      _saving = false;
+    });
+    _showMessage(
+      saved
+          ? 'Se guardaron los cambios de tu perfil.'
+          : 'No se pudieron guardar tus datos. Intenta de nuevo.',
+    );
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -198,16 +244,16 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
-    final readOnly = auth.isAdminProfileReadOnly;
+    final isAdmin = widget.isAdmin;
     final profile = auth.profile;
     if (!_initialized && profile != null) {
       _firstName.text = profile.firstName;
       _lastName.text = profile.lastName;
       _companyName.text = profile.companyName;
-      _avatarUrl ??= profile.avatarUrl;
+      if (!isAdmin) _avatarUrl ??= profile.avatarUrl;
       _initialized = true;
     }
-    final isProducer = profile?.role == UserRole.producer.value;
+    final isProducer = !isAdmin && profile?.role == UserRole.producer.value;
     final email = profile?.email ?? auth.currentUser?.email ?? '';
 
     return ProfileSubpage(
@@ -235,15 +281,16 @@ class _ProfileDataViewState extends State<ProfileDataView> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'La misma foto aparecerá en tu cuenta y en tus conversaciones.',
+                    isAdmin
+                        ? 'Esta foto aparece en tu cuenta de Administración.'
+                        : 'La misma foto aparecerá en tu cuenta y en tus conversaciones.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed:
-                        readOnly || _uploading || _saving || _loadingContact
+                    onPressed: _uploading || _saving || _loadingContact
                         ? null
                         : _pickAvatar,
                     icon: _uploading
@@ -260,7 +307,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
           ),
           const SizedBox(height: 12),
           AbsorbPointer(
-            absorbing: readOnly || _saving || _loadingContact,
+            absorbing: _saving || _loadingContact,
             child: Form(
               key: _formKey,
               child: Column(
@@ -333,80 +380,92 @@ class _ProfileDataViewState extends State<ProfileDataView> {
                               helperText: 'Es el correo de acceso a tu cuenta.',
                             ),
                           ),
+                          if (isAdmin) ...[
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              initialValue: UserRole.admin.label,
+                              readOnly: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Rol asignado',
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Celular y contacto',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.textPrimary,
-                                ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Opcional. Puedes guardarlo sin compartirlo.',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: AppColors.textSecondary),
-                          ),
-                          const SizedBox(height: 16),
-                          TextFormField(
-                            controller: _mobileNumber,
-                            keyboardType: TextInputType.phone,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            maxLength: 9,
-                            decoration: const InputDecoration(
-                              labelText: 'Celular (opcional)',
-                              prefixText: '+593 ',
-                              hintText: '912345685',
-                              helperText:
-                                  'Escribe 9 dígitos, sin el 0 inicial.',
-                              counterText: '',
+                  if (!isAdmin) ...[
+                    const SizedBox(height: 12),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Celular y contacto',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.textPrimary,
+                                  ),
                             ),
-                            validator: (value) {
-                              final digits = value?.trim() ?? '';
-                              if (digits.isEmpty && !_sharePhone) return null;
-                              if (digits.isEmpty && _sharePhone) {
-                                return 'Agrega un celular para poder compartirlo.';
-                              }
-                              if (!EcuadorMobilePhone.localPattern.hasMatch(
-                                digits,
-                              )) {
-                                return 'Usa 9 dígitos que empiecen en 9, sin el 0 inicial.';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 8),
-                          SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            value: _sharePhone,
-                            onChanged: _saving
-                                ? null
-                                : (value) =>
-                                      setState(() => _sharePhone = value),
-                            title: const Text(
-                              'Permitir que vean mi número para WhatsApp',
+                            const SizedBox(height: 6),
+                            Text(
+                              'Opcional. Puedes guardarlo sin compartirlo.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppColors.textSecondary),
                             ),
-                            subtitle: const Text(
-                              'Tu celular solo aparecerá a otras personas registradas en Agro+ si activas esta opción.',
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _mobileNumber,
+                              keyboardType: TextInputType.phone,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              maxLength: 9,
+                              decoration: const InputDecoration(
+                                labelText: 'Celular (opcional)',
+                                prefixText: '+593 ',
+                                hintText: '912345685',
+                                helperText:
+                                    'Escribe 9 dígitos, sin el 0 inicial.',
+                                counterText: '',
+                              ),
+                              validator: (value) {
+                                final digits = value?.trim() ?? '';
+                                if (digits.isEmpty && !_sharePhone) return null;
+                                if (digits.isEmpty && _sharePhone) {
+                                  return 'Agrega un celular para poder compartirlo.';
+                                }
+                                if (!EcuadorMobilePhone.localPattern.hasMatch(
+                                  digits,
+                                )) {
+                                  return 'Usa 9 dígitos que empiecen en 9, sin el 0 inicial.';
+                                }
+                                return null;
+                              },
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 8),
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              value: _sharePhone,
+                              onChanged: _saving
+                                  ? null
+                                  : (value) =>
+                                        setState(() => _sharePhone = value),
+                              title: const Text(
+                                'Permitir que vean mi número para WhatsApp',
+                              ),
+                              subtitle: const Text(
+                                'Tu celular solo aparecerá a otras personas registradas en Agro+ si activas esta opción.',
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                   if (_loadingContact) ...[
                     const SizedBox(height: 12),
                     const LinearProgressIndicator(minHeight: 3),
@@ -441,8 +500,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
                   const SizedBox(height: 18),
                   FilledButton.icon(
                     onPressed:
-                        readOnly ||
-                            _saving ||
+                        _saving ||
                             _uploading ||
                             _loadingContact ||
                             _contactLoadFailed

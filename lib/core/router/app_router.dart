@@ -31,18 +31,16 @@ import '../../features/profile/presentation/views/public_producer_profile_view.d
 import '../../features/splash/splash_view.dart';
 import '../../features/main/presentation/views/main_navigation_view.dart';
 import '../../features/admin/presentation/views/admin_dashboard_view.dart';
+import '../../features/admin/presentation/views/admin_producer_preview_view.dart';
 import '../../features/admin/presentation/views/admin_users_view.dart';
 import '../../features/admin/presentation/views/admin_products_view.dart';
-import '../../features/admin/presentation/views/admin_categories_view.dart';
+import '../../features/admin/presentation/views/admin_catalog_view.dart';
+import '../../features/admin/presentation/views/admin_reports_view.dart';
 import '../../features/admin/presentation/widgets/admin_navigation.dart';
 
 class AppRouter {
   /// Resuelve las restricciones de navegación para el rol autenticado.
-  static String? roleRedirect(
-    UserRole role,
-    Uri uri, {
-    AdminNavigationMode mode = AdminNavigationMode.administrator,
-  }) {
+  static String? roleRedirect(UserRole role, Uri uri) {
     final location = uri.path;
     final adminRoute =
         location == AppRoutes.adminHome ||
@@ -58,15 +56,12 @@ class AppRouter {
       AppRoutes.profileFavorites,
     ].any((path) => location == path || location.startsWith('$path/'));
     if (role == UserRole.admin) {
-      final producerMode = mode == AdminNavigationMode.producer;
-      if (location == AppRoutes.profileSelection ||
-          location == AppRoutes.login ||
-          location == AppRoutes.register) {
-        return producerMode ? AppRoutes.home : AppRoutes.adminHome;
-      }
-      if (producerMode && adminRoute) return AppRoutes.home;
-      if (!producerMode && marketRoute) return AppRoutes.adminHome;
-      return null;
+      return marketRoute ||
+              location == AppRoutes.profileSelection ||
+              location == AppRoutes.login ||
+              location == AppRoutes.register
+          ? AppRoutes.adminHome
+          : null;
     }
     if (role != UserRole.admin && adminRoute) return AppRoutes.home;
     if (role != UserRole.producer &&
@@ -86,9 +81,7 @@ class AppRouter {
 
   AppRouter({required this.authViewModel, required this.initialLocation});
 
-  String get _modeHome =>
-      authViewModel.selectedRole == UserRole.admin &&
-          !authViewModel.isAdminProducerMode
+  String get _roleHome => authViewModel.isVerifiedAdministrator
       ? AppRoutes.adminHome
       : AppRoutes.home;
 
@@ -117,16 +110,17 @@ class AppRouter {
 
       // Separa las rutas del mercado de las administrativas por rol autenticado.
       if (isAuthenticated) {
-        final destination = roleRedirect(
-          authViewModel.selectedRole,
-          state.uri,
-          mode: authViewModel.adminMode,
-        );
+        final role = authViewModel.selectedRole;
+        final verifiedRole =
+            role == UserRole.admin && !authViewModel.isVerifiedAdministrator
+            ? UserRole.buyer
+            : role;
+        final destination = roleRedirect(verifiedRole, state.uri);
         if (destination != null) return destination;
       }
 
       if (isAuthenticated && location == AppRoutes.welcome) {
-        return _modeHome;
+        return _roleHome;
       }
 
       if (!isAuthenticated && !isPublicRoute) {
@@ -137,7 +131,7 @@ class AppRouter {
           ((location == AppRoutes.login &&
                   state.uri.queryParameters['mode'] != 'admin') ||
               location == AppRoutes.register)) {
-        return _modeHome;
+        return _roleHome;
       }
 
       return null;
@@ -146,6 +140,21 @@ class AppRouter {
     refreshListenable: authViewModel,
 
     routes: [
+      GoRoute(
+        path: AppRoutes.adminProducerPreview,
+        builder: (_, _) => const AdminProducerPreviewView(),
+        routes: [
+          GoRoute(
+            path: 'productos/:id',
+            builder: (_, state) => AdminPreviewFrame(
+              child: ProductDetailView(
+                productId: state.pathParameters['id']!,
+                preview: true,
+              ),
+            ),
+          ),
+        ],
+      ),
       // Las cuatro secciones comparten cabecera, menú y barra administrativa.
       ShellRoute(
         builder: (context, state, child) =>
@@ -165,7 +174,11 @@ class AppRouter {
           ),
           GoRoute(
             path: AppRoutes.adminCategories,
-            builder: (_, _) => const AdminCategoriesView(),
+            builder: (_, _) => const AdminCatalogView(),
+          ),
+          GoRoute(
+            path: AppRoutes.adminReports,
+            builder: (_, _) => const AdminReportsView(),
           ),
         ],
       ),
@@ -251,9 +264,7 @@ class AppRouter {
         pageBuilder: (context, state) => _accountTransition(
           context: context,
           state: state,
-          child: authViewModel.isAdminProducerMode
-              ? const _PendingProducerAction(title: 'Mi zona pública')
-              : const PublicLocationEditView(),
+          child: const PublicLocationEditView(),
         ),
       ),
       GoRoute(
@@ -342,11 +353,7 @@ class AppRouter {
                     pageBuilder: (context, state) => _slideTransition(
                       context: context,
                       state: state,
-                      child: authViewModel.isAdminProducerMode
-                          ? const _PendingProducerAction(
-                              title: 'Publicar producto',
-                            )
-                          : const ProductCreateView(),
+                      child: const ProductCreateView(),
                     ),
                   ),
                   GoRoute(
@@ -357,16 +364,11 @@ class AppRouter {
                         pageBuilder: (context, state) => _slideTransition(
                           context: context,
                           state: state,
-                          child: authViewModel.isAdminProducerMode
-                              ? const _PendingProducerAction(
-                                  title: 'Editar producto',
-                                )
-                              : ProductEditView(
-                                  productId: state.pathParameters['id']!,
-                                  quantityOnly:
-                                      state.uri.queryParameters['quantity'] ==
-                                      '1',
-                                ),
+                          child: ProductEditView(
+                            productId: state.pathParameters['id']!,
+                            quantityOnly:
+                                state.uri.queryParameters['quantity'] == '1',
+                          ),
                         ),
                       ),
                     ],
@@ -396,17 +398,15 @@ class AppRouter {
             routes: [
               GoRoute(
                 path: AppRoutes.chatList,
-                builder: (context, state) =>
-                    ChatListView(readOnly: authViewModel.isAdminProducerMode),
+                builder: (context, state) => const ChatListView(),
                 routes: [
                   GoRoute(
                     path: 'requests',
                     pageBuilder: (context, state) => _slideTransition(
                       context: context,
                       state: state,
-                      child: ChatListView(
-                        key: const ValueKey('contact-requests-route'),
-                        readOnly: authViewModel.isAdminProducerMode,
+                      child: const ChatListView(
+                        key: ValueKey('contact-requests-route'),
                         showRequestsInitially: true,
                       ),
                     ),
@@ -418,7 +418,6 @@ class AppRouter {
                       state: state,
                       child: ChatRoomView(
                         roomId: state.pathParameters['roomId']!,
-                        readOnly: authViewModel.isAdminProducerMode,
                       ),
                     ),
                   ),
@@ -551,22 +550,4 @@ class AppRouter {
       },
     );
   }
-}
-
-/// Mantiene navegable un destino cuya escritura depende de RF-ADM06.3.
-class _PendingProducerAction extends StatelessWidget {
-  const _PendingProducerAction({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AgroPageAppBar(title: title),
-    body: const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(adminCommercialWriteNotice, textAlign: TextAlign.center),
-      ),
-    ),
-  );
 }

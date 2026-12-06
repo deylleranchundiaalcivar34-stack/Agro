@@ -21,7 +21,7 @@ class FavoriteToggleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final hideAction = context.select<AuthViewModel, bool>(
       (auth) =>
-          auth.isAdminProducerMode ||
+          auth.selectedRole == UserRole.admin ||
           auth.currentUser?.id == product.producerId,
     );
     if (hideAction) return const SizedBox.shrink();

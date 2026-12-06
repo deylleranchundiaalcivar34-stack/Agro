@@ -57,11 +57,15 @@ class _TestLocation extends GeolocatorPlatform {
 
   final LocationPermission permission;
   int reads = 0;
+  int checks = 0;
   int requests = 0;
   final readAccuracies = <LocationAccuracy?>[];
 
   @override
-  Future<LocationPermission> checkPermission() async => permission;
+  Future<LocationPermission> checkPermission() async {
+    checks++;
+    return permission;
+  }
 
   @override
   Future<LocationPermission> requestPermission() async {
@@ -171,6 +175,34 @@ void main() {
       isEmpty,
     );
   });
+
+  testWidgets(
+    'la vista previa del mapa ignora GPS incluso con permiso concedido',
+    (tester) async {
+      final previous = GeolocatorPlatform.instance;
+      final location = _TestLocation(LocationPermission.whileInUse);
+      GeolocatorPlatform.instance = location;
+      addTearDown(() => GeolocatorPlatform.instance = previous);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MapView(
+            preview: true,
+            locationRepository: _EmptyLocations(),
+            productsRepository: _TestProducts(),
+            showTiles: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(location.checks, 0);
+      expect(location.reads, 0);
+      expect(location.requests, 0);
+      expect(find.byTooltip('Buscar cerca de mí'), findsNothing);
+      expect(find.byTooltip('Centrar mi ubicación'), findsNothing);
+    },
+  );
 
   for (final permission in [
     LocationPermission.denied,

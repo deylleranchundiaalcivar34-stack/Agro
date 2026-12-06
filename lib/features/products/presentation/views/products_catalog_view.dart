@@ -24,11 +24,13 @@ class ProductsCatalogView extends StatefulWidget {
     this.initialQuery = '',
     this.initialCategory,
     this.initialMine = false,
+    this.preview = false,
   });
 
   final String initialQuery;
   final String? initialCategory;
   final bool initialMine;
+  final bool preview;
 
   @override
   State<ProductsCatalogView> createState() => _ProductsCatalogViewState();
@@ -62,7 +64,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         selection: TextSelection.collapsed(offset: widget.initialQuery.length),
       );
       if (widget.initialMine &&
-          context.read<AuthViewModel>().showsProducerNavigation) {
+          context.read<AuthViewModel>().selectedRole == UserRole.producer) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             context.read<ProductsViewModel>().loadMyPublications();
@@ -77,7 +79,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     await vm.loadCatalogue(force: true);
     if (mounted &&
         _mine &&
-        context.read<AuthViewModel>().showsProducerNavigation) {
+        context.read<AuthViewModel>().selectedRole == UserRole.producer) {
       await vm.loadMyPublications(force: true);
     }
   }
@@ -91,7 +93,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       if (!mounted) return;
       final viewModel = context.read<ProductsViewModel>();
       viewModel.loadCatalogue();
-      if (_mine && context.read<AuthViewModel>().showsProducerNavigation) {
+      if (_mine &&
+          context.read<AuthViewModel>().selectedRole == UserRole.producer) {
         viewModel.loadMyPublications();
       }
     });
@@ -118,12 +121,11 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
 
   @override
   Widget build(BuildContext context) {
-    final producer = context.select<AuthViewModel, bool>(
-      (auth) => auth.showsProducerNavigation,
-    );
-    final readOnly = context.select<AuthViewModel, bool>(
-      (auth) => auth.isAdminProducerMode,
-    );
+    final producer =
+        !widget.preview &&
+        context.select<AuthViewModel, bool>(
+          (auth) => auth.selectedRole == UserRole.producer,
+        );
     final ownerId = context.select<AuthViewModel, String?>(
       (auth) => auth.currentUser?.id,
     );
@@ -137,7 +139,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       });
     }
     final mine = producer && _mine;
-    final embedded = ModuleRefreshScope.maybeOf(context) != null;
+    final embedded =
+        widget.preview || ModuleRefreshScope.maybeOf(context) != null;
     return ProductScaffold(
       contentMaxWidth: 1180,
       backgroundColor: AppColors.background,
@@ -154,7 +157,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
               ],
             ),
       // Reserva una franja fuera del scroll para no cubrir Reintentar en moviles.
-      bottomNavigationBar: producer && !readOnly && !embedded
+      bottomNavigationBar: producer && !embedded
           ? SafeArea(
               top: false,
               child: Padding(
@@ -209,13 +212,6 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                  if (mine && readOnly)
-                    const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.only(bottom: 12),
-                        child: Text(adminCommercialWriteNotice),
-                      ),
-                    ),
                   if (producer)
                     SliverToBoxAdapter(
                       child: Padding(
@@ -384,13 +380,10 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                               : 'Aún no hay productos disponibles',
                           text: mine && vm.myPublicationsTotal > 0
                               ? 'Prueba otro nombre, categoria o filtro de visibilidad.'
-                              : mine && readOnly
-                              ? 'Aquí aparecerán las publicaciones de tu cuenta.'
                               : producer
                               ? 'Publica el primer lote real cuando este listo.'
                               : 'Cuando un productor publique un lote aparecera aqui.',
-                          action:
-                              mine && !readOnly && vm.myPublicationsTotal == 0
+                          action: mine && vm.myPublicationsTotal == 0
                               ? FilledButton.icon(
                                   onPressed: () =>
                                       context.go(AppRoutes.productCreate),
@@ -451,15 +444,16 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                 ),
                             itemBuilder: (_, index) {
                               final product = products[index];
-                              final path =
-                                  '${AppRoutes.products}/${product.id}';
+                              final path = widget.preview
+                                  ? AppRoutes.adminPreviewProduct(product.id)
+                                  : '${AppRoutes.products}/${product.id}';
                               return ProductCard(
                                 key: ValueKey(product.id),
                                 product: product,
                                 imageHeight: imageHeight,
                                 showVisibility: mine,
                                 onTap: () => context.push(path),
-                                onEdit: mine && !readOnly
+                                onEdit: mine
                                     ? () => context.push('$path/edit')
                                     : null,
                               );

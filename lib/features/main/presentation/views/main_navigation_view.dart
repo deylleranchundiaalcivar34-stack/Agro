@@ -357,13 +357,10 @@ class _MainNavigationViewState extends State<MainNavigationView> {
 
   Widget _buildNavigationBar(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
-    final isProducer = auth.showsProducerNavigation;
+    final isProducer = auth.selectedRole == UserRole.producer;
     final isMarketplaceUser = auth.selectedRole == UserRole.buyer || isProducer;
     final Widget bar = isProducer
-        ? _buildProducerNavigation(
-            context,
-            canPublish: !auth.isAdminProducerMode,
-          )
+        ? _buildProducerNavigation(context)
         : NavigationBar(
             animationDuration: Duration.zero,
             selectedIndex: widget.navigationShell.currentIndex,
@@ -405,10 +402,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     );
   }
 
-  Widget _buildProducerNavigation(
-    BuildContext context, {
-    required bool canPublish,
-  }) {
+  Widget _buildProducerNavigation(BuildContext context) {
     return SizedBox(
       height: _producerNavigationHeight(context),
       child: Row(
@@ -431,17 +425,10 @@ class _MainNavigationViewState extends State<MainNavigationView> {
             child: Center(
               child: Semantics(
                 button: true,
-                enabled: canPublish,
-                label: canPublish
-                    ? 'Publicar producto'
-                    : 'Publicación no disponible',
+                label: 'Publicar producto',
                 child: IconButton(
-                  onPressed: canPublish
-                      ? () => context.go(AppRoutes.productCreate)
-                      : null,
-                  tooltip: canPublish
-                      ? 'Publicar producto'
-                      : 'Publicación no disponible',
+                  onPressed: () => context.go(AppRoutes.productCreate),
+                  tooltip: 'Publicar producto',
                   style: IconButton.styleFrom(
                     minimumSize: const Size(48, 48),
                     backgroundColor: AppColors.primary,

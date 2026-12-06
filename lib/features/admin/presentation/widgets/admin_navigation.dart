@@ -23,52 +23,57 @@ class AdminNavigation extends StatelessWidget {
     AppRoutes.adminProducts,
     AppRoutes.adminCategories,
   ];
-  static const labels = ['Inicio', 'Usuarios', 'Productos', 'Categorías'];
+  static const labels = ['Inicio', 'Usuarios', 'Productos', 'Catálogo'];
 
   @override
   Widget build(BuildContext context) {
     final index = routes.indexOf(location);
+    final reports = location == AppRoutes.adminReports;
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AgroPageAppBar(
-        title: index == 0
+        title: reports
+            ? 'Reportes'
+            : index == 0
             ? 'Agro+ Administración'
             : labels[index < 0 ? 0 : index],
-        showBackButton: false,
+        showBackButton: reports,
         actions: const [ProfileNotificationsAction(), ProfileAvatarAction()],
       ),
       body: child,
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: NavigationBar(
-          selectedIndex: index < 0 ? 0 : index,
-          onDestinationSelected: (value) => context.go(routes[value]),
-          backgroundColor: AppColors.surface,
-          indicatorColor: AppColors.primarySurface,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
-              label: 'Inicio',
+      bottomNavigationBar: reports
+          ? null
+          : SafeArea(
+              top: false,
+              child: NavigationBar(
+                selectedIndex: index < 0 ? 0 : index,
+                onDestinationSelected: (value) => context.go(routes[value]),
+                backgroundColor: AppColors.surface,
+                indicatorColor: AppColors.primarySurface,
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home_rounded),
+                    label: 'Inicio',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.people_outline),
+                    selectedIcon: Icon(Icons.people),
+                    label: 'Usuarios',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.inventory_2_outlined),
+                    selectedIcon: Icon(Icons.inventory_2),
+                    label: 'Productos',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.category_outlined),
+                    selectedIcon: Icon(Icons.category),
+                    label: 'Catálogo',
+                  ),
+                ],
+              ),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.people_outline),
-              selectedIcon: Icon(Icons.people),
-              label: 'Usuarios',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined),
-              selectedIcon: Icon(Icons.inventory_2),
-              label: 'Productos',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.category_outlined),
-              selectedIcon: Icon(Icons.category),
-              label: 'Categorías',
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

@@ -197,11 +197,13 @@ class MapView extends StatefulWidget {
     this.productsRepository,
     this.createTileProvider,
     this.showTiles = true,
+    this.preview = false,
   });
   final PublicLocationRepository? locationRepository;
   final ProductsRepository? productsRepository;
   final TileProvider Function()? createTileProvider;
   final bool showTiles;
+  final bool preview;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -274,8 +276,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _useLocation = _features.isEnabled(DeviceFeature.location);
-    _features.addListener(_deviceFeaturesChanged);
+    _useLocation =
+        !widget.preview && _features.isEnabled(DeviceFeature.location);
+    if (!widget.preview) _features.addListener(_deviceFeaturesChanged);
     if (widget.showTiles) _startTileTimeout();
   }
 
@@ -431,6 +434,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshNearby({bool userRequested = false}) async {
+    if (widget.preview) return;
     if (!_useLocation) {
       if (userRequested) {
         showPermissionNotice(
@@ -490,7 +494,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   }
 
   Future<void> _traceRoute(ProducerMapEntry entry) async {
-    if (_routeLoading) return;
+    if (widget.preview || _routeLoading) return;
     if (!_useLocation) {
       showPermissionNotice(context, 'Activa Ubicación para calcular la ruta.');
       return;
@@ -732,6 +736,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     final auth = context.read<AuthViewModel>();
     final userId = auth.currentUser?.id;
     final canInteract =
+        !widget.preview &&
         (auth.selectedRole == UserRole.buyer ||
             auth.selectedRole == UserRole.producer) &&
         entry.location.producerId != userId;
@@ -846,29 +851,34 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                       ),
                       onTap: () {
                         Navigator.pop(sheetContext);
-                        mapContext.push('${AppRoutes.products}/${product.id}');
+                        mapContext.push(
+                          widget.preview
+                              ? AppRoutes.adminPreviewProduct(product.id)
+                              : '${AppRoutes.products}/${product.id}',
+                        );
                       },
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.pop(sheetContext);
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (!mounted) return;
-                    mapContext.push(
-                      AppRoutes.publicProducerProfile.replaceFirst(
-                        ':producerId',
-                        entry.location.producerId,
-                      ),
-                    );
-                  });
-                },
-                icon: const Icon(Icons.person_outline),
-                label: const Text('Ver perfil del productor'),
-              ),
+              if (!widget.preview)
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      mapContext.push(
+                        AppRoutes.publicProducerProfile.replaceFirst(
+                          ':producerId',
+                          entry.location.producerId,
+                        ),
+                      );
+                    });
+                  },
+                  icon: const Icon(Icons.person_outline),
+                  label: const Text('Ver perfil del productor'),
+                ),
               if (canInteract && contactProduct != null) ...[
                 const SizedBox(height: 12),
                 ContactProducerButton(product: contactProduct),
@@ -1010,6 +1020,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
         provinces: _catalogFuture,
         categories: _categories,
         hasPosition: _position != null,
+        showDistance: !widget.preview,
         countResults: (draft) => _matchingProducers(draft).length,
       ),
     );
@@ -1464,7 +1475,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           right: AgroUi.inset,
           child: SafeArea(bottom: false, child: _buildMapControls()),
         ),
-        if (_position == null)
+        if (!widget.preview && _position == null)
           Positioned(
             right: 16,
             bottom: 12 + (_routeLoading ? 72 : height * _resultsPeek),

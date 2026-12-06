@@ -30,10 +30,12 @@ class ProductDetailView extends StatefulWidget {
   const ProductDetailView({
     super.key,
     required this.productId,
+    this.preview = false,
     this.producerLocation,
     this.producerAvatar,
   });
   final String productId;
+  final bool preview;
   // Permite controlar las consultas publicas al verificar el detalle de productos.
   final Future<PublicProducerLocation?>? producerLocation;
   final Future<String?>? producerAvatar;
@@ -48,13 +50,18 @@ class _ProductDetailViewState extends State<ProductDetailView> {
   @override
   void initState() {
     super.initState();
-    _product = context.read<ProductsViewModel>().getProduct(widget.productId);
+    final model = context.read<ProductsViewModel>();
+    _product = widget.preview
+        ? model.getPublishedProduct(widget.productId)
+        : model.getProduct(widget.productId);
   }
 
   @override
   Widget build(BuildContext context) => ProductScaffold(
     backgroundColor: AppColors.background,
-    appBar: const AgroPageAppBar(title: 'Detalle del producto'),
+    appBar: widget.preview
+        ? null
+        : const AgroPageAppBar(title: 'Detalle del producto'),
     body: FutureBuilder<AgriculturalProduct?>(
       future: _product,
       builder: (context, snapshot) {
@@ -69,6 +76,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
         }
         return _Detail(
           product: product,
+          preview: widget.preview,
           producerLocation: widget.producerLocation,
           producerAvatar: widget.producerAvatar,
           // La fase confirmada actualiza el detalle sin otra consulta.
@@ -120,12 +128,14 @@ class _Detail extends StatefulWidget {
     required this.onEdit,
     required this.onQuantity,
     required this.onPhaseChanged,
+    required this.preview,
     this.producerLocation,
     this.producerAvatar,
   });
   final Future<PublicProducerLocation?>? producerLocation;
   final Future<String?>? producerAvatar;
   final ValueChanged<AgriculturalProduct> onPhaseChanged;
+  final bool preview;
   final VoidCallback onEdit;
   final VoidCallback onQuantity;
   final AgriculturalProduct product;
@@ -140,11 +150,14 @@ class _DetailState extends State<_Detail> {
       widget.producerLocation ??
       PublicLocationRepository(supabaseService: SupabaseService())
           .getPublishedForProducer(widget.product.producerId);
-  late final Future<String?> _producerAvatar =
-      widget.producerAvatar ??
-      PublicContactProfileRepository(supabaseService: SupabaseService())
-          .getMany([widget.product.producerId])
-          .then((profiles) => profiles[widget.product.producerId]?.avatarUrl);
+  late final Future<String?> _producerAvatar = widget.preview
+      ? Future.value(null)
+      : widget.producerAvatar ??
+            PublicContactProfileRepository(supabaseService: SupabaseService())
+                .getMany([widget.product.producerId])
+                .then(
+                  (profiles) => profiles[widget.product.producerId]?.avatarUrl,
+                );
 
   @override
   Widget build(BuildContext context) {
@@ -154,13 +167,12 @@ class _DetailState extends State<_Detail> {
     final userId = context.select<AuthViewModel, String?>(
       (auth) => auth.currentUser?.id,
     );
-    final readOnly = context.select<AuthViewModel, bool>(
-      (auth) => auth.isAdminProducerMode,
-    );
+    final readOnly = widget.preview;
     final product = widget.product;
     // La interfaz distingue al propietario; el servicio y RLS siguen controlando las escrituras.
     final owner = userId == product.producerId;
     final canContact =
+        !readOnly &&
         !owner &&
         (role == UserRole.buyer || role == UserRole.producer) &&
         product.isPublished &&
@@ -178,7 +190,10 @@ class _DetailState extends State<_Detail> {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 114),
                 sliver: SliverList.list(
                   children: [
-                    _ProductGallery(product: product, isOwner: owner),
+                    _ProductGallery(
+                      product: product,
+                      showFavorite: !readOnly && !owner,
+                    ),
                     const SizedBox(height: 22),
                     _ProductHeading(product: product),
                     const SizedBox(height: 18),
@@ -203,7 +218,7 @@ class _DetailState extends State<_Detail> {
                           avatarUrl: avatarSnapshot.data,
                           loading:
                               snapshot.connectionState != ConnectionState.done,
-                          onTap: snapshot.data == null
+                          onTap: readOnly || snapshot.data == null
                               ? null
                               : () => context.push(
                                   AppRoutes.publicProducerProfile.replaceFirst(
@@ -214,7 +229,7 @@ class _DetailState extends State<_Detail> {
                         ),
                       ),
                     ),
-                    if (owner && role == UserRole.producer) ...[
+                    if (!readOnly && owner && role == UserRole.producer) ...[
                       const SizedBox(height: 18),
                       _OwnerActions(
                         product: product,
@@ -222,10 +237,7 @@ class _DetailState extends State<_Detail> {
                         onEdit: widget.onEdit,
                         onQuantity: widget.onQuantity,
                       ),
-                    ] else if (readOnly) ...[
-                      const SizedBox(height: 18),
-                      const _Notice(text: adminCommercialWriteNotice),
-                    ] else if (!canContact) ...[
+                    ] else if (!readOnly && !canContact) ...[
                       const SizedBox(height: 18),
                       const _Notice(
                         text: 'Esta publicación no tiene unidades disponibles para consulta en este momento.',
@@ -245,9 +257,9 @@ class _DetailState extends State<_Detail> {
 
 /// Presenta las fotografias y la accion de favoritos.
 class _ProductGallery extends StatelessWidget {
-  const _ProductGallery({required this.product, required this.isOwner});
+  const _ProductGallery({required this.product, required this.showFavorite});
   final AgriculturalProduct product;
-  final bool isOwner;
+  final bool showFavorite;
 
   @override
   Widget build(BuildContext context) {
@@ -295,7 +307,7 @@ class _ProductGallery extends StatelessWidget {
                           ),
                         ),
                 ),
-                if (!isOwner)
+                if (showFavorite)
                   Positioned(
                     top: 12,
                     right: 12,

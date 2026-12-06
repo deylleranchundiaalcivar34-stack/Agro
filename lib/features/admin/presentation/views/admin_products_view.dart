@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../../core/widgets/agro_select_field.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../data/repositories/admin_products_repository.dart';
 import '../../data/services/admin_products_service.dart';
 import '../viewmodels/admin_products_viewmodel.dart';
@@ -62,7 +63,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Publicaciones registradas',
+            'Publicaciones comerciales',
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 12),
@@ -226,18 +227,44 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                               Text(
                                 'Productor: ${product.producer.isEmpty ? 'No disponible' : product.producer}',
                               ),
+                              if (product.category.isNotEmpty)
+                                Text(
+                                  product.category,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
                               Text('Cantidad: ${product.amount}'),
                               if (!product.organic && product.price != null)
                                 Text(
-                                  'Precio: \$${product.price!.toStringAsFixed(2)}',
+                                  'Precio: \$${product.price!.toStringAsFixed(2)}${product.unit == null ? '' : ' / ${product.unit}'}',
                                 ),
-                              Text(
-                                product.phase,
-                                style: const TextStyle(
-                                  color: AppColors.primaryDark,
-                                ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  if (product.phase.isNotEmpty)
+                                    Text(
+                                      product.phase,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge
+                                          ?.copyWith(
+                                            color: AppColors.primaryDark,
+                                          ),
+                                    ),
+                                  AgroTag(
+                                    product.visibility,
+                                    muted: product.visible != true,
+                                  ),
+                                ],
                               ),
-                              Text(product.visibility),
+                              if (product.registered case final date?)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    'Publicada: ${MaterialLocalizations.of(context).formatCompactDate(date.toLocal())}',
+                                  ),
+                                ),
                             ],
                           ),
                         ),

@@ -11,8 +11,13 @@ import '../viewmodels/admin_categories_viewmodel.dart';
 
 /// Gestiona las categorías desde la sección administrativa.
 class AdminCategoriesView extends StatefulWidget {
-  const AdminCategoriesView({super.key, this.viewModel});
+  const AdminCategoriesView({
+    super.key,
+    this.viewModel,
+    this.catalogRevision = 0,
+  });
   final AdminCategoriesViewModel? viewModel;
+  final int catalogRevision;
 
   @override
   State<AdminCategoriesView> createState() => _AdminCategoriesViewState();
@@ -33,6 +38,14 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
         );
     model.addListener(_changed);
     model.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminCategoriesView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.catalogRevision != widget.catalogRevision) {
+      unawaited(_refresh());
+    }
   }
 
   void _changed() {
@@ -145,6 +158,16 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
             const Center(child: Text('No se encontraron categorías.'))
           else
             for (final category in result.categories) _buildCard(category),
+          if (!model.loading &&
+              !model.error &&
+              (result?.categories.any(
+                    (category) => category.references == null,
+                  ) ??
+                  false))
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Conteo de referencias no disponible'),
+            ),
         ],
       ),
     );
@@ -156,6 +179,7 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
     final dependencies = [
       if (category.products > 0) 'productos',
       if (category.recommendations > 0) 'recomendaciones',
+      if ((category.references ?? 0) > 0) 'referencias del catálogo agrícola',
     ];
     if (dependencies.isNotEmpty) {
       _showDeleteMessage(
@@ -262,9 +286,11 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
                   children: [
                     Text('Productos: ${category.products}'),
                     Text('Recomendaciones: ${category.recommendations}'),
+                    if (category.references case final count?)
+                      Text('Referencias: $count'),
                   ],
                 ),
-                if (category.products > 0 || category.recommendations > 0)
+                if (category.hasDependencies)
                   const Wrap(
                     spacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -290,7 +316,7 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
           ),
           IconButton(
             tooltip: 'Eliminar ${category.name}',
-            color: category.products > 0 || category.recommendations > 0
+            color: category.hasDependencies
                 ? Theme.of(context).disabledColor
                 : Theme.of(context).colorScheme.error,
             onPressed: model.saving ? null : () => _confirmDelete(category),

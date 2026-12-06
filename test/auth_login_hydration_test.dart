@@ -166,11 +166,8 @@ void main() {
         findsOneWidget,
       );
       expect(auth.selectedRole, role);
-      expect(auth.canSwitchAdminMode, role == UserRole.admin);
-      expect(auth.isAdminProducerMode, isFalse);
+      expect(auth.isVerifiedAdministrator, role == UserRole.admin);
       if (role == UserRole.admin) {
-        expect(auth.switchAdminMode(AdminNavigationMode.producer), isTrue);
-        expect(auth.selectedRole, UserRole.admin);
         expect(service.client.auth.currentSession, same(session));
       }
     });

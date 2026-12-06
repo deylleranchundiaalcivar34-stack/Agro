@@ -66,6 +66,22 @@ class ProfileRepository {
     return UserProfile.fromMap(data);
   }
 
+  Future<UserProfile> updateCurrentAdminData({
+    required String firstName,
+    required String lastName,
+    required String? avatarUrl,
+  }) async {
+    final data = await _supabaseService.client.rpc<Map<String, dynamic>>(
+      'agro_admin_actualizar_mi_perfil',
+      params: {
+        'p_nombres': firstName.trim(),
+        'p_apellidos': lastName.trim(),
+        'p_avatar_url': avatarUrl,
+      },
+    );
+    return UserProfile.fromMap(data);
+  }
+
   Future<UserProfile> updateCurrentData({
     required String firstName,
     required String lastName,
