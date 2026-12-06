@@ -136,6 +136,7 @@ void main() {
       await _mount(tester, categories, catalog);
       expect(find.text('Frutas'), findsOneWidget);
       expect(find.text('Conteo de referencias no disponible'), findsOneWidget);
+      expect(find.byTooltip('Eliminar Frutas'), findsNothing);
       expect(categories.requests, 1);
       expect(catalog.requests, 0);
 
@@ -160,13 +161,10 @@ void main() {
   ) async {
     final categories = _Categories(references: 2);
     await _mount(tester, categories);
-    expect(find.text('Referencias: 2'), findsOneWidget);
-    await tester.tap(find.byTooltip('Eliminar Frutas'));
-    await tester.pumpAndSettle();
+    expect(find.text('Referencias del catálogo: 2'), findsOneWidget);
+    expect(find.byTooltip('Eliminar Frutas'), findsNothing);
     expect(
-      find.text(
-        'No se puede eliminar porque tiene referencias del catálogo agrícola.',
-      ),
+      find.text('Eliminación bloqueada por referencias del catálogo agrícola.'),
       findsOneWidget,
     );
     expect(categories.deletions, isEmpty);

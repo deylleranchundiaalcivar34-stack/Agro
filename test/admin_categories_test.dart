@@ -203,6 +203,7 @@ void main() {
         'nombre': 'Hortalizas de temporada',
         'productos': 0,
         'recomendaciones': 0,
+        'referencias': 0,
       });
     final model = AdminCategoriesViewModel(AdminCategoriesRepository(service));
     addTearDown(model.dispose);
@@ -218,28 +219,22 @@ void main() {
     Finder trashFor(String name) => find.byWidgetPredicate(
       (widget) => widget is IconButton && widget.tooltip == 'Eliminar $name',
     );
-    for (final entry in {
-      'Frutas': 'productos',
-      'Granos': 'recomendaciones',
-    }.entries) {
-      final trash = trashFor(entry.key);
-      await tester.ensureVisible(trash);
-      final button = tester.widget<IconButton>(trash);
-      expect(button.color, Theme.of(tester.element(trash)).disabledColor);
-      await tester.tap(trash);
-      await tester.pumpAndSettle();
-      expect(
-        find.text('No se puede eliminar porque tiene ${entry.value}.'),
-        findsOneWidget,
-      );
-    }
-    expect(service.deletions, isEmpty);
     final listScroll = find
         .descendant(
           of: find.byType(ListView),
           matching: find.byType(Scrollable),
         )
         .first;
+    for (final entry in {
+      'Frutas': 'publicaciones comerciales',
+      'Granos': 'recomendaciones',
+    }.entries) {
+      final reason = find.text('Eliminación bloqueada por ${entry.value}.');
+      await tester.scrollUntilVisible(reason, 180, scrollable: listScroll);
+      expect(reason, findsOneWidget);
+      expect(trashFor(entry.key), findsNothing);
+    }
+    expect(service.deletions, isEmpty);
     tester.state<ScrollableState>(listScroll).position.jumpTo(0);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'hort');
@@ -247,10 +242,7 @@ void main() {
     await tester.pumpAndSettle();
     final trash = trashFor('Hortalizas de temporada');
     await tester.ensureVisible(trash);
-    expect(
-      tester.widget<IconButton>(trash).color,
-      Theme.of(tester.element(trash)).colorScheme.error,
-    );
+    expect(tester.widget<IconButton>(trash).onPressed, isNotNull);
     await tester.tap(trash);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancelar'));
@@ -468,8 +460,8 @@ void main() {
       expect(find.text('Total: 2'), findsOneWidget);
       expect(find.text('Con productos: 1'), findsOneWidget);
       expect(find.text('Frutas'), findsOneWidget);
-      expect(find.text('Productos: 5'), findsOneWidget);
-      expect(find.text('Con dependencias'), findsWidgets);
+      expect(find.text('Publicaciones comerciales: 5'), findsOneWidget);
+      expect(find.textContaining('Eliminación bloqueada'), findsWidgets);
       expect(find.byIcon(Icons.lock_outline), findsWidgets);
       expect(find.text('Categorías'), findsNothing);
       await tester.enterText(find.byType(TextField), 'ninguna');
@@ -563,7 +555,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Categoría actualizada.'), findsOneWidget);
     expect(find.text('Fruta fresca'), findsOneWidget);
-    expect(find.text('Productos: 5'), findsOneWidget);
+    expect(find.text('Publicaciones comerciales: 5'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
