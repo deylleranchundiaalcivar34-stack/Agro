@@ -51,6 +51,24 @@ class _AgroAppState extends State<AgroApp> {
   void _handlePushTap(Map<String, dynamic> data) {
     if (!mounted) return;
     final kind = data['kind']?.toString();
+    // Un aviso comercial nunca cambia de modo por sí solo.
+    final auth = context.read<AuthViewModel>();
+    if (auth.canSwitchAdminMode &&
+        !auth.isAdminProducerMode &&
+        (kind == 'contact_request' ||
+            kind == 'contact_response' ||
+            kind == 'message')) {
+      _scaffoldMessengerKey.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Abre el modo Productor desde el menú de cuenta para consultar el aviso.',
+            ),
+          ),
+        );
+      return;
+    }
     if (kind == 'contact_request' || kind == 'contact_response') {
       _appRouter.router.go(AppRoutes.contactRequests);
     } else if (kind == 'message') {

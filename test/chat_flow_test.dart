@@ -15,6 +15,12 @@ class _FakeChats extends ChatRepository {
   _FakeChats() : super(supabaseService: _FakeSupabaseService());
   final updates = StreamController<List<ChatMessage>>.broadcast();
   bool failSend = false;
+  int readWrites = 0;
+  @override
+  Future<void> markRead(String chatId, DateTime readThrough) async {
+    readWrites++;
+  }
+
   @override
   String get currentUserId => 'buyer-1';
   @override
@@ -52,6 +58,36 @@ class _FakeSupabaseService extends SupabaseService {
 }
 
 void main() {
+  // La conversación sigue disponible para consulta sin componer ni marcar como leído.
+  testWidgets('el chat de consulta no envía escrituras', (tester) async {
+    final repository = _FakeChats();
+    addTearDown(repository.updates.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ChatRoomView(
+          roomId: 'chat-1',
+          repository: repository,
+          readOnly: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    repository.updates.add([
+      ChatMessage(
+        id: 'm1',
+        chatId: 'chat-1',
+        senderId: 'producer-1',
+        content: 'Disponible para consulta',
+        sentAt: DateTime(2026, 11, 7),
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('Disponible para consulta'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('Adjuntar imagen'), findsNothing);
+    expect(repository.readWrites, 0);
+  });
+
   testWidgets('empty chat list is honest and actionable', (tester) async {
     final repository = _FakeChats();
     addTearDown(repository.updates.close);

@@ -106,7 +106,10 @@ class ProductsRepository {
           ProfileRepository(supabaseService: _supabaseService)
               .getCurrentProfile(),
     );
-    if (profile == null || profile.id != userId || profile.role != 'producer') {
+    // Esta ampliación se limita a la lectura propia, filtrada por el UID y RLS.
+    if (profile == null ||
+        profile.id != userId ||
+        (profile.role != 'producer' && profile.role != 'admin')) {
       throw const ProductEditException('Esta seccion es para productores.');
     }
     // Identifica la lectura privada sin registrar el identificador del propietario.

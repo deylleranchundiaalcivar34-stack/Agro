@@ -107,6 +107,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   }
 
   Future<void> _pickAvatar() async {
+    if (context.read<AuthViewModel>().isAdminProfileReadOnly) return;
     if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
       showPermissionNotice(context, addPhotoPermissionMessage);
       return;
@@ -129,6 +130,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   }
 
   Future<void> _save() async {
+    if (_saving || context.read<AuthViewModel>().isAdminProfileReadOnly) return;
     if (_contactLoadFailed || _loadingContact || _uploading) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -196,6 +198,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
+    final readOnly = auth.isAdminProfileReadOnly;
     final profile = auth.profile;
     if (!_initialized && profile != null) {
       _firstName.text = profile.firstName;
@@ -239,7 +242,8 @@ class _ProfileDataViewState extends State<ProfileDataView> {
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: _uploading || _saving || _loadingContact
+                    onPressed:
+                        readOnly || _uploading || _saving || _loadingContact
                         ? null
                         : _pickAvatar,
                     icon: _uploading
@@ -256,7 +260,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
           ),
           const SizedBox(height: 12),
           AbsorbPointer(
-            absorbing: _saving || _loadingContact,
+            absorbing: readOnly || _saving || _loadingContact,
             child: Form(
               key: _formKey,
               child: Column(
@@ -437,7 +441,8 @@ class _ProfileDataViewState extends State<ProfileDataView> {
                   const SizedBox(height: 18),
                   FilledButton.icon(
                     onPressed:
-                        _saving ||
+                        readOnly ||
+                            _saving ||
                             _uploading ||
                             _loadingContact ||
                             _contactLoadFailed

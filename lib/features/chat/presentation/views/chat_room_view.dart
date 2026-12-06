@@ -9,6 +9,7 @@ import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/permission_notice.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../profile/data/models/public_contact_profile.dart';
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
@@ -20,9 +21,15 @@ import '../../utils/chat_timestamp_formatter.dart';
 
 /// Presenta los mensajes de una conversacion.
 class ChatRoomView extends StatefulWidget {
-  const ChatRoomView({super.key, required this.roomId, this.repository});
+  const ChatRoomView({
+    super.key,
+    required this.roomId,
+    this.repository,
+    this.readOnly = false,
+  });
   final String roomId;
   final ChatRepository? repository;
+  final bool readOnly;
 
   @override
   State<ChatRoomView> createState() => _ChatRoomViewState();
@@ -186,7 +193,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
               });
             },
           );
-      _connectTyping(generation);
+      if (!widget.readOnly) _connectTyping(generation);
     } catch (_) {
       if (mounted && generation == _generation) {
         setState(() {
@@ -250,7 +257,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
   }
 
   Future<void> _send() async {
-    if (_sending || _draft.text.trim().isEmpty) return;
+    if (widget.readOnly || _sending || _draft.text.trim().isEmpty) return;
     _typingDebounce?.cancel();
     _typingService?.setLocalTyping(false);
     final text = _draft.text;
@@ -304,7 +311,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
   }
 
   Future<void> _attachImage() async {
-    if (_sendingImage || _chat == null) return;
+    if (widget.readOnly || _sendingImage || _chat == null) return;
     if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
       showPermissionNotice(context, addPhotoPermissionMessage);
       return;
@@ -437,7 +444,8 @@ class _ChatRoomViewState extends State<ChatRoomView>
   }
 
   void _markLatestIncomingRead() {
-    if (!_isAppResumed || !_isNearLatest || _chat == null) return;
+    if (widget.readOnly || !_isAppResumed || !_isNearLatest || _chat == null)
+      return;
     final currentUserId = _repository.currentUserId;
     ChatMessage? latestIncoming;
     for (final message in _messages.reversed) {
@@ -535,79 +543,88 @@ class _ChatRoomViewState extends State<ChatRoomView>
                 TextButton(onPressed: _start, child: const Text('Reintentar')),
               ],
             ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  IconButton(
-                    onPressed: _chat == null || _sendingImage || _sending
-                        ? null
-                        : _attachImage,
-                    tooltip: 'Adjuntar imagen',
-                    icon: _sendingImage
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.primary,
-                            ),
-                          )
-                        : const Icon(Icons.add_photo_alternate_outlined),
-                    color: AppColors.primary,
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: _draft,
-                      focusNode: _draftFocus,
-                      enabled: _chat != null && !_sendingImage,
-                      maxLength: 2000,
-                      minLines: 1,
-                      maxLines: 4,
-                      onChanged: _onDraftChanged,
-                      decoration: InputDecoration(
-                        hintText: 'Escribe un mensaje',
-                        counterText: '',
-                        filled: true,
-                        fillColor: AppColors.surface,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 12,
+          if (widget.readOnly)
+            const SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.all(12),
+                child: Text(adminCommercialWriteNotice),
+              ),
+            )
+          else
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      onPressed: _chat == null || _sendingImage || _sending
+                          ? null
+                          : _attachImage,
+                      tooltip: 'Adjuntar imagen',
+                      icon: _sendingImage
+                          ? const SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.primary,
+                              ),
+                            )
+                          : const Icon(Icons.add_photo_alternate_outlined),
+                      color: AppColors.primary,
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _draft,
+                        focusNode: _draftFocus,
+                        enabled: _chat != null && !_sendingImage,
+                        maxLength: 2000,
+                        minLines: 1,
+                        maxLines: 4,
+                        onChanged: _onDraftChanged,
+                        decoration: InputDecoration(
+                          hintText: 'Escribe un mensaje',
+                          counterText: '',
+                          filled: true,
+                          fillColor: AppColors.surface,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide.none,
+                          ),
                         ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
-                        ),
+                        onSubmitted: (_) => _send(),
                       ),
-                      onSubmitted: (_) => _send(),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _chat == null || _sending || _sendingImage
-                        ? null
-                        : _send,
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.surface,
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      onPressed: _chat == null || _sending || _sendingImage
+                          ? null
+                          : _send,
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.surface,
+                      ),
+                      icon: _sending || _sendingImage
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.surface,
+                              ),
+                            )
+                          : const Icon(Icons.send_rounded),
+                      tooltip: 'Enviar mensaje',
                     ),
-                    icon: _sending || _sendingImage
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.surface,
-                            ),
-                          )
-                        : const Icon(Icons.send_rounded),
-                    tooltip: 'Enviar mensaje',
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     ),

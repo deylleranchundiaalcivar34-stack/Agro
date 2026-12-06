@@ -356,11 +356,14 @@ class _MainNavigationViewState extends State<MainNavigationView> {
       );
 
   Widget _buildNavigationBar(BuildContext context) {
-    final role = context.watch<AuthViewModel>().selectedRole;
-    final isProducer = role == UserRole.producer;
-    final isMarketplaceUser = role == UserRole.buyer || isProducer;
+    final auth = context.watch<AuthViewModel>();
+    final isProducer = auth.showsProducerNavigation;
+    final isMarketplaceUser = auth.selectedRole == UserRole.buyer || isProducer;
     final Widget bar = isProducer
-        ? _buildProducerNavigation(context)
+        ? _buildProducerNavigation(
+            context,
+            canPublish: !auth.isAdminProducerMode,
+          )
         : NavigationBar(
             animationDuration: Duration.zero,
             selectedIndex: widget.navigationShell.currentIndex,
@@ -402,7 +405,10 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     );
   }
 
-  Widget _buildProducerNavigation(BuildContext context) {
+  Widget _buildProducerNavigation(
+    BuildContext context, {
+    required bool canPublish,
+  }) {
     return SizedBox(
       height: _producerNavigationHeight(context),
       child: Row(
@@ -425,10 +431,17 @@ class _MainNavigationViewState extends State<MainNavigationView> {
             child: Center(
               child: Semantics(
                 button: true,
-                label: 'Publicar producto',
+                enabled: canPublish,
+                label: canPublish
+                    ? 'Publicar producto'
+                    : 'Publicación no disponible',
                 child: IconButton(
-                  onPressed: () => context.go(AppRoutes.productCreate),
-                  tooltip: 'Publicar producto',
+                  onPressed: canPublish
+                      ? () => context.go(AppRoutes.productCreate)
+                      : null,
+                  tooltip: canPublish
+                      ? 'Publicar producto'
+                      : 'Publicación no disponible',
                   style: IconButton.styleFrom(
                     minimumSize: const Size(48, 48),
                     backgroundColor: AppColors.primary,

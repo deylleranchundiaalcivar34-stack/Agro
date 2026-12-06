@@ -27,6 +27,36 @@ void main() {
     'fotografias_producto': [],
   };
 
+  // La lectura del administrador utiliza el catálogo propio con la sesión habitual.
+  test('Mis publicaciones del administrador solo consulta su UUID', () async {
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'fake',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient((request) async {
+        expect(request.method, 'GET');
+        if (request.url.path.endsWith('/usuarios')) {
+          return http.Response(
+            jsonEncode({
+              'id_usuario': 'owner',
+              'tipos_usuario': {'nombre_tipo': 'admin'},
+            }),
+            200,
+            request: request,
+          );
+        }
+        expect(request.url.path, endsWith('/productos'));
+        expect(request.url.queryParameters['id_productor'], 'eq.owner');
+        return http.Response(jsonEncode([row]), 200, request: request);
+      }),
+    );
+    addTearDown(client.dispose);
+    final repository = ProductsRepository(
+      supabaseService: DeleteTestSupabase(client),
+    );
+    expect((await repository.getMyProducts()).single.producerId, 'owner');
+  });
+
   // Prueba columnas ausentes de forma independiente y en ambos ordenes de respuesta.
   for (final missing in [
     <String>[],

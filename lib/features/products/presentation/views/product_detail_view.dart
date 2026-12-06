@@ -154,6 +154,9 @@ class _DetailState extends State<_Detail> {
     final userId = context.select<AuthViewModel, String?>(
       (auth) => auth.currentUser?.id,
     );
+    final readOnly = context.select<AuthViewModel, bool>(
+      (auth) => auth.isAdminProducerMode,
+    );
     final product = widget.product;
     // La interfaz distingue al propietario; el servicio y RLS siguen controlando las escrituras.
     final owner = userId == product.producerId;
@@ -219,6 +222,9 @@ class _DetailState extends State<_Detail> {
                         onEdit: widget.onEdit,
                         onQuantity: widget.onQuantity,
                       ),
+                    ] else if (readOnly) ...[
+                      const SizedBox(height: 18),
+                      const _Notice(text: adminCommercialWriteNotice),
                     ] else if (!canContact) ...[
                       const SizedBox(height: 18),
                       const _Notice(

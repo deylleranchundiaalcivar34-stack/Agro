@@ -19,9 +19,11 @@ class ChatListView extends StatefulWidget {
     super.key,
     this.repository,
     this.showRequestsInitially = false,
+    this.readOnly = false,
   });
   final ChatRepository? repository;
   final bool showRequestsInitially;
+  final bool readOnly;
   @override
   State<ChatListView> createState() => _ChatListViewState();
 }
@@ -121,7 +123,7 @@ class _ChatListViewState extends State<ChatListView> {
         ),
         Expanded(
           child: _showRequests
-              ? const ContactRequestsView()
+              ? ContactRequestsView(readOnly: widget.readOnly)
               : _buildConversationBody(context),
         ),
       ],

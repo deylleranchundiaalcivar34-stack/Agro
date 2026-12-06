@@ -62,7 +62,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         selection: TextSelection.collapsed(offset: widget.initialQuery.length),
       );
       if (widget.initialMine &&
-          context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+          context.read<AuthViewModel>().showsProducerNavigation) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             context.read<ProductsViewModel>().loadMyPublications();
@@ -77,7 +77,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     await vm.loadCatalogue(force: true);
     if (mounted &&
         _mine &&
-        context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+        context.read<AuthViewModel>().showsProducerNavigation) {
       await vm.loadMyPublications(force: true);
     }
   }
@@ -91,8 +91,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       if (!mounted) return;
       final viewModel = context.read<ProductsViewModel>();
       viewModel.loadCatalogue();
-      if (_mine &&
-          context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+      if (_mine && context.read<AuthViewModel>().showsProducerNavigation) {
         viewModel.loadMyPublications();
       }
     });
@@ -120,7 +119,10 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   @override
   Widget build(BuildContext context) {
     final producer = context.select<AuthViewModel, bool>(
-      (auth) => auth.selectedRole == UserRole.producer,
+      (auth) => auth.showsProducerNavigation,
+    );
+    final readOnly = context.select<AuthViewModel, bool>(
+      (auth) => auth.isAdminProducerMode,
     );
     final ownerId = context.select<AuthViewModel, String?>(
       (auth) => auth.currentUser?.id,
@@ -152,7 +154,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
               ],
             ),
       // Reserva una franja fuera del scroll para no cubrir Reintentar en moviles.
-      bottomNavigationBar: producer && !embedded
+      bottomNavigationBar: producer && !readOnly && !embedded
           ? SafeArea(
               top: false,
               child: Padding(
@@ -207,6 +209,13 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  if (mine && readOnly)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: Text(adminCommercialWriteNotice),
+                      ),
+                    ),
                   if (producer)
                     SliverToBoxAdapter(
                       child: Padding(
@@ -375,10 +384,13 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                               : 'Aún no hay productos disponibles',
                           text: mine && vm.myPublicationsTotal > 0
                               ? 'Prueba otro nombre, categoria o filtro de visibilidad.'
+                              : mine && readOnly
+                              ? 'Aquí aparecerán las publicaciones de tu cuenta.'
                               : producer
                               ? 'Publica el primer lote real cuando este listo.'
                               : 'Cuando un productor publique un lote aparecera aqui.',
-                          action: mine && vm.myPublicationsTotal == 0
+                          action:
+                              mine && !readOnly && vm.myPublicationsTotal == 0
                               ? FilledButton.icon(
                                   onPressed: () =>
                                       context.go(AppRoutes.productCreate),
@@ -447,7 +459,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                 imageHeight: imageHeight,
                                 showVisibility: mine,
                                 onTap: () => context.push(path),
-                                onEdit: mine
+                                onEdit: mine && !readOnly
                                     ? () => context.push('$path/edit')
                                     : null,
                               );

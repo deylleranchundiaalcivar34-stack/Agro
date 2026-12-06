@@ -19,10 +19,12 @@ class FavoriteToggleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isOwner = context.select<AuthViewModel, bool>(
-      (auth) => auth.currentUser?.id == product.producerId,
+    final hideAction = context.select<AuthViewModel, bool>(
+      (auth) =>
+          auth.isAdminProducerMode ||
+          auth.currentUser?.id == product.producerId,
     );
-    if (isOwner) return const SizedBox.shrink();
+    if (hideAction) return const SizedBox.shrink();
     final isFavorite = context.select<FavoritesViewModel, bool>(
       (state) => state.isFavorite(product.id),
     );
