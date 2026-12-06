@@ -7,7 +7,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
+import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/permission_notice.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 
 import 'package:image_picker/image_picker.dart';
@@ -57,6 +59,10 @@ class _ProductImagePickerState extends State<ProductImagePicker> {
   /// Abre galeria o camara, valida el archivo y conserva la seleccion previa si falla.
   Future<void> _selectImage([ImageSource source = ImageSource.gallery]) async {
     if (_isLoading || !widget.enabled) return;
+    if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
+      showPermissionNotice(context, addPhotoPermissionMessage);
+      return;
+    }
     setState(() {
       _isLoading = true;
       _selectionError = null;

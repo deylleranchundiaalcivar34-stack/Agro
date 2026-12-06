@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../models/agricultural_category.dart';
 import '../models/agricultural_product.dart';
+import '../models/product_name_suggestion.dart';
 import '../models/product_quantity.dart';
 import '../models/product_unit.dart';
 
@@ -225,6 +226,20 @@ class ProductsRepository {
   }
 
   /// Carga las categorias ordenadas que utilizan los filtros y formularios.
+  /// Recupera solo las sugerencias aprobadas devueltas por la función.
+  Future<List<ProductNameSuggestion>> searchProductNames(String query) async {
+    final rows = await _supabaseService.client.rpc<List<dynamic>>(
+      'agro_buscar_productos_referencia',
+      params: {'p_busqueda': query},
+    );
+    return List.unmodifiable(
+      rows.take(6).map(
+        (row) => ProductNameSuggestion.fromMap(row as Map<String, dynamic>),
+      ),
+    );
+  }
+
+
   Future<List<AgriculturalCategory>> getCategories() async {
     final rows = await _supabaseService.client
         .from('categorias_agricolas')

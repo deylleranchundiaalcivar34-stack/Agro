@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/widgets/agro_select_field.dart';
+
 import '../../data/models/product_quantity.dart';
 import '../../data/models/product_unit.dart';
 
@@ -54,18 +56,17 @@ class ProductQuantityFields extends StatelessWidget {
       validator: (value) => ProductQuantity.validate(value, unit: unit),
     );
     // No asignar una unidad ficticia cuando un producto antiguo tiene NULL.
-    final selector = DropdownButtonFormField<ProductUnit>(
-      key: ValueKey(unit),
+    final selector = AgroSelectField<ProductUnit>(
       initialValue: unit,
-      isExpanded: true,
       decoration: const InputDecoration(
         labelText: 'Unidad de medida',
         prefixIcon: Icon(Icons.straighten_outlined),
-        helperText: 'Selecciona una opcion',
+        helperText: 'Selecciona una opción',
       ),
-      items: ProductUnit.values
-          .map((u) => DropdownMenuItem(value: u, child: Text(u.label)))
-          .toList(),
+      options: [
+        for (final unit in ProductUnit.values)
+          AgroSelectOption(unit, unit.label),
+      ],
       onChanged: enabled ? onUnitChanged : null,
       validator: (value) =>
           value == null ? 'Selecciona la unidad de medida.' : null,

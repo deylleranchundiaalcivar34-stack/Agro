@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../data/models/agricultural_category.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_name_suggestion.dart';
 import '../../data/models/product_unit.dart';
 import '../../data/repositories/products_repository.dart';
 import '../../data/services/product_storage_service.dart';
@@ -21,6 +22,7 @@ enum ProductsStatus { idle, loading, ready, error }
 class ProductsViewModel extends ChangeNotifier {
   ProductsViewModel({required this._productsRepository});
 
+  static const _listTimeout = Duration(seconds: 12);
   final ProductsRepository _productsRepository;
 
   // Datos en memoria, mensajes y bloqueos utilizados por las pantallas del modulo.
@@ -34,6 +36,13 @@ class ProductsViewModel extends ChangeNotifier {
   ProductUploadException? _lastUploadError;
   Completer<void>? _catalogueLoad;
 
+  final _suggestionCache =
+      <String, ({DateTime at, List<ProductNameSuggestion> options})>{};
+  Timer? _suggestionDebounce;
+  Completer<List<ProductNameSuggestion>>? _pendingSuggestions;
+  String? _pendingSuggestionQuery;
+  String? _suggestionOwner;
+
   // Lectura del estado publico; las operaciones inferiores controlan sus actualizaciones.
   ProductsStatus get catalogueStatus => _catalogueStatus;
   List<AgriculturalProduct> get products => _products;
@@ -43,6 +52,71 @@ class ProductsViewModel extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   bool get publicationRequiresReview => _publicationRequiresReview;
   ProductUploadException? get lastUploadError => _lastUploadError;
+
+  /// Agrupa escritura rápida y conserva por unos minutos solo respuestas validadas.
+  Future<List<ProductNameSuggestion>> searchProductNames(String input) {
+    final query = ProductNameSuggestion.normalizeQuery(input);
+    final owner = _productsRepository.currentUserId;
+    if (owner != _suggestionOwner) {
+      _cancelSuggestionSearch();
+      _suggestionCache.clear();
+      _suggestionOwner = owner;
+    }
+    if (query == _pendingSuggestionQuery && _pendingSuggestions != null) {
+      return _pendingSuggestions!.future;
+    }
+    _cancelSuggestionSearch();
+
+    if (owner == null || query.length < 3) return Future.value(const []);
+
+    final cached = _suggestionCache[query];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < const Duration(minutes: 1)) {
+      return Future.value(cached.options);
+    }
+
+    final request = Completer<List<ProductNameSuggestion>>();
+    _pendingSuggestionQuery = query;
+    _pendingSuggestions = request;
+    _suggestionDebounce = Timer(const Duration(milliseconds: 400), () async {
+      List<ProductNameSuggestion> results;
+      try {
+        results = await _productsRepository
+            .searchProductNames(query)
+            .timeout(const Duration(seconds: 4));
+        if (_pendingSuggestions != request) return;
+        _suggestionCache.remove(query);
+        _suggestionCache[query] = (at: DateTime.now(), options: results);
+        if (_suggestionCache.length > 24) {
+          _suggestionCache.remove(_suggestionCache.keys.first);
+        }
+      } on Exception {
+        if (_pendingSuggestions != request) return;
+        results = cached != null &&
+                DateTime.now().difference(cached.at) < const Duration(minutes: 5)
+            ? cached.options
+            : const [];
+      }
+      _pendingSuggestions = null;
+      _pendingSuggestionQuery = null;
+      request.complete(results);
+    });
+    return request.future;
+  }
+
+  void _cancelSuggestionSearch() {
+    _suggestionDebounce?.cancel();
+    _pendingSuggestions?.complete(const []);
+    _pendingSuggestions = null;
+    _pendingSuggestionQuery = null;
+  }
+
+  @override
+  void dispose() {
+    _cancelSuggestionSearch();
+    super.dispose();
+  }
+
 
   /// Publica en memoria unicamente una transicion confirmada con historial por la RPC.
   Future<AgriculturalProduct?> transitionToDirectSale(
@@ -213,7 +287,9 @@ class ProductsViewModel extends ChangeNotifier {
     _myError = null;
     notifyListeners();
     try {
-      final rows = await _productsRepository.getMyProducts();
+      final rows = await _productsRepository.getMyProducts().timeout(
+        _listTimeout,
+      );
       if (_productsRepository.currentUserId == owner && _myOwnerId == owner) {
         _myProducts = rows;
         _myStatus = ProductsStatus.ready;
@@ -287,7 +363,7 @@ class ProductsViewModel extends ChangeNotifier {
           'getCategories / categorias_agricolas',
           _productsRepository.getCategories,
         ),
-      ]);
+      ]).timeout(_listTimeout);
       _products = results[0] as List<AgriculturalProduct>;
       _categories = results[1] as List<AgriculturalCategory>;
       _catalogueStatus = ProductsStatus.ready;

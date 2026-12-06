@@ -8,6 +8,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../../favorites/presentation/widgets/favorite_toggle_button.dart';
@@ -19,13 +20,15 @@ class ProductCard extends StatelessWidget {
     super.key,
     required this.product,
     required this.onTap,
+    this.onEdit,
     this.imageHeight = 170,
     this.showVisibility = false,
   });
   final AgriculturalProduct product;
   final VoidCallback onTap;
+  final VoidCallback? onEdit;
   final double imageHeight;
-  // La gestion privada muestra Visible/Oculto; el catalogo conserva su etiqueta de fase.
+  // La gestión privada añade el estado sobre la foto.
   final bool showVisibility;
 
   // Elegir la portada por ancho disponible, tambien en Chrome con ventana estrecha.
@@ -44,7 +47,6 @@ class ProductCard extends StatelessWidget {
     AgriculturalProduct product, {
     required double width,
     required double imageHeight,
-    bool showVisibility = false,
   }) {
     final theme = Theme.of(context).textTheme;
     final body = _bodyStyle(theme);
@@ -72,11 +74,7 @@ class ProductCard extends StatelessWidget {
         imageHeight +
         46 +
         textHeight(
-          showVisibility
-              ? product.visibilityLabel
-              : product.isPublished
-              ? product.phaseName
-              : 'Oculto',
+          product.phaseName,
           body?.copyWith(fontWeight: FontWeight.w700),
           1,
           inset: 14,
@@ -93,9 +91,6 @@ class ProductCard extends StatelessWidget {
           title?.copyWith(fontWeight: FontWeight.w800),
           2,
         );
-    if (showVisibility) {
-      height += 4 + textHeight(product.phaseName, body, 2);
-    }
     if (product.harvestLabel != null) {
       height +=
           4 +
@@ -119,16 +114,14 @@ class ProductCard extends StatelessWidget {
       (auth) => auth.currentUser?.id == product.producerId,
     );
     return Material(
-      elevation: 1,
-      shadowColor: AppColors.divider,
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: AgroUi.corners,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: AgroUi.corners,
         child: Ink(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: AgroUi.corners,
             border: Border.all(color: AppColors.divider),
           ),
           child: Column(
@@ -138,7 +131,7 @@ class ProductCard extends StatelessWidget {
               // Reservar la misma portada para imagenes, cargas e iconos sin fotografia.
               ClipRRect(
                 borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(17),
+                  top: Radius.circular(AgroUi.radius - 1),
                 ),
                 child: SizedBox(
                   width: double.infinity,
@@ -149,18 +142,47 @@ class ProductCard extends StatelessWidget {
                       fit: StackFit.expand,
                       children: [
                         imagenProducto(product.imagenUrl, height: imageHeight),
-                        if (!showVisibility && !isOwner)
-                          Positioned(
-                            top: 9,
-                            right: 9,
+                        if (showVisibility)
+                          PositionedDirectional(
+                            start: 8,
+                            end: 8,
+                            bottom: 8,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: ProductStatusBadge(
+                                product.visibilityLabel,
+                                muted: !product.isPublished,
+                                style: bodyStyle,
+                              ),
+                            ),
+                          ),
+                        if ((isOwner && onEdit != null) ||
+                            (!showVisibility && !isOwner))
+                          PositionedDirectional(
+                            top: 8,
+                            end: 8,
                             child: Material(
                               color: AppColors.surface.withValues(alpha: .96),
                               shape: const CircleBorder(),
                               elevation: 2,
-                              child: FavoriteToggleButton(
-                                product: product,
-                                compact: true,
-                              ),
+                              child: isOwner
+                                  ? IconButton(
+                                      tooltip: 'Editar ${product.name}',
+                                      onPressed: onEdit,
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                            width: 48,
+                                            height: 48,
+                                          ),
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    )
+                                  : FavoriteToggleButton(
+                                      product: product,
+                                      compact: true,
+                                    ),
                             ),
                           ),
                       ],
@@ -176,23 +198,10 @@ class ProductCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ProductStatusBadge(
-                      showVisibility
-                          ? product.visibilityLabel
-                          : product.isPublished
-                          ? product.phaseName
-                          : 'Oculto',
+                      product.phaseName,
                       muted: !product.isPublished,
                       style: bodyStyle,
                     ),
-                    if (showVisibility) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        product.phaseName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: bodyStyle,
-                      ),
-                    ],
                     const SizedBox(height: 6),
                     Text(
                       product.name,
@@ -251,17 +260,26 @@ class ProductCard extends StatelessWidget {
 Widget imagenProducto(String? imagenUrl, {double height = 100}) {
   if (imagenUrl == null || imagenUrl.trim().isEmpty) {
     return const Center(
-      child: Icon(Icons.eco, color: AppColors.primary, size: 50),
+      child: Icon(Icons.eco, color: AppColors.primary, size: 32),
     );
   }
-  return CachedNetworkImage(
-    imageUrl: imagenUrl,
-    width: double.infinity,
-    height: height,
-    fit: BoxFit.cover,
-    placeholder: (_, _) => const SkeletonBlock(),
-    errorWidget: (context, url, error) => const Center(
-      child: Icon(Icons.broken_image, color: AppColors.textSecondary),
+  return LayoutBuilder(
+    builder: (context, constraints) => CachedNetworkImage(
+      imageUrl: imagenUrl,
+      width: double.infinity,
+      height: height,
+      fit: BoxFit.cover,
+      memCacheWidth:
+          ((constraints.hasBoundedWidth ? constraints.maxWidth : 360) *
+                  MediaQuery.devicePixelRatioOf(context))
+              .round()
+              .clamp(1, 1024),
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      placeholder: (_, _) => const SkeletonBlock(),
+      errorWidget: (context, url, error) => const Center(
+        child: Icon(Icons.broken_image, color: AppColors.textSecondary),
+      ),
     ),
   );
 }

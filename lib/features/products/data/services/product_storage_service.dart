@@ -7,6 +7,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/behavior/device_features.dart';
+
 /// Separa el mensaje visible del estado HTTP y el detalle tecnico devuelto por Cloudinary.
 class ProductUploadException implements Exception {
   const ProductUploadException(
@@ -63,6 +65,9 @@ class ProductStorageService {
   Future<XFile?> seleccionarImagen({
     ImageSource source = ImageSource.gallery,
   }) async {
+    if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
+      return null;
+    }
     return await _picker.pickImage(
       source: source,
       imageQuality: 80,
@@ -73,12 +78,17 @@ class ProductStorageService {
   /// Selects a compact profile image while leaving product-image selection unchanged.
   Future<XFile?> seleccionarAvatar({
     ImageSource source = ImageSource.gallery,
-  }) async => _picker.pickImage(
-    source: source,
-    imageQuality: 82,
-    maxWidth: 512,
-    maxHeight: 512,
-  );
+  }) async {
+    if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
+      return null;
+    }
+    return _picker.pickImage(
+      source: source,
+      imageQuality: 82,
+      maxWidth: 512,
+      maxHeight: 512,
+    );
+  }
 
   // Subir la fotografia a Cloudinary.
   Future<String> subirImagen(XFile imagen) async {

@@ -8,9 +8,13 @@ import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../widgets/product_image_picker.dart';
+import '../widgets/product_delete_button.dart';
+import '../widgets/product_permanent_delete_button.dart';
 import '../widgets/product_scaffold.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/product_quantity.dart';
@@ -42,7 +46,6 @@ class _ProductEditViewState extends State<ProductEditView> {
   final _price = TextEditingController();
   AgriculturalProduct? _product;
   String? _loadError;
-  bool _published = true;
   ProductUnit? _unit;
   int? _category;
   XFile? _selectedImage;
@@ -96,7 +99,6 @@ class _ProductEditViewState extends State<ProductEditView> {
         _unit = product.unit;
         _category = product.categoryId;
         _harvest = product.estimatedHarvestDate;
-        _published = product.isPublished;
       });
     } catch (_) {
       if (mounted) {
@@ -159,14 +161,14 @@ class _ProductEditViewState extends State<ProductEditView> {
     if (!_key.currentState!.validate() || _category == null) {
       if (_category == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Selecciona una categoria.')),
+          const SnackBar(content: Text('Selecciona una categoría.')),
         );
       }
       return;
     }
     final ok = await context.read<ProductsViewModel>().updateProduct(
       productId: widget.productId,
-      isPublished: _published,
+      isPublished: _product!.isPublished,
       name: _name.text,
       description: _description.text,
       image: _selectedImage,
@@ -196,10 +198,6 @@ class _ProductEditViewState extends State<ProductEditView> {
 
   @override
   Widget build(BuildContext context) {
-    final heading = Text(
-      'Editar publicacion',
-      style: Theme.of(context).textTheme.headlineSmall,
-    );
     // Comprobar tambien la sesion si cambia mientras el formulario esta abierto.
     final producer = context.select<AuthViewModel, bool>(
       (auth) =>
@@ -242,6 +240,7 @@ class _ProductEditViewState extends State<ProductEditView> {
       );
     }
     if (widget.quantityOnly) return _quantityForm(context);
+    final product = _product!;
     // Impide salir durante el guardado y bloquea la edicion simultanea de los campos.
     return PopScope(
       canPop: !context.watch<ProductsViewModel>().isSubmitting,
@@ -260,8 +259,6 @@ class _ProductEditViewState extends State<ProductEditView> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      heading,
-                      const SizedBox(height: 16),
                       // Cabecera compacta: foto actual o nueva y opcion para deshacer el cambio local.
                       const ProductSectionHeading(
                         'Fotografia',
@@ -297,27 +294,22 @@ class _ProductEditViewState extends State<ProductEditView> {
                             : null,
                       ),
                       const SizedBox(height: 16),
-                      DropdownButtonFormField<int>(
+                      AgroSelectField<int>(
                         initialValue: _category,
-                        isExpanded: true,
                         decoration: const InputDecoration(
-                          labelText: 'Categoria agricola',
+                          labelText: 'Categoría agrícola',
                           helperText: 'Obligatorio',
                           prefixIcon: Icon(Icons.category_outlined),
                         ),
-                        items: vm.categories
-                            .map(
-                              (c) => DropdownMenuItem(
-                                value: c.id,
-                                child: Text(c.name),
-                              ),
-                            )
-                            .toList(),
+                        options: [
+                          for (final category in vm.categories)
+                            AgroSelectOption(category.id, category.name),
+                        ],
                         onChanged: vm.catalogueStatus == ProductsStatus.loading
                             ? null
                             : (value) => setState(() => _category = value),
                         validator: (value) =>
-                            value == null ? 'Selecciona una categoria.' : null,
+                            value == null ? 'Selecciona una categoría.' : null,
                       ),
                       const SizedBox(height: 16),
                       // Un texto vacío elimina la descripción sin alterar la fase.
@@ -380,18 +372,6 @@ class _ProductEditViewState extends State<ProductEditView> {
                           icon: const Icon(Icons.event_busy_outlined),
                           label: const Text('Quitar fecha de cosecha'),
                         ),
-                      const SizedBox(height: 16),
-                      // La publicacion puede retirarse del catalogo conservando sus datos.
-                      const ProductSectionHeading('Publicacion'),
-                      if (!_product!.isOrganic)
-                        SwitchListTile(
-                          title: const Text('Visibilidad del producto'),
-                          subtitle: Text(_published ? 'Visible' : 'Oculto'),
-                          value: _published,
-                          onChanged: vm.isSubmitting
-                              ? null
-                              : (value) => setState(() => _published = value),
-                        ),
                       if ((_product?.fotografias.length ?? 0) > 1) ...[
                         const SizedBox(height: 16),
                         Text(
@@ -417,6 +397,36 @@ class _ProductEditViewState extends State<ProductEditView> {
                           ],
                         ),
                       ],
+                      const SizedBox(height: 24),
+                      const Divider(),
+                      const ProductSectionHeading('Gestionar publicación'),
+                      Text(
+                        product.isPublished
+                            ? 'Visible en el catálogo'
+                            : 'Oculta en el catálogo',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      if (!product.isOrganic) ...[
+                        const SizedBox(height: 8),
+                        ProductDeleteButton(
+                          product: product,
+                          onDeleted: () => setState(() {
+                            _product = product.withVisibility(
+                              !product.isPublished,
+                            );
+                          }),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      ProductPermanentDeleteButton(
+                        product: product,
+                        busy: vm.isSubmitting,
+                        onConfirmed: (name) =>
+                            vm.permanentlyDeleteProduct(product.id, name),
+                        errorMessage: () => vm.errorMessage,
+                        onDeleted: () =>
+                            context.go('${AppRoutes.products}?mine=true'),
+                      ),
                     ],
                   ),
                 ),

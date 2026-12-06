@@ -1,0 +1,244 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:provider/provider.dart';
+import 'package:proyecto_agro/core/constants/app_routes.dart';
+import 'package:proyecto_agro/core/network/supabase_service.dart';
+import 'package:proyecto_agro/core/widgets/agro_select_field.dart';
+import 'package:proyecto_agro/features/auth/data/repositories/profile_repository.dart';
+import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
+import 'package:proyecto_agro/features/products/data/models/agricultural_category.dart';
+import 'package:proyecto_agro/features/products/data/models/product_name_suggestion.dart';
+import 'package:proyecto_agro/features/products/data/models/product_unit.dart';
+import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
+import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
+import 'package:proyecto_agro/features/products/presentation/views/product_create_view.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'product_delete_test.dart' show DeleteTestSupabase;
+
+class _ProductNameRepository extends ProductsRepository {
+  _ProductNameRepository(SupabaseService supabase, this.search)
+    : super(supabaseService: supabase);
+
+  final ProductNameSearch search;
+
+  @override
+  Future<List<ProductNameSuggestion>> searchProductNames(String query) =>
+      search(query);
+}
+
+void main() {
+  late SupabaseClient client;
+  Map<String, dynamic>? publication;
+  final queries = <String>[];
+
+  setUp(() {
+    publication = null;
+    queries.clear();
+    client = SupabaseClient(
+      'https://example.supabase.co',
+      'test',
+      httpClient: MockClient((request) async {
+        final endpoint = request.url.pathSegments.last;
+        final Object response;
+        if (endpoint == 'agro_buscar_productos_referencia') {
+          final term =
+              (jsonDecode(request.body) as Map<String, dynamic>)['p_busqueda']
+                  as String;
+          queries.add(term);
+          if (term == 'cosecha familiar de ensayo') {
+            throw http.ClientException('Conexión no disponible');
+          }
+          response = switch (term) {
+            'palta' => [
+              {
+                'nombre': 'Aguacate',
+                'id_categoria': 18,
+                'nombre_categoria': 'Frutas',
+              },
+            ],
+            _ => <Object>[],
+          };
+        } else if (endpoint == 'usuarios') {
+          response = {
+            'id_usuario': 'owner',
+            'tipos_usuario': {'nombre_tipo': 'producer'},
+          };
+        } else if (endpoint == 'categorias_agricolas') {
+          response = [
+            {'id_categoria': 18, 'nombre_categoria': 'Frutas'},
+            {'id_categoria': 52, 'nombre_categoria': 'Tuberculos'},
+          ];
+        } else if (endpoint == 'fases_comercializacion') {
+          response = {'id_fase': 31};
+        } else if (endpoint == 'productos' && request.method == 'POST') {
+          publication = jsonDecode(request.body) as Map<String, dynamic>;
+          response = {'id_producto': 'p1'};
+        } else {
+          response = <Object>[];
+        }
+        return http.Response(jsonEncode(response), 200, request: request);
+      }),
+    );
+  });
+  tearDown(() => client.dispose());
+
+  testWidgets('ignora una respuesta que llega después de la búsqueda nueva', (
+    tester,
+  ) async {
+    const frutas = AgriculturalCategory(id: 18, name: 'Frutas');
+    const aguacate = ProductNameSuggestion(name: 'Aguacate', category: frutas);
+    const mora = ProductNameSuggestion(name: 'Mora', category: frutas);
+    final slow = Completer<List<ProductNameSuggestion>>();
+    final requested = <String>[];
+    final products = ProductsViewModel(
+      productsRepository: _ProductNameRepository(DeleteTestSupabase(client), (
+        query,
+      ) async {
+        requested.add(query);
+        return query == 'mora' ? slow.future : const [aguacate];
+      }),
+    );
+    addTearDown(products.dispose);
+
+    List<ProductNameSuggestion>? previous;
+    List<ProductNameSuggestion>? latest;
+    unawaited(
+      products.searchProductNames('mora').then((value) => previous = value),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(requested, ['mora']);
+
+    unawaited(
+      products.searchProductNames('palta').then((value) => latest = value),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(previous, isEmpty);
+    expect(latest, [aguacate]);
+
+    slow.complete(const [mora]);
+    await tester.pump();
+    expect(latest, [aguacate]);
+    expect((await products.searchProductNames(' PÁLTA ')).single, aguacate);
+
+    unawaited(products.searchProductNames('mora'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(requested, ['mora', 'palta', 'mora']);
+  });
+
+  testWidgets('sugiere nombre y categoría y admite publicar un nombre manual', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final supabase = DeleteTestSupabase(client);
+    final auth = AuthViewModel(
+      supabaseService: supabase,
+      profileRepository: ProfileRepository(supabaseService: supabase),
+    );
+    final products = ProductsViewModel(
+      productsRepository: ProductsRepository(supabaseService: supabase),
+    );
+    final router = GoRouter(
+      initialLocation: AppRoutes.productCreate,
+      routes: [
+        GoRoute(
+          path: AppRoutes.productCreate,
+          builder: (_, _) => const ProductCreateView(),
+        ),
+        GoRoute(
+          path: AppRoutes.products,
+          builder: (_, _) => const Scaffold(body: Text('Publicación recibida')),
+        ),
+      ],
+    );
+    addTearDown(auth.dispose);
+    addTearDown(products.dispose);
+    addTearDown(router.dispose);
+
+    await tester.runAsync(() => auth.initialLoad);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: auth),
+          ChangeNotifierProvider.value(value: products),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final name = find.widgetWithText(TextFormField, 'Nombre del producto');
+    final category = find.byType(AgroSelectField<int>);
+    await tester.enterText(name, 'pa');
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(queries, isEmpty);
+    await tester.enterText(name, ' PÁLTA ');
+    await tester.pump(const Duration(milliseconds: 399));
+    expect(queries, isEmpty);
+    expect(find.text('Aguacate'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
+    expect(queries, ['palta']);
+    await tester.enterText(name, 'zzkxwy');
+    await tester.pump();
+    expect(find.text('Aguacate'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(queries, ['palta', 'zzkxwy']);
+    await tester.enterText(name, 'palta');
+    await tester.pumpAndSettle();
+    expect(queries, ['palta', 'zzkxwy']);
+    await tester.tap(find.text('Aguacate'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(name).controller!.text, 'Aguacate');
+    expect(
+      find.descendant(of: category, matching: find.text('Frutas')),
+      findsOneWidget,
+    );
+
+    await tester.enterText(name, 'Cosecha familiar de ensayo');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Aguacate'), findsNothing);
+    expect(queries.last, 'cosecha familiar de ensayo');
+    await tester.tap(category);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tuberculos').last);
+    await tester.pumpAndSettle();
+
+    final quantity = find.widgetWithText(TextFormField, 'Cantidad disponible');
+    final unit = find.byType(AgroSelectField<ProductUnit>);
+    final price = find.widgetWithText(TextFormField, 'Precio unitario (USD)');
+    final submit = find.widgetWithText(FilledButton, 'Publicar producto');
+    Future<void> scrollTo(Finder target) => tester.scrollUntilVisible(
+      target,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    await scrollTo(quantity);
+    await tester.enterText(quantity, '5');
+    await scrollTo(unit);
+    await tester.tap(unit);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ProductUnit.kg.label).last);
+    await tester.pumpAndSettle();
+    await scrollTo(price);
+    await tester.enterText(price, '2');
+    await scrollTo(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(publication?['nombre_producto'], 'Cosecha familiar de ensayo');
+    expect(publication?['id_categoria'], 52);
+    expect(find.text('Publicación recibida'), findsOneWidget);
+  });
+}

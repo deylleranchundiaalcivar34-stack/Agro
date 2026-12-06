@@ -12,11 +12,13 @@ import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../widgets/product_image_picker.dart';
+import '../widgets/product_name_field.dart';
 import '../../data/models/product_unit.dart';
 import '../widgets/product_quantity_fields.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
 
@@ -157,18 +159,13 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   style: GoogleFonts.inter(color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 24),
-                DropdownButtonFormField<ProductInitialPhase>(
-                  isExpanded: true,
+                AgroSelectField<ProductInitialPhase>(
                   initialValue: _initialPhase,
                   decoration: const InputDecoration(labelText: 'Fase inicial'),
-                  items: ProductInitialPhase.values
-                      .map(
-                        (phase) => DropdownMenuItem(
-                          value: phase,
-                          child: Text(phase.label),
-                        ),
-                      )
-                      .toList(),
+                  options: [
+                    for (final phase in ProductInitialPhase.values)
+                      AgroSelectOption(phase, phase.label),
+                  ],
                   onChanged: vm.isSubmitting
                       ? null
                       : (phase) {
@@ -183,36 +180,26 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   'Informacion del producto',
                   subtitle: 'Los campos indicados como obligatorios deben completarse.',
                 ),
-                TextFormField(
+                ProductNameField(
                   controller: _name,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre del producto',
-                    helperText: 'Obligatorio',
-                    hintText: 'Ej. Aguacate Hass',
-                    prefixIcon: Icon(Icons.eco_outlined),
-                  ),
-                  validator: (v) => v == null || v.trim().length < 3
-                      ? 'Escribe un nombre de al menos 3 caracteres.'
-                      : null,
+                  search: vm.searchProductNames,
+                  enabled: !vm.isSubmitting,
+                  onCategorySelected: (id) => setState(() => _category = id),
                 ),
                 const SizedBox(height: 16),
-                DropdownButtonFormField<int>(
+                AgroSelectField<int>(
                   validator: (value) =>
-                      value == null ? 'Selecciona una categoria.' : null,
+                      value == null ? 'Selecciona una categoría.' : null,
                   initialValue: _category,
-                  isExpanded: true,
                   decoration: const InputDecoration(
-                    labelText: 'Categoria agricola',
+                    labelText: 'Categoría agrícola',
                     helperText: 'Obligatorio',
                     prefixIcon: Icon(Icons.category_outlined),
                   ),
-                  items: vm.categories
-                      .map(
-                        (c) =>
-                            DropdownMenuItem(value: c.id, child: Text(c.name)),
-                      )
-                      .toList(),
+                  options: [
+                    for (final category in vm.categories)
+                      AgroSelectOption(category.id, category.name),
+                  ],
                   onChanged: vm.catalogueStatus == ProductsStatus.loading
                       ? null
                       : (value) => setState(() => _category = value),
