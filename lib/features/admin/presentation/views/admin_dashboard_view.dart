@@ -8,6 +8,8 @@ import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../data/models/admin_statistics.dart';
 import '../../data/services/admin_statistics_service.dart';
+import '../widgets/admin_app_analytics_section.dart';
+import '../widgets/admin_statistics_chart.dart';
 import '../widgets/admin_statistics_controls.dart';
 
 /// Resumen acumulado y actividad reciente consultados desde PostgreSQL.
@@ -85,6 +87,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
                   label: const Text('Abrir reportes'),
                 ),
                 const SizedBox(height: 24),
+                const AdminAppAnalyticsSection(),
                 FutureBuilder(
                   future: _request,
                   builder: (context, snapshot) {
@@ -149,20 +152,20 @@ class _Overview extends StatelessWidget {
         Text('Actividad del período', style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         _TrendCard(data: data),
-        _Breakdown(
+        AdminBreakdown(
           title: 'Publicaciones por fase',
           values: data.phases,
           unit: 'publicaciones',
           description:
               'Fase actual de las publicaciones creadas en el período.',
         ),
-        _Breakdown(
+        AdminBreakdown(
           title: 'Publicaciones por categoría',
           values: data.categories,
           unit: 'publicaciones',
         ),
         _ProvinceBreakdown(provinces: data.provinces),
-        _Breakdown(
+        AdminBreakdown(
           title: 'Productos más publicados',
           values: data.products,
           unit: 'publicaciones',
@@ -340,7 +343,7 @@ class _TrendCardState extends State<_TrendCard> {
     }
     final max = groups.fold<int>(1, (max, group) => math.max(max, group.total));
 
-    return _ChartCard(
+    return AdminChartCard(
       title: 'Evolución de registros y publicaciones',
       controls: Wrap(
         spacing: 8,
@@ -479,7 +482,7 @@ class _ProvinceBreakdownState extends State<_ProvinceBreakdown> {
           return byCount == 0 ? first.label.compareTo(second.label) : byCount;
         });
 
-    return _Breakdown(
+    return AdminBreakdown(
       key: ValueKey(_showProducers),
       title: 'Distribución por provincia',
       description: _showProducers
@@ -508,136 +511,4 @@ class _ProvinceBreakdownState extends State<_ProvinceBreakdown> {
       ),
     );
   }
-}
-
-class _Breakdown extends StatefulWidget {
-  const _Breakdown({
-    super.key,
-    required this.title,
-    required this.values,
-    required this.unit,
-    this.description,
-    this.controls,
-  });
-  final String title;
-  final String? description;
-  final List<AdminCount> values;
-  final String unit;
-  final Widget? controls;
-
-  @override
-  State<_Breakdown> createState() => _BreakdownState();
-}
-
-class _BreakdownState extends State<_Breakdown> {
-  AdminCount? _selected;
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final values = widget.values.where((item) => item.total > 0).toList();
-    final max = values.fold<int>(1, (max, item) => math.max(max, item.total));
-    final selected = _selected;
-    return _ChartCard(
-      title: widget.title,
-      controls: widget.controls,
-      children: [
-        if (widget.description case final text?) ...[
-          Text(text),
-          const SizedBox(height: 8),
-        ],
-        if (values.isEmpty)
-          const Text('No hay resultados en el período seleccionado.')
-        else ...[
-          if (selected != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  '${selected.label} · ${selected.total} ${widget.unit}',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-            ),
-          for (final item in _expanded ? values : values.take(5))
-            Semantics(
-              button: true,
-              selected: identical(item, _selected),
-              label: '${item.label}, ${item.total} ${widget.unit}',
-              onTap: () => setState(() => _selected = item),
-              excludeSemantics: true,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => setState(() => _selected = item),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(child: Text(item.label)),
-                          const SizedBox(width: 8),
-                          Text('${item.total}'),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: item.total / max,
-                          minHeight: 8,
-                          color: identical(item, _selected)
-                              ? AppColors.primaryDark
-                              : AppColors.primary,
-                          backgroundColor: AppColors.primarySurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          if (values.length > 5)
-            TextButton(
-              onPressed: () => setState(() => _expanded = !_expanded),
-              child: Text(
-                _expanded ? 'Ver menos' : 'Ver todos (${values.length})',
-              ),
-            ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ChartCard extends StatelessWidget {
-  const _ChartCard({
-    required this.title,
-    required this.children,
-    this.controls,
-  });
-  final String title;
-  final List<Widget> children;
-  final Widget? controls;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(bottom: 16),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          if (controls case final actions?) ...[
-            actions,
-            const SizedBox(height: 8),
-          ],
-          ...children,
-        ],
-      ),
-    ),
-  );
 }
