@@ -11,6 +11,7 @@ import 'package:url_launcher/link.dart';
 
 import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/constants/app_durations.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
@@ -1029,6 +1030,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
         selected.province != _filters.province ||
         selected.canton != _filters.canton;
     setState(() => _filters = selected);
+    if (!widget.preview) {
+      context.read<UsageAnalytics?>()?.record(UsageEvent.mapFilterUsed);
+    }
     if (!areaChanged || selected.province == null) return;
 
     final provinces = await _catalogFuture;

@@ -1,5 +1,7 @@
 // Catalogo adaptable con busqueda local, filtros por categoria y acceso al detalle de cada lote.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../widgets/product_scaffold.dart';
@@ -8,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/widgets/agro_loading.dart';
 import '../../../../core/constants/app_routes.dart';
@@ -43,6 +46,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   late String _query = widget.initialQuery;
   late String? _category = widget.initialCategory;
   final _searchController = TextEditingController();
+  Timer? _analyticsSearchTimer;
+  bool _searchCounted = false;
   late bool _mine;
   bool? _visibility;
   String? _observedOwner;
@@ -72,6 +77,26 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         });
       }
     }
+  }
+
+  void _changeQuery(String value) {
+    setState(() => _query = value);
+    _analyticsSearchTimer?.cancel();
+    final length = value.trim().length;
+    if (length == 0) _searchCounted = false;
+    if (widget.preview || _mine || _searchCounted || length < 2) return;
+    final analytics = context.read<UsageAnalytics?>();
+    if (analytics == null || !analytics.canRecord) return;
+    _analyticsSearchTimer = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted ||
+          _mine ||
+          !TickerMode.of(context) ||
+          !analytics.canRecord) {
+        return;
+      }
+      _searchCounted = true;
+      analytics.record(UsageEvent.catalogSearch);
+    });
   }
 
   /// Al refrescar la vista privada se actualiza tambien el catalogo visible.
@@ -115,6 +140,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   @override
   void dispose() {
     _refreshRegistry?.unregister(AppRoutes.products);
+    _analyticsSearchTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -254,8 +280,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                         children: [
                           TextField(
                             controller: _searchController,
-                            onChanged: (value) =>
-                                setState(() => _query = value),
+                            onChanged: _changeQuery,
                             textInputAction: TextInputAction.search,
                             decoration: AgroUi.search(
                               'Buscar por producto o categoría',

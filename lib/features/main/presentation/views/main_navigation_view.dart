@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/analytics/usage_analytics_consent.dart';
 import '../../../../core/constants/app_durations.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
@@ -286,7 +287,10 @@ class _MainNavigationViewState extends State<MainNavigationView> {
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (location == AppRoutes.home) const PermissionOnboardingTip(),
+                if (location == AppRoutes.home) ...[
+                  const UsageAnalyticsConsentBanner(),
+                  const PermissionOnboardingTip(),
+                ],
                 _buildNavigationBar(context),
               ],
             )

@@ -16,6 +16,7 @@ import '../widgets/product_name_field.dart';
 import '../../data/models/product_unit.dart';
 import '../widgets/product_quantity_fields.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/agro_select_field.dart';
@@ -103,6 +104,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     );
     if (!mounted) return;
     if (ok) {
+      context.read<UsageAnalytics?>()?.record(UsageEvent.publicationCreated);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -184,7 +186,12 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   controller: _name,
                   search: vm.searchProductNames,
                   enabled: !vm.isSubmitting,
-                  onCategorySelected: (id) => setState(() => _category = id),
+                  onCategorySelected: (id) {
+                    setState(() => _category = id);
+                    context.read<UsageAnalytics?>()?.record(
+                      UsageEvent.autocompleteSelected,
+                    );
+                  },
                 ),
                 const SizedBox(height: 16),
                 AgroSelectField<int>(

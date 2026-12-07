@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/analytics/usage_analytics_consent.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../auth/presentation/widgets/password_rules.dart';
@@ -49,6 +50,7 @@ class _ProfileSecurityViewState extends State<ProfileSecurityView> {
           DevicePermissionsSection(
             isAdministrator: auth.isVerifiedAdministrator,
           ),
+          const UsageAnalyticsPrivacySection(),
           const SizedBox(height: 24),
           Text(
             'Protección de la cuenta',

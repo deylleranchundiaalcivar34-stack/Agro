@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter/services.dart';
 
 import 'app.dart';
+import 'core/analytics/usage_analytics.dart';
 import 'core/network/supabase_service.dart';
 import 'core/behavior/device_features.dart';
 import 'core/constants/app_colors.dart';
@@ -133,6 +134,9 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
               key: const ValueKey('app'),
               providers: [
                 ChangeNotifierProvider<AuthViewModel>.value(value: auth),
+                ChangeNotifierProvider(
+                  create: (_) => UsageAnalytics.firebase()..restore(),
+                ),
                 ChangeNotifierProvider(create: (_) => LocalBiometricLock()),
                 ChangeNotifierProxyProvider<
                   AuthViewModel,

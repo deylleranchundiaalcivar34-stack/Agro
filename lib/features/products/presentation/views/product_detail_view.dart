@@ -12,6 +12,7 @@ import '../widgets/product_scaffold.dart';
 import '../widgets/product_photo_gallery.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
@@ -52,7 +53,19 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     final model = context.read<ProductsViewModel>();
     _product = widget.preview
         ? model.getPublishedProduct(widget.productId)
-        : model.getProduct(widget.productId);
+        : _loadViewedProduct(model);
+  }
+
+  Future<AgriculturalProduct?> _loadViewedProduct(
+    ProductsViewModel model,
+  ) async {
+    final product = await model.getProduct(widget.productId);
+    if (mounted &&
+        product != null &&
+        ModalRoute.isCurrentOf(context) != false) {
+      context.read<UsageAnalytics?>()?.record(UsageEvent.productView);
+    }
+    return product;
   }
 
   @override
