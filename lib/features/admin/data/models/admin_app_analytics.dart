@@ -99,6 +99,9 @@ class AdminAppAnalyticsTotals {
   final int sessions;
   final int screenViews;
   final double engagementSeconds;
+
+  double? get meanEngagementSeconds =>
+      activeUsers == 0 ? null : engagementSeconds / activeUsers;
   final int eventCount;
 }
 

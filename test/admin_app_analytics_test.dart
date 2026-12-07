@@ -14,7 +14,7 @@ void main() {
   test('decodes the aggregate response and rejects a malformed response', () {
     expect(report.totals.engagementSeconds, 121.5);
     expect(report.totals.activeUsers, 12);
-    expect(report.screens.single.name, 'catalogo');
+    expect(report.screens.first.name, 'catalogo');
     expect(
       () => AdminAppAnalyticsReport.fromJson({
         ..._payload(),
@@ -22,6 +22,18 @@ void main() {
       }),
       throwsFormatException,
     );
+  });
+
+  test('computes mean foreground time using active users only', () {
+    expect(report.totals.meanEngagementSeconds, 10.125);
+    const noUsers = AdminAppAnalyticsTotals(
+      activeUsers: 0,
+      sessions: 1,
+      screenViews: 1,
+      engagementSeconds: 120,
+      eventCount: 3,
+    );
+    expect(noUsers.meanEngagementSeconds, isNull);
   });
 
   test('maps permission and provider codes without using remote messages', () {
@@ -166,7 +178,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(periods, [AdminAppAnalyticsPeriod.days30]);
     expect(find.text('Usuarios activos'), findsOneWidget);
+    expect(find.text('Tiempo medio de interacción'), findsOneWidget);
+    expect(find.text('10 s'), findsOneWidget);
+    expect(find.text('Aperturas del catálogo'), findsOneWidget);
+    expect(find.text('Aperturas del mapa'), findsOneWidget);
+    expect(find.text('Filtros del mapa utilizados'), findsOneWidget);
     expect(find.text('Búsquedas en catálogo'), findsOneWidget);
+    expect(find.text('Selecciones del autocompletado'), findsOneWidget);
+    expect(find.text('Publicaciones creadas'), findsOneWidget);
     await tester.tap(find.text('7 días'));
     await tester.pumpAndSettle();
     expect(periods, [
@@ -191,12 +210,16 @@ Map<String, Object> _payload() => {
     'sessions': 8,
     'screenViews': 20,
     'engagementSeconds': 121.5,
-    'eventCount': 5,
+    'eventCount': 15,
   },
   'screens': [
     {'name': 'catalogo', 'count': 8},
+    {'name': 'mapa', 'count': 4},
   ],
   'events': [
     {'name': 'catalog_search', 'count': 5},
+    {'name': 'map_filter_used', 'count': 3},
+    {'name': 'autocomplete_selected', 'count': 2},
+    {'name': 'publication_created', 'count': 1},
   ],
 };

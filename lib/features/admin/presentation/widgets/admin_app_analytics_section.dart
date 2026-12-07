@@ -23,10 +23,10 @@ class AdminAppAnalyticsSection extends StatelessWidget {
     }
 
     final auth = context.watch<AuthViewModel?>();
-    if (auth == null || !auth.isVerifiedAdministrator) {
+    final userId = auth?.profile?.id;
+    if (auth == null || !auth.isVerifiedAdministrator || userId == null) {
       return const SizedBox.shrink();
     }
-    final userId = auth.profile!.id;
     return _AnalyticsPanel(
       key: ValueKey(userId),
       create: () => AdminAppAnalyticsViewModel(
@@ -197,7 +197,8 @@ class _AnalyticsResults extends StatelessWidget {
   static const _eventLabels = {
     'catalog_search': 'Búsquedas en catálogo',
     'product_view': 'Vistas de productos',
-    'map_open': 'Aperturas del mapa',
+    'map_open': 'Aperturas del mapa (evento anterior)',
+    'map_filter_used': 'Filtros del mapa utilizados',
     'publication_created': 'Publicaciones creadas',
     'autocomplete_selected': 'Selecciones del autocompletado',
   };
@@ -205,6 +206,10 @@ class _AnalyticsResults extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final totals = report.totals;
+    final meanEngagement = totals.meanEngagementSeconds;
+    final screenCounts = {
+      for (final item in report.screens) item.name: item.count,
+    };
     final localizations = MaterialLocalizations.of(context);
     final ecuadorTime = report.fetchedAt.subtract(const Duration(hours: 5));
     final updatedTime = localizations.formatTimeOfDay(
@@ -244,8 +249,10 @@ class _AnalyticsResults extends StatelessWidget {
                   value: totals.screenViews.toString(),
                 ),
                 _Metric(
-                  label: 'Tiempo total de interacción',
-                  value: _duration(totals.engagementSeconds),
+                  label: 'Tiempo medio de interacción',
+                  value: meanEngagement == null
+                      ? 'Sin datos'
+                      : _duration(meanEngagement),
                 ),
                 _Metric(
                   label: 'Eventos registrados',
@@ -255,15 +262,35 @@ class _AnalyticsResults extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          const Text(
+            'Tiempo medio = segundos de interacción en primer plano ÷ usuarios activos del período.',
+          ),
+          const SizedBox(height: 16),
+          AdminChartCard(
+            title: 'Catálogo y mapa',
+            children: [
+              const Text(
+                'Aperturas registradas como visualizaciones de pantalla.',
+              ),
+              const SizedBox(height: 8),
+              _Metric(
+                label: 'Aperturas del catálogo',
+                value: screenCounts['catalogo']?.toString() ?? 'Sin datos',
+              ),
+              _Metric(
+                label: 'Aperturas del mapa',
+                value: screenCounts['mapa']?.toString() ?? 'Sin datos',
+              ),
+            ],
+          ),
           AdminBreakdown(
             title: 'Pantallas más visitadas',
             values: _chartValues(report.screens, _screenLabels),
             unit: 'visualizaciones',
           ),
           AdminBreakdown(
-            title: 'Uso de funciones',
-            description:
-                'Eventos de catálogo, publicaciones, mapa y autocompletado.',
+            title: 'Eventos de uso más frecuentes',
+            description: 'Búsquedas, uso de filtros del mapa, sugerencias seleccionadas y actividad de publicaciones.',
             values: _chartValues(report.events, _eventLabels),
             unit: 'eventos',
           ),
@@ -281,6 +308,7 @@ class _AnalyticsResults extends StatelessWidget {
   ];
 
   static String _duration(double seconds) {
+    if (seconds > 0 && seconds < 1) return '< 1 s';
     final time = Duration(seconds: seconds.round());
     if (time.inHours > 0) {
       return '${time.inHours} h ${time.inMinutes.remainder(60)} min';

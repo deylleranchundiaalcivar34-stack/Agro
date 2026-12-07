@@ -27,7 +27,7 @@ const googleReports = {
   reports: [
     { rows: [dataRow([4, 7, 12, 150.5, 30])] },
     { rows: [dataRow([6], "catalogo"), dataRow([44], "ruta/no-autorizada")] },
-    { rows: [dataRow([3], "map_open"), dataRow([99], "evento_no_autorizado")] },
+    { rows: [dataRow([3], "map_open"), dataRow([2], "map_filter_used"), dataRow([99], "evento_no_autorizado")] },
   ],
 };
 
@@ -141,7 +141,7 @@ test("agrupa tres reportes, protege dimensiones y reutiliza consultas y credenci
     hasData: true, totals: {
       activeUsers: 4, sessions: 7, screenViews: 12, engagementSeconds: 150.5, eventCount: 30,
     },
-    screens: [{ name: "catalogo", count: 6 }], events: [{ name: "map_open", count: 3 }],
+    screens: [{ name: "catalogo", count: 6 }], events: [{ name: "map_open", count: 3 }, { name: "map_filter_used", count: 2 }],
   });
   assert.equal(h.snapshots[0].requests.length, 3);
   const [platform, stream] = h.snapshots[0].requests[0].dimensionFilter.andGroup.expressions;
@@ -150,6 +150,9 @@ test("agrupa tres reportes, protege dimensiones y reutiliza consultas y credenci
   assert.deepEqual(stream.filter.inListFilter.values, ["34567890"]);
   assert.equal(h.snapshots[0].requests[1].dimensions[0].name, "unifiedScreenName");
   assert.equal(h.snapshots[0].requests[2].dimensions[0].name, "eventName");
+  const selectedEvents = h.snapshots[0].requests[2].dimensionFilter.andGroup.expressions[2];
+  assert.equal(selectedEvents.filter.inListFilter.values.includes("map_filter_used"), true);
+  assert.equal(selectedEvents.filter.inListFilter.values.includes("evento_no_autorizado"), false);
   assert.equal(h.calls.reports, 1);
   assert.equal((await h.handler(post(90))).status, 200);
   assert.equal(h.calls.reports, 2);

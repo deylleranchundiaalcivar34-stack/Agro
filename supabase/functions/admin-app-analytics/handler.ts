@@ -10,7 +10,7 @@ const cacheLifetime = 5 * 60 * 1000;
 const screenNames = ["inicio", "catalogo", "detalle_producto", "mapa", "publicar"];
 const eventNames = [
   "catalog_search", "product_view", "map_open", "publication_created",
-  "autocomplete_selected",
+  "autocomplete_selected", "map_filter_used",
 ];
 const summaryMetrics = [
   "activeUsers", "sessions", "screenPageViews", "userEngagementDuration", "eventCount",
