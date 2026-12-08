@@ -19,6 +19,8 @@ import '../../features/products/presentation/views/product_create_view.dart';
 import '../../features/products/presentation/views/product_edit_view.dart';
 import '../../features/map/presentation/views/map_view.dart';
 import '../../features/map/presentation/views/public_location_edit_view.dart';
+import '../../features/producer_routes/presentation/views/frequent_points_view.dart';
+import '../../features/producer_routes/presentation/views/producer_routes_view.dart';
 import '../../features/chat/presentation/views/chat_list_view.dart';
 import '../../features/chat/presentation/views/chat_room_view.dart';
 import '../../features/profile/presentation/views/profile_orders_view.dart';
@@ -52,6 +54,7 @@ class AppRouter {
       AppRoutes.chatList,
       '/producer',
       AppRoutes.publicLocation,
+      AppRoutes.producerRoutes,
       AppRoutes.profileOrders,
       AppRoutes.profileFavorites,
     ].any((path) => location == path || location.startsWith('$path/'));
@@ -66,6 +69,8 @@ class AppRouter {
     if (role != UserRole.admin && adminRoute) return AppRoutes.home;
     if (role != UserRole.producer &&
         (location == AppRoutes.publicLocation ||
+            location == AppRoutes.producerRoutes ||
+            location.startsWith('${AppRoutes.producerRoutes}/') ||
             location == AppRoutes.productCreate ||
             (location.startsWith('${AppRoutes.products}/') &&
                 location.endsWith('/edit')) ||
@@ -266,6 +271,24 @@ class AppRouter {
           state: state,
           child: const PublicLocationEditView(),
         ),
+      ),
+      GoRoute(
+        path: AppRoutes.producerRoutes,
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: const ProducerRoutesView(),
+        ),
+        routes: [
+          GoRoute(
+            path: 'puntos-frecuentes',
+            pageBuilder: (context, state) => _accountTransition(
+              context: context,
+              state: state,
+              child: const FrequentPointsView(),
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: AppRoutes.profileOrders,

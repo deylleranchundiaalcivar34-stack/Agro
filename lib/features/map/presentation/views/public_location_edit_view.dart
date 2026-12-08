@@ -8,6 +8,7 @@ import '../../../../core/widgets/agro_select_field.dart';
 import '../../data/models/ecuador_administrative_catalog.dart';
 import '../../data/repositories/public_location_repository.dart';
 import '../../data/services/administrative_area_resolver.dart';
+import '../widgets/map_point_picker.dart';
 import '../../../profile/presentation/widgets/profile_subpage.dart';
 
 /// Permite gestionar la zona publica del productor.
@@ -151,6 +152,7 @@ class _PublicLocationEditViewState extends State<PublicLocationEditView> {
   @override
   void dispose() {
     _alias.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -179,12 +181,6 @@ class _PublicLocationEditViewState extends State<PublicLocationEditView> {
   void _centerPreview({required bool cantonSelected}) {
     if (!_mapReady) return;
     _mapController.move(_selectedAreaCenter, cantonSelected ? 11 : 8);
-  }
-
-  void _zoomMap(double delta) {
-    if (!_mapReady) return;
-    final camera = _mapController.camera;
-    _mapController.move(camera.center, (camera.zoom + delta).clamp(6, 18));
   }
 
   void _clearMarker() {
@@ -376,104 +372,17 @@ class _PublicLocationEditViewState extends State<PublicLocationEditView> {
                       ],
                       const SizedBox(height: 16),
                       SizedBox(
+                        key: const ValueKey('public-location-map'),
                         height: (MediaQuery.sizeOf(context).height * 0.42)
                             .clamp(320, 480),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
-                                child: FlutterMap(
-                                  mapController: _mapController,
-                                  options: MapOptions(
-                                    initialCenter:
-                                        _point ?? _selectedAreaCenter,
-                                    initialZoom: _selectedCanton == null
-                                        ? 8.5
-                                        : 11,
-                                    minZoom: 6,
-                                    maxZoom: 18,
-                                    onMapReady: () => _mapReady = true,
-                                    onTap: (_, point) => _handleMapTap(point),
-                                  ),
-                                  children: [
-                                    if (widget.showTiles)
-                                      TileLayer(
-                                        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                        userAgentPackageName:
-                                            'com.agroplus.app',
-                                      ),
-                                    if (_point != null)
-                                      MarkerLayer(
-                                        markers: [
-                                          Marker(
-                                            point: _point!,
-                                            width: 48,
-                                            height: 48,
-                                            child: const Icon(
-                                              Icons.place,
-                                              color: AppColors.primary,
-                                              size: 40,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    const RichAttributionWidget(
-                                      attributions: [
-                                        TextSourceAttribution(
-                                          'OpenStreetMap contributors',
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Positioned(
-                                bottom: 48,
-                                right: 12,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Material(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.96,
-                                      ),
-                                      shape: const CircleBorder(),
-                                      elevation: 2,
-                                      child: IconButton(
-                                        tooltip: 'Acercar mapa',
-                                        onPressed: () => _zoomMap(1),
-                                        icon: const Icon(Icons.add),
-                                        color: AppColors.primary,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 44,
-                                          minHeight: 44,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Material(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.96,
-                                      ),
-                                      shape: const CircleBorder(),
-                                      elevation: 2,
-                                      child: IconButton(
-                                        tooltip: 'Alejar mapa',
-                                        onPressed: () => _zoomMap(-1),
-                                        icon: const Icon(Icons.remove),
-                                        color: AppColors.primary,
-                                        constraints: const BoxConstraints(
-                                          minWidth: 44,
-                                          minHeight: 44,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+                        child: MapPointPicker(
+                          controller: _mapController,
+                          initialCenter: _point ?? _selectedAreaCenter,
+                          initialZoom: _selectedCanton == null ? 8.5 : 11,
+                          onMapReady: () => _mapReady = true,
+                          onSelect: _handleMapTap,
+                          selectedPoint: _point,
+                          showTiles: widget.showTiles,
                         ),
                       ),
                       const SizedBox(height: 16),

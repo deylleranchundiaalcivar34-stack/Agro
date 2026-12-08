@@ -153,6 +153,12 @@ class AccountNavigationDrawer extends StatelessWidget {
                     ),
                     _destination(
                       context,
+                      icon: Icons.route_outlined,
+                      label: 'Recorridos',
+                      route: AppRoutes.producerRoutes,
+                    ),
+                    _destination(
+                      context,
                       icon: Icons.place_outlined,
                       label: 'Mi zona publica',
                       route: AppRoutes.publicLocation,
