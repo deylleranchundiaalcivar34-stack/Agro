@@ -90,7 +90,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     _analyticsSearchTimer = Timer(const Duration(milliseconds: 400), () {
       if (!mounted ||
           _mine ||
-          !TickerMode.of(context) ||
+          !TickerMode.valuesOf(context).enabled ||
           !analytics.canRecord) {
         return;
       }
