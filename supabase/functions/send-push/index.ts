@@ -107,6 +107,7 @@ async function deliver(
     `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
     {
       method: "POST",
+      signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
@@ -123,6 +124,23 @@ async function deliver(
   );
 }
 
+async function postRpc(
+  supabaseUrl: string,
+  serviceKey: string,
+  name: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  return await fetch(supabaseUrl + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: restHeaders(serviceKey),
+    body: JSON.stringify(body),
+  });
+}
+
+async function tokenHash(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -165,7 +183,7 @@ Deno.serve(async (request: Request) => {
     let body = "";
     let data: Record<string, string>;
     // El identificador del actor viene de Auth, nunca del cuerpo de la solicitud.
-    const claim = await fetch(`${supabaseUrl}/rest/v1/rpc/chat05_reclamar_push`, {
+    const claim = await fetch(`${supabaseUrl}/rest/v1/rpc/chat05_autorizar_push_v2`, {
       method: "POST",
       headers: restHeaders(serviceKey),
       body: JSON.stringify({ p_actor: caller.id, p_evento: eventType, p_referencia: referenceId }),
@@ -268,12 +286,49 @@ Deno.serve(async (request: Request) => {
     if (!projectId) return jsonResponse(503, { error: "Falta el ID del proyecto Firebase." });
     const googleToken = await getGoogleAccessToken(serviceAccount);
     const tokens = [...new Set(tokenRows.map((row) => String(row.token)))];
-    const results = await Promise.all(tokens.map(async (token) =>
-      await deliver(googleToken, projectId, token, title, body, data)
-    ));
-    const sent = results.filter((response) => response.ok).length;
-    if (sent === 0) console.warn("FCM no acepto mensajes para los tokens registrados.");
-    return jsonResponse(200, { sent, attempted: results.length });
+    const outcomes = await Promise.allSettled(tokens.map(async (token) => {
+      const hash = await tokenHash(token);
+      const base = { p_evento: eventType, p_referencia: referenceId, p_hash: hash };
+      const reservation = await postRpc(supabaseUrl, serviceKey, "chat05_reservar_dispositivo_v2", base);
+      if (!reservation.ok) throw new Error("No se pudo reservar el envio.");
+      const reservationState = await reservation.json();
+      if (reservationState.estado === "aceptado") return "already_sent";
+      if (reservationState.estado !== "reservado" || typeof reservationState.intento !== "string") {
+        throw new Error("El envio esta siendo procesado.");
+      }
+      const attempt = reservationState.intento;
+      let accepted = false;
+      try {
+        for (let retry = 0; retry < 3; retry++) {
+          try {
+            const response = await deliver(googleToken, projectId, token, title, body, data);
+            if (response.ok) {
+              accepted = true;
+              break;
+            }
+            if (response.status !== 429 && response.status < 500) break;
+          } catch (_) {
+            // Una desconexion se vuelve a intentar con la misma etiqueta de Android.
+          }
+          if (retry < 2) await new Promise((resolve) => setTimeout(resolve, 1000 * (2 ** retry)));
+        }
+      } finally {
+        const confirmation = await postRpc(supabaseUrl, serviceKey, "chat05_finalizar_dispositivo_v2", {
+          ...base,
+          p_intento: attempt,
+          p_aceptado: accepted,
+        });
+        if (!confirmation.ok || await confirmation.json() !== true) {
+          throw new Error("No se pudo confirmar el estado del envio.");
+        }
+      }
+      return accepted ? "accepted" : "failed";
+    }));
+    const sent = outcomes.filter((outcome) => outcome.status === "fulfilled" && outcome.value === "accepted").length;
+    const failed = outcomes.filter((outcome) => outcome.status === "rejected" ||
+      (outcome.status === "fulfilled" && outcome.value === "failed")).length;
+    if (failed > 0) return jsonResponse(503, { sent, failed, attempted: tokens.length });
+    return jsonResponse(200, { sent, attempted: tokens.length });
   } catch (error) {
     console.error("Error enviando aviso push:", error);
     return jsonResponse(500, { error: "No se pudo enviar el aviso." });
