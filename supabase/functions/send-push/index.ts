@@ -115,6 +115,7 @@ async function deliver(
         message: {
           token,
           notification: { title, body },
+          ...(data.event_id ? { android: { notification: { tag: data.event_id } } } : {}),
           data,
         },
       }),
@@ -144,15 +145,17 @@ Deno.serve(async (request: Request) => {
   if (!authResponse.ok) return jsonResponse(401, { error: "Sesion no valida." });
   const caller = await authResponse.json();
 
-  let payload: { event_type?: EventType; reference_id?: string };
+  let payload: { event_type?: EventType; reference_id?: string; contract?: string };
   try {
     payload = await request.json();
   } catch {
     return jsonResponse(400, { error: "Cuerpo JSON invalido." });
   }
+  if (!payload || typeof payload !== "object") return jsonResponse(400, { error: "Evento de aviso no valido." });
   const eventType = payload.event_type;
   const referenceId = payload.reference_id;
-  if (!referenceId || !["contact_request", "contact_response", "message"].includes(eventType ?? "")) {
+  if (typeof referenceId !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(referenceId) ||
+      !["contact_request", "contact_response", "message"].includes(eventType ?? "")) {
     return jsonResponse(400, { error: "Evento de aviso no valido." });
   }
 
@@ -161,7 +164,26 @@ Deno.serve(async (request: Request) => {
     let title = "";
     let body = "";
     let data: Record<string, string>;
-    if (eventType === "contact_request" || eventType === "contact_response") {
+    // El identificador del actor viene de Auth, nunca del cuerpo de la solicitud.
+    const claim = await fetch(`${supabaseUrl}/rest/v1/rpc/chat05_reclamar_push`, {
+      method: "POST",
+      headers: restHeaders(serviceKey),
+      body: JSON.stringify({ p_actor: caller.id, p_evento: eventType, p_referencia: referenceId }),
+    });
+    const decision = await claim.json();
+    if (claim.ok) {
+      if (decision.duplicado === true) return jsonResponse(200, { sent: 0 });
+      recipientId = String(decision.receptor);
+      title = String(decision.titulo);
+      body = "Abre Agro+ para consultar la novedad.";
+      data = { kind: eventType!, chat_id: String(decision.chat_id), event_id: `${eventType}:${referenceId}` };
+      if (decision.request_id) data.request_id = String(decision.request_id);
+    } else if (decision.code !== "PGRST202" || payload.contract === "chat05") {
+      if (decision.code === "42501") return jsonResponse(403, { error: "Evento no autorizado." });
+      if (decision.code === "PGRST202") return jsonResponse(503, { error: "Contrato de avisos pendiente." });
+      throw new Error(`No se pudo reclamar el aviso: ${claim.status}`);
+    } else if (eventType === "contact_request" || eventType === "contact_response") {
+      // Compatibilidad únicamente mientras la firma nueva aún no exista.
       const requests = await getRows(
         supabaseUrl,
         serviceKey,
@@ -172,7 +194,7 @@ Deno.serve(async (request: Request) => {
       const products = await getRows(
         supabaseUrl,
         serviceKey,
-        `productos?id_producto=eq.${encodeURIComponent(String(contactRequest.id_producto))}&select=id_productor,nombre_producto`,
+        `productos?id_producto=eq.${encodeURIComponent(String(contactRequest.id_producto))}&select=id_productor`,
       );
       const product = products[0];
       if (!product) return jsonResponse(404, { error: "Producto no encontrado." });
@@ -184,7 +206,7 @@ Deno.serve(async (request: Request) => {
         }
         recipientId = producerId;
         title = "Nueva solicitud de producto";
-        body = `Un comprador consulto por ${String(product.nombre_producto ?? "tu producto")}.`;
+        body = "Abre Agro+ para consultar la novedad.";
       } else {
         if (caller.id !== producerId || contactRequest.estado_solicitud === "pendiente") {
           return jsonResponse(403, { error: "No puedes emitir este aviso." });
@@ -193,7 +215,7 @@ Deno.serve(async (request: Request) => {
         title = contactRequest.estado_solicitud === "aceptada"
           ? "Aceptaron tu solicitud"
           : "Respondieron tu solicitud";
-        body = `Hay una novedad sobre ${String(product.nombre_producto ?? "tu producto")}.`;
+        body = "Abre Agro+ para consultar la novedad.";
       }
       data = { kind: eventType, request_id: referenceId };
     } else {
@@ -217,7 +239,7 @@ Deno.serve(async (request: Request) => {
       const products = await getRows(
         supabaseUrl,
         serviceKey,
-        `productos?id_producto=eq.${encodeURIComponent(String(chat.id_producto))}&select=id_productor,nombre_producto`,
+        `productos?id_producto=eq.${encodeURIComponent(String(chat.id_producto))}&select=id_productor`,
       );
       const product = products[0];
       if (!product) return jsonResponse(404, { error: "Producto no encontrado." });
@@ -227,7 +249,7 @@ Deno.serve(async (request: Request) => {
       else if (caller.id === producerId) recipientId = buyerId;
       else return jsonResponse(403, { error: "No eres participante de este chat." });
       title = "Nuevo mensaje en Agro+";
-      body = `Tienes un mensaje nuevo sobre ${String(product.nombre_producto ?? "un producto")}.`;
+      body = "Abre Agro+ para consultar la novedad.";
       data = { kind: "message", chat_id: String(message.id_chat) };
     }
 
@@ -245,8 +267,9 @@ Deno.serve(async (request: Request) => {
     const projectId = Deno.env.get("FCM_PROJECT_ID") ?? serviceAccount.project_id;
     if (!projectId) return jsonResponse(503, { error: "Falta el ID del proyecto Firebase." });
     const googleToken = await getGoogleAccessToken(serviceAccount);
-    const results = await Promise.all(tokenRows.map(async (row) =>
-      await deliver(googleToken, projectId, String(row.token), title, body, data)
+    const tokens = [...new Set(tokenRows.map((row) => String(row.token)))];
+    const results = await Promise.all(tokens.map(async (token) =>
+      await deliver(googleToken, projectId, token, title, body, data)
     ));
     const sent = results.filter((response) => response.ok).length;
     if (sent === 0) console.warn("FCM no acepto mensajes para los tokens registrados.");

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/constants/app_routes.dart';
+import '../../../chat/data/models/unified_chat.dart';
+import '../../../chat/data/repositories/contact_requests_repository.dart';
+import '../../../chat/utils/chat_notification_route.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../data/models/profile_notification.dart';
 import '../../data/repositories/profile_notifications_repository.dart';
@@ -158,15 +160,28 @@ class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
                       if (!notification.isRead) {
                         await _markAsRead(notification);
                       }
-                      if (notification.referenceType == 'solicitud_contacto' &&
-                          context.mounted) {
-                        context.go(AppRoutes.contactRequests);
-                      } else if (notification.referenceType == 'chat' &&
-                          notification.referenceId != null &&
-                          context.mounted) {
-                        context.go(
-                          '${AppRoutes.chatList}/${notification.referenceId}',
-                        );
+                      final service = SupabaseService();
+                      final account = service.currentUser?.id;
+                      final isRequest =
+                          notification.referenceType == 'solicitud_contacto';
+                      final route = await chatNotificationRoute(
+                        kind: isRequest
+                            ? 'contact_request'
+                            : notification.referenceType == 'chat'
+                            ? 'message'
+                            : null,
+                        requestId: isRequest ? notification.referenceId : null,
+                        chatId: isRequest ? null : notification.referenceId,
+                        resolveRequest: unifiedChatEnabled
+                            ? ContactRequestsRepository(
+                                supabaseService: service,
+                              ).conversationForRequest
+                            : null,
+                      );
+                      if (context.mounted &&
+                          route != null &&
+                          service.currentUser?.id == account) {
+                        context.go(route);
                       }
                     },
                     leading: Icon(

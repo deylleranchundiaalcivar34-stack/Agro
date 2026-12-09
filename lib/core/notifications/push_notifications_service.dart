@@ -24,6 +24,7 @@ class PushNotificationsService {
   StreamSubscription<RemoteMessage>? _openedSubscription;
   String? _registeredInstallationId;
   bool _initialized = false;
+  final _seenForegroundEvents = <String>{};
 
   bool get _supportsFcm =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -38,13 +39,24 @@ class PushNotificationsService {
     _onTap = onTap;
     _onForegroundNotification = onForegroundNotification;
 
-    _foregroundSubscription = FirebaseMessaging.onMessage.listen(
-      (message) => _onForegroundNotification?.call(message),
-    );
+    _foregroundSubscription = FirebaseMessaging.onMessage.listen((message) {
+      // Un reenvío del proveedor no debe repetir el aviso en primer plano.
+      final eventId = message.data['event_id'];
+      if (eventId is String && eventId.isNotEmpty) {
+        if (!_seenForegroundEvents.add(eventId)) return;
+        if (_seenForegroundEvents.length > 100) {
+          _seenForegroundEvents.remove(_seenForegroundEvents.first);
+        }
+      }
+      _onForegroundNotification?.call(message);
+    });
     _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(
       (message) => _onTap?.call(message.data),
     );
     _authSubscription = _supabase!.authStateChanges.listen((state) {
+      if (state.event == AuthChangeEvent.signedOut) {
+        _seenForegroundEvents.clear();
+      }
       if (state.session != null) unawaited(_registerCurrentDevice());
     });
 
@@ -113,6 +125,7 @@ class PushNotificationsService {
     await _tokenSubscription?.cancel();
     await _foregroundSubscription?.cancel();
     await _openedSubscription?.cancel();
+    _seenForegroundEvents.clear();
     _initialized = false;
   }
 }

@@ -26,6 +26,7 @@ import '../../../profile/data/repositories/public_contact_profile_repository.dar
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
+import '../widgets/direct_purchase_entry.dart';
 import '../viewmodels/products_viewmodel.dart';
 
 /// Carga una publicacion por ID y actualiza su lectura al regresar de la edicion.
@@ -68,7 +69,15 @@ class _ProductDetailViewState extends State<ProductDetailView> {
         }
         final product = snapshot.data;
         if (snapshot.hasError || product == null) {
-          return const Center(child: Text('Este lote no esta disponible.'));
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('Este lote no esta disponible.'),
+                DirectPurchaseEntry(productId: widget.productId),
+              ],
+            ),
+          );
         }
         return _Detail(
           product: product,
@@ -240,6 +249,7 @@ class _DetailState extends State<_Detail> {
             ],
           ),
         ),
+        DirectPurchaseEntry(productId: product.id, product: product),
         if (canContact) _ContactFooter(product: product),
       ],
     );

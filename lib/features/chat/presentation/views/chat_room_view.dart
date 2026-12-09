@@ -12,20 +12,32 @@ import '../../../profile/data/models/public_contact_profile.dart';
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
 import '../../data/models/chat_conversation.dart';
 import '../../data/models/chat_message.dart';
+import '../../data/models/contact_request.dart';
+import '../../data/models/unified_chat.dart';
 import '../../data/repositories/chat_repository.dart';
+import '../../data/repositories/canonical_purchases_repository.dart';
+import '../../data/repositories/contact_requests_repository.dart';
 import '../../data/repositories/chat_typing_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../utils/chat_timestamp_formatter.dart';
+import '../../../products/data/models/direct_purchase.dart';
+import '../widgets/commercial_chat_panel.dart';
+import '../widgets/chat_contact_dialog.dart';
+import '../widgets/conversation_request_card.dart';
+import '../widgets/canonical_purchase_card.dart';
+import '../widgets/unified_negotiation_details.dart';
 
 /// Presenta los mensajes de una conversacion.
 class ChatRoomView extends StatefulWidget {
   const ChatRoomView({
     super.key,
     required this.roomId,
+    this.requestId,
     this.repository,
     this.readOnly = false,
   });
   final String roomId;
+  final String? requestId;
   final ChatRepository? repository;
   final bool readOnly;
 
@@ -51,6 +63,25 @@ class _ChatRoomViewState extends State<ChatRoomView>
   ChatConversation? _chat;
   Map<String, PublicContactProfile> _profiles = const {};
   List<ChatMessage> _messages = const [];
+  // Los marcadores antiguos siguen perteneciendo a su hilo de origen.
+  List<ContactRequest> _requests = const [];
+  List<CanonicalPurchase> _purchases = const [];
+  StreamSubscription<List<CanonicalPurchase>>? _purchaseEvents;
+  final _purchaseRepository = CanonicalPurchasesRepository(SupabaseService());
+  final _respondingPurchases = <String>{};
+  bool _purchasesFailed = false;
+  Map<String, DateTime> _unifiedReads = const {};
+  final _markedThreads = <String, DateTime>{};
+  final _responding = <String>{};
+  String? _shownNotice;
+  bool _unifiedWritable = false;
+  bool get _canWrite =>
+      !widget.readOnly &&
+      _chat != null &&
+      (_chat!.unified == null || _unifiedWritable);
+  late final _requestRepository = ContactRequestsRepository(
+    supabaseService: SupabaseService(),
+  );
   bool _loading = true;
   bool _sending = false;
   bool _sendingImage = false;
@@ -84,14 +115,20 @@ class _ChatRoomViewState extends State<ChatRoomView>
   void didUpdateWidget(covariant ChatRoomView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.roomId != widget.roomId) {
+      _shownNotice = null;
       _draft.clear();
       _draftFocus.unfocus();
       _start();
+    } else if (oldWidget.requestId != widget.requestId) {
+      _shownNotice = null;
+      _focusRequestNotice();
     }
   }
 
   Future<void> _start() async {
     final generation = ++_generation;
+    await _purchaseEvents?.cancel();
+    _purchaseEvents = null;
     await _subscription?.cancel();
     _subscription = null;
     await _readSubscription?.cancel();
@@ -103,14 +140,22 @@ class _ChatRoomViewState extends State<ChatRoomView>
 
     try {
       final cachedChat = _repository.cachedConversation(widget.roomId);
-      final cachedMessages = _orderedMessages(
-        _repository.cachedMessages(widget.roomId),
-      );
+      final cachedMessages = unifiedChatEnabled
+          ? const <ChatMessage>[]
+          : _orderedMessages(_repository.cachedMessages(widget.roomId));
       if (mounted) {
         setState(() {
           _chat = cachedChat;
           _profiles = const {};
           _messages = cachedMessages;
+          _requests = const [];
+          _purchases = const [];
+          _respondingPurchases.clear();
+          _purchasesFailed = false;
+          _unifiedReads = const {};
+          _markedThreads.clear();
+          _responding.clear();
+          _unifiedWritable = false;
           _loading = cachedMessages.isEmpty;
           _remoteTyping = false;
           _participantReadAt = null;
@@ -138,61 +183,93 @@ class _ChatRoomViewState extends State<ChatRoomView>
       if (!mounted || generation != _generation) return;
       setState(() {
         _chat = chat;
+        _unifiedWritable = chat.unified?.canWrite ?? false;
         _profiles = profiles;
         _error = null;
       });
       _publishHeader();
 
       final otherParticipantId = chat.participantId;
-      if (otherParticipantId != null && otherParticipantId.isNotEmpty) {
+      if (chat.unified == null &&
+          otherParticipantId != null &&
+          otherParticipantId.isNotEmpty) {
         _readSubscription = _repository
             .watchReadAt(chat.id, otherParticipantId)
             .listen((readAt) {
               if (!mounted || generation != _generation) return;
               setState(() => _participantReadAt = readAt);
-            });
+            }, onError: (Object _) {});
       }
 
-      _subscription = _repository
-          .watchMessages(widget.roomId)
-          .listen(
-            (incomingMessages) {
-              if (!mounted || generation != _generation) return;
-              final messages = _orderedMessages(incomingMessages);
-              final wasNearLatest = _isNearLatest;
-              final oldIds = _messages.map((message) => message.id).toSet();
-              final newIncoming = messages
-                  .where(
-                    (message) =>
-                        !oldIds.contains(message.id) &&
-                        message.senderId != _repository.currentUserId,
-                  )
-                  .length;
-              setState(() {
-                _messages = messages;
-                _loading = false;
-                _error = null;
-                if (wasNearLatest) {
-                  _unreadNewMessages = 0;
-                } else {
-                  _unreadNewMessages += newIncoming;
+      if (comp01Enabled && chat.unified != null) {
+        _purchaseEvents = _purchaseRepository
+            .watch(_repository.currentUserId, chat.id)
+            .listen(
+              (purchases) {
+                if (!mounted || generation != _generation) return;
+                setState(() {
+                  _purchases = purchases;
+                  _purchasesFailed = false;
+                });
+              },
+              onError: (Object _) {
+                if (mounted && generation == _generation) {
+                  setState(() => _purchasesFailed = true);
                 }
-              });
-              if (wasNearLatest) {
-                _scrollToLatest(animate: false);
-                _markLatestIncomingRead();
+              },
+            );
+      }
+      final stream = chat.unified == null
+          ? _repository.watchMessages(chat.id)
+          : _repository.watchUnified(chat).map((snapshot) {
+              if (mounted && generation == _generation) {
+                final connect = !_unifiedWritable && snapshot.canWrite;
+                _requests = snapshot.requests;
+                _unifiedReads = snapshot.participantReads;
+                _unifiedWritable = snapshot.canWrite;
+                if (connect && !widget.readOnly) _connectTyping(generation);
               }
-            },
-            onError: (Object _) {
-              if (!mounted || generation != _generation) return;
-              setState(() {
-                _loading = false;
-                _error = 'No se pudieron actualizar los mensajes.';
-              });
-            },
-          );
+              return snapshot.messages;
+            });
+      _subscription = stream.listen(
+        (incomingMessages) {
+          if (!mounted || generation != _generation) return;
+          final messages = _orderedMessages(incomingMessages);
+          final wasNearLatest = _isNearLatest;
+          final oldIds = _messages.map((message) => message.id).toSet();
+          final newIncoming = messages
+              .where(
+                (message) =>
+                    !oldIds.contains(message.id) &&
+                    message.senderId != _repository.currentUserId,
+              )
+              .length;
+          setState(() {
+            _messages = messages;
+            _loading = false;
+            _error = null;
+            if (wasNearLatest) {
+              _unreadNewMessages = 0;
+            } else {
+              _unreadNewMessages += newIncoming;
+            }
+          });
+          _focusRequestNotice();
+          if (wasNearLatest) {
+            _scrollToLatest(animate: false);
+            _markLatestIncomingRead();
+          }
+        },
+        onError: (Object _) {
+          if (!mounted || generation != _generation) return;
+          setState(() {
+            _loading = false;
+            _error = 'No se pudieron actualizar los mensajes.';
+          });
+        },
+      );
       // La consulta administrativa no emite eventos de escritura ni de lectura.
-      if (!widget.readOnly) _connectTyping(generation);
+      if (_canWrite) _connectTyping(generation);
     } catch (_) {
       if (mounted && generation == _generation) {
         setState(() {
@@ -205,11 +282,12 @@ class _ChatRoomViewState extends State<ChatRoomView>
 
   void _connectTyping(int generation) {
     final chat = _chat;
-    if (chat == null) return;
+    if (chat == null || _typingService != null) return;
     final service = ChatTypingService(supabaseService: SupabaseService());
     _typingService = service;
     service.connect(
       chatId: chat.id,
+      unified: chat.unified != null,
       onRemoteTyping: (isTyping) {
         if (!mounted || generation != _generation) return;
         _remoteTypingExpiry?.cancel();
@@ -256,14 +334,15 @@ class _ChatRoomViewState extends State<ChatRoomView>
   }
 
   Future<void> _send() async {
-    if (widget.readOnly || _sending || _draft.text.trim().isEmpty) return;
+    if (!_canWrite || _sending || _draft.text.trim().isEmpty) return;
+    final generation = _generation;
     _typingDebounce?.cancel();
     _typingService?.setLocalTyping(false);
     final text = _draft.text;
     setState(() => _sending = true);
     try {
-      final persisted = await _repository.send(widget.roomId, text);
-      if (!mounted) return;
+      final persisted = await _repository.send(_chat!.id, text);
+      if (!mounted || generation != _generation) return;
       _draft.clear();
       setState(() {
         if (!_messages.any((message) => message.id == persisted.id)) {
@@ -310,7 +389,8 @@ class _ChatRoomViewState extends State<ChatRoomView>
   }
 
   Future<void> _attachImage() async {
-    if (widget.readOnly || _sendingImage || _chat == null) return;
+    if (!_canWrite || _sendingImage) return;
+    final generation = _generation;
     try {
       final image = await _imagePicker.pickImage(
         source: ImageSource.gallery,
@@ -318,11 +398,16 @@ class _ChatRoomViewState extends State<ChatRoomView>
         maxWidth: 1600,
         maxHeight: 1600,
       );
-      if (image == null || !mounted) return;
+      if (image == null ||
+          !mounted ||
+          generation != _generation ||
+          !_canWrite) {
+        return;
+      }
       setState(() => _sendingImage = true);
       _typingService?.setLocalTyping(false);
-      final persisted = await _repository.sendImage(widget.roomId, image);
-      if (!mounted) return;
+      final persisted = await _repository.sendImage(_chat!.id, image);
+      if (!mounted || generation != _generation) return;
       setState(() {
         if (!_messages.any((message) => message.id == persisted.id)) {
           _messages = [..._messages, persisted]
@@ -360,7 +445,11 @@ class _ChatRoomViewState extends State<ChatRoomView>
         name: name,
         initial: name.trim().isEmpty ? 'A' : name.trim()[0].toUpperCase(),
         avatarUrl: participant?.avatarUrl ?? chat.participantAvatarUrl,
-        subtitle: _remoteTyping ? 'Esta escribiendo…' : chat.productName,
+        subtitle: _remoteTyping
+            ? 'Está escribiendo…'
+            : chat.unified != null
+            ? 'Conversación privada'
+            : chat.productName,
         onOpenContact: _showContactDetails,
       ),
     );
@@ -376,42 +465,19 @@ class _ChatRoomViewState extends State<ChatRoomView>
     final phone = profile?.whatsappVisible == true
         ? profile?.whatsappPhone
         : chat.participantWhatsAppPhone;
-    await showModalBottomSheet<void>(
+    // El nombre y el botón de información comparten el mismo diálogo.
+    await showDialog<void>(
       context: context,
       useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PublicProfileAvatar(
-              radius: 44,
-              initial: name.trim().isEmpty ? 'A' : name.trim()[0],
-              imageUrl: profile?.avatarUrl ?? chat.participantAvatarUrl,
-            ),
-            const SizedBox(height: 12),
-            Text(name, style: Theme.of(sheetContext).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              'Conversacion por ${chat.productName}',
-              textAlign: TextAlign.center,
-              style: Theme.of(sheetContext).textTheme.bodyMedium
-                  ?.copyWith(color: AppColors.textSecondary),
-            ),
-            if (phone != null && phone.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => _openWhatsApp(phone),
-                  icon: const Icon(Icons.chat_rounded),
-                  label: Text('WhatsApp · $phone'),
-                ),
-              ),
-            ],
-          ],
-        ),
+      barrierDismissible: true,
+      builder: (_) => ChatContactDialog(
+        name: name,
+        avatarUrl: profile?.avatarUrl ?? chat.participantAvatarUrl,
+        subtitle: chat.unified == null
+            ? 'Conversación por ${chat.productName}'
+            : null,
+        phone: phone,
+        onOpenWhatsApp: phone == null ? null : () => _openWhatsApp(phone),
       ),
     );
   }
@@ -442,6 +508,26 @@ class _ChatRoomViewState extends State<ChatRoomView>
     if (widget.readOnly) return;
     if (!_isAppResumed || !_isNearLatest || _chat == null) return;
     final currentUserId = _repository.currentUserId;
+    if (_chat!.unified != null) {
+      for (final entry in latestIncomingByThread(
+        _messages,
+        currentUserId,
+      ).entries) {
+        final last = _markedThreads[entry.key];
+        if (last != null && !entry.value.isAfter(last)) continue;
+        _markedThreads[entry.key] = entry.value;
+        final generation = _generation;
+        unawaited(
+          _repository.markUnifiedRead(entry.key, entry.value).catchError((_) {
+            if (generation == _generation &&
+                _markedThreads[entry.key] == entry.value) {
+              _markedThreads.remove(entry.key);
+            }
+          }),
+        );
+      }
+      return;
+    }
     ChatMessage? latestIncoming;
     for (final message in _messages.reversed) {
       if (message.senderId != currentUserId) {
@@ -494,6 +580,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
       _headerController?.clear();
     }
     _subscription?.cancel();
+    unawaited(_purchaseEvents?.cancel());
     _readSubscription?.cancel();
     unawaited(_typingService?.dispose() ?? Future<void>.value());
     _draft.dispose();
@@ -509,6 +596,8 @@ class _ChatRoomViewState extends State<ChatRoomView>
       top: false,
       child: Column(
         children: [
+          if (commercialNegotiationEnabled && !widget.readOnly && _chat != null)
+            CommercialChatButton(chat: _chat!),
           Expanded(
             child: Stack(
               children: [
@@ -530,7 +619,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
               ],
             ),
           ),
-          if (_error != null && _messages.isNotEmpty)
+          if (_error != null && (_messages.isNotEmpty || _requests.isNotEmpty))
             MaterialBanner(
               content: Text(_error!),
               leading: const Icon(Icons.cloud_off_outlined),
@@ -555,7 +644,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     IconButton(
-                      onPressed: _chat == null || _sendingImage || _sending
+                      onPressed: !_canWrite || _sendingImage || _sending
                           ? null
                           : _attachImage,
                       tooltip: 'Adjuntar imagen',
@@ -574,13 +663,15 @@ class _ChatRoomViewState extends State<ChatRoomView>
                       child: TextField(
                         controller: _draft,
                         focusNode: _draftFocus,
-                        enabled: _chat != null && !_sendingImage,
+                        enabled: _canWrite && !_sendingImage,
                         maxLength: 2000,
                         minLines: 1,
                         maxLines: 4,
                         onChanged: _onDraftChanged,
                         decoration: InputDecoration(
-                          hintText: 'Escribe un mensaje',
+                          hintText: _chat?.unified != null && !_unifiedWritable
+                              ? 'Disponible al aceptar una consulta'
+                              : 'Escribe un mensaje',
                           counterText: '',
                           filled: true,
                           fillColor: AppColors.surface,
@@ -598,7 +689,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
                     ),
                     const SizedBox(width: 8),
                     IconButton.filled(
-                      onPressed: _chat == null || _sending || _sendingImage
+                      onPressed: !_canWrite || _sending || _sendingImage
                           ? null
                           : _send,
                       style: IconButton.styleFrom(
@@ -626,7 +717,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
   );
 
   Widget _buildMessages() {
-    if (_error != null && _messages.isEmpty && !_loading) {
+    if (_error != null && _messages.isEmpty && _requests.isEmpty && !_loading) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -644,7 +735,10 @@ class _ChatRoomViewState extends State<ChatRoomView>
       );
     }
     if (_loading && _messages.isEmpty) return const _ChatRoomSkeleton();
-    if (_messages.isEmpty) {
+    if (_messages.isEmpty &&
+        _requests.isEmpty &&
+        _purchases.isEmpty &&
+        !_purchasesFailed) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -668,6 +762,8 @@ class _ChatRoomViewState extends State<ChatRoomView>
         ),
       );
     }
+
+    if (_chat?.unified != null) return _buildUnifiedTimeline();
 
     final timeline = <_ChatTimelineEntry>[];
     for (var index = 0; index < _messages.length; index++) {
@@ -700,6 +796,218 @@ class _ChatRoomViewState extends State<ChatRoomView>
             : _buildMessage(entry.messageIndex);
       },
     );
+  }
+
+  // Intercala la solicitud persistida con los mensajes sin duplicar sus estados.
+  Widget _buildUnifiedTimeline() {
+    final timeline =
+        <
+            ({
+              DateTime at,
+              int? index,
+              ContactRequest? request,
+              CanonicalPurchase? purchase,
+            })
+          >[
+            for (var index = 0; index < _messages.length; index++)
+              (
+                at: _messages[index].sentAt,
+                index: index,
+                request: null,
+                purchase: null,
+              ),
+            for (final request in _requests)
+              if (request.createdAt != null)
+                (
+                  at: request.createdAt!,
+                  index: null,
+                  request: request,
+                  purchase: null,
+                ),
+            for (final purchase in _purchases)
+              (
+                at: purchase.createdAt,
+                index: null,
+                request: null,
+                purchase: purchase,
+              ),
+          ]
+          ..sort((a, b) {
+            final order = a.at.compareTo(b.at);
+            if (order != 0) return order;
+            final aId =
+                a.request?.id ?? a.purchase?.deal.id ?? _messages[a.index!].id;
+            final bId =
+                b.request?.id ?? b.purchase?.deal.id ?? _messages[b.index!].id;
+            return aId.compareTo(bId);
+          });
+    final items = <Widget>[];
+    DateTime? previous;
+    for (final entry in timeline) {
+      if (previous == null || !_isSameEcuadorianDay(previous, entry.at)) {
+        items.add(_DateDivider(label: _dateDividerLabel(entry.at)));
+      }
+      previous = entry.at;
+      final purchase = entry.purchase;
+      if (purchase != null) {
+        items.add(
+          CanonicalPurchaseCard(
+            key: ValueKey(purchase.deal.id),
+            purchase: purchase,
+            account: _repository.currentUserId,
+            busy: _respondingPurchases.contains(purchase.deal.id),
+            onAction: widget.readOnly
+                ? null
+                : (action) => _respondToPurchase(purchase, action),
+          ),
+        );
+        continue;
+      }
+      final request = entry.request;
+      items.add(
+        request == null
+            ? _buildMessage(entry.index!)
+            : ConversationRequestCard(
+                key: ValueKey(request.id),
+                request: request,
+                responding: _responding.contains(request.id),
+                commercialDetails: neg01Enabled && request.isAccepted
+                    ? UnifiedNegotiationDetails(
+                        request: request,
+                        account: _repository.currentUserId,
+                        readOnly: widget.readOnly,
+                      )
+                    : null,
+                onRespond:
+                    !widget.readOnly &&
+                        request.canRespond(_repository.currentUserId)
+                    ? (accept) => _respondInRoom(request, accept)
+                    : null,
+              ),
+      );
+    }
+    if (_purchasesFailed) {
+      items.add(
+        ListTile(
+          title: const Text('No se pudo actualizar el historial de compras.'),
+          trailing: TextButton(
+            onPressed: _start,
+            child: const Text('Reintentar'),
+          ),
+        ),
+      );
+    }
+    return ListView.builder(
+      controller: _scroll,
+      reverse: true,
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
+      itemCount: items.length,
+      itemBuilder: (_, index) => items[items.length - 1 - index],
+    );
+  }
+
+  // La respuesta comercial opera por su UUID y deja el estado de contacto intacto.
+  Future<void> _respondToPurchase(
+    CanonicalPurchase purchase,
+    String action,
+  ) async {
+    final account = _repository.currentUserId;
+    final id = purchase.deal.id;
+    if (widget.readOnly ||
+        !purchase.actionsFor(account).contains(action) ||
+        !_respondingPurchases.add(id)) {
+      return;
+    }
+    final generation = _generation;
+    setState(() {});
+    try {
+      await _purchaseRepository.respond(account, id, action);
+    } catch (_) {
+      if (mounted && generation == _generation) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No se pudo confirmar. Revisa el estado y la disponibilidad.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _respondingPurchases.remove(id));
+      }
+    }
+  }
+
+  Future<void> _respondInRoom(ContactRequest request, bool accept) async {
+    if (widget.readOnly ||
+        !request.canRespond(_repository.currentUserId) ||
+        !_responding.add(request.id)) {
+      return;
+    }
+    final generation = _generation;
+    setState(() {});
+    try {
+      await _requestRepository.respond(requestId: request.id, accept: accept);
+      final refreshed = await _requestRepository.unifiedRequests(
+        conversationId: request.chatId,
+        includePhotos: true,
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _requests = refreshed;
+        if (accept) _unifiedWritable = true;
+      });
+      if (_canWrite) _connectTyping(generation);
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se pudo confirmar la respuesta. Actualiza la conversación.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _responding.remove(request.id));
+      }
+    }
+  }
+
+  // Los enlaces a solicitudes abren la tarjeta exacta, incluso fuera de pantalla.
+  void _focusRequestNotice() {
+    final id = widget.requestId;
+    if (id == null || _shownNotice == id) return;
+    final request = _requests.where((item) => item.id == id).firstOrNull;
+    if (request == null) return;
+    _shownNotice = id;
+    final generation = _generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _generation || widget.requestId != id) {
+        return;
+      }
+      unawaited(
+        showModalBottomSheet<void>(
+          context: context,
+          useSafeArea: true,
+          isScrollControlled: true,
+          builder: (sheet) => SingleChildScrollView(
+            child: ConversationRequestCard(
+              request: request,
+              onRespond:
+                  !widget.readOnly &&
+                      request.canRespond(_repository.currentUserId)
+                  ? (accept) {
+                      Navigator.of(sheet).pop();
+                      unawaited(_respondInRoom(request, accept));
+                    }
+                  : null,
+            ),
+          ),
+        ),
+      );
+    });
   }
 
   Widget _buildMessage(int index) {
@@ -856,7 +1164,10 @@ class _ChatRoomViewState extends State<ChatRoomView>
   List<ChatMessage> _orderedMessages(Iterable<ChatMessage> messages) {
     // La vista depende de este orden y descarta eventos de otra conversación.
     final scoped = messages
-        .where((message) => message.chatId == widget.roomId)
+        .where(
+          (message) =>
+              _chat?.unified != null || message.chatId == widget.roomId,
+        )
         .toList();
     scoped.sort((a, b) {
       final sentAtOrder = a.sentAt.compareTo(b.sentAt);
@@ -871,9 +1182,12 @@ class _ChatRoomViewState extends State<ChatRoomView>
       ) ==
       index;
 
-  bool _isRead(ChatMessage message) =>
-      _participantReadAt != null &&
-      !_participantReadAt!.isBefore(message.sentAt);
+  bool _isRead(ChatMessage message) {
+    final read = _chat?.unified != null
+        ? _unifiedReads[message.chatId]
+        : _participantReadAt;
+    return read != null && !read.isBefore(message.sentAt);
+  }
 
   bool _isSameEcuadorianDay(DateTime first, DateTime second) {
     final a = first.toUtc().add(const Duration(hours: -5));

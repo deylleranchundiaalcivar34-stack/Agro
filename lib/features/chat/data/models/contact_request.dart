@@ -12,6 +12,11 @@ class ContactRequest {
     required this.status,
     required this.createdAt,
     this.chatId,
+    this.historicalChatId,
+    this.recipientId,
+    this.respondedAt,
+    this.photoUrl,
+    this.isUnified = false,
   });
 
   final String id;
@@ -25,10 +30,20 @@ class ContactRequest {
   final String status;
   final DateTime? createdAt;
   final String? chatId;
+  final String? historicalChatId;
+  final String? recipientId;
+  final DateTime? respondedAt;
+  final String? photoUrl;
+  final bool isUnified;
 
   bool get isPending => status == 'pendiente';
   bool get isAccepted => status == 'aceptada';
   bool get isRejected => status == 'rechazada';
+  bool canRespond(String userId) =>
+      isPending &&
+      (isUnified || recipientId != null
+          ? recipientId == userId
+          : buyerId != userId);
 
   factory ContactRequest.fromMap(Map<String, dynamic> map) {
     final product = map['producto'] as Map<String, dynamic>? ?? const {};
@@ -39,16 +54,25 @@ class ContactRequest {
       id: map['id_solicitud'] as String? ?? '',
       productId: map['id_producto'] as String? ?? '',
       buyerId: map['id_comprador'] as String? ?? '',
-      productName: product['nombre_producto'] as String? ?? 'Producto',
+      productName:
+          (map['producto_nombre_contacto'] ?? product['nombre_producto'])
+              as String? ??
+          'Producto',
       buyerName: name.isEmpty ? 'Comprador de Agro+' : name,
-      productUnit: product['unidad_medida'] as String?,
+      productUnit:
+          (map['unidad_contacto'] ?? product['unidad_medida']) as String?,
       quantity: (map['cantidad_solicitada'] as num?)?.toDouble() ?? 0,
       initialMessage: map['mensaje_inicial'] as String? ?? '',
       status: map['estado_solicitud'] as String? ?? 'pendiente',
       createdAt: map['created_at'] == null
           ? null
           : DateTime.tryParse(map['created_at'] as String),
-      chatId: map['id_chat'] as String?,
+      chatId: (map['id_conversacion'] ?? map['id_chat']) as String?,
+      historicalChatId: map['id_chat_historico'] as String?,
+      recipientId: map['id_destinatario'] as String?,
+      respondedAt: DateTime.tryParse(map['responded_at'] as String? ?? ''),
+      photoUrl: map['foto_url'] as String?,
+      isUnified: map['id_conversacion'] != null,
     );
   }
 

@@ -1,0 +1,122 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/constants/app_colors.dart';
+import '../../../products/presentation/widgets/purchase_amount_format.dart';
+import '../../data/repositories/canonical_purchases_repository.dart';
+import '../../utils/chat_timestamp_formatter.dart';
+
+/// Muestra el precio congelado y las acciones de compra, separadas del contacto.
+class CanonicalPurchaseCard extends StatelessWidget {
+  const CanonicalPurchaseCard({
+    super.key,
+    required this.purchase,
+    required this.account,
+    this.onAction,
+    this.busy = false,
+  });
+  final CanonicalPurchase purchase;
+  final String account;
+  final ValueChanged<String>? onAction;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final proposal = purchase.deal.proposals.single;
+    final photo = purchase.photo;
+    final theme = Theme.of(context).textTheme;
+    final accepted = purchase.deal.status == 'aceptada';
+    final status = switch (purchase.deal.status) {
+      'aceptada' => 'Aceptada',
+      'rechazada' => 'Rechazada',
+      'cancelada' => 'Cancelada',
+      _ => 'Pendiente',
+    };
+    return Card(
+      color: AppColors.surface,
+      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // La etiqueta y la ficha siguen el estilo de las solicitudes de contacto.
+            Chip(label: Text(status)),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (photo != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      photo,
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Icon(Icons.image_not_supported_outlined),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(child: Text(purchase.name, style: theme.titleSmall)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Compra al precio publicado · ${ChatTimestampFormatter.dateTimeLabel(purchase.createdAt)}',
+              style: theme.bodySmall?.copyWith(color: AppColors.textSecondary),
+            ),
+            const Divider(height: 24),
+            Text('Cantidad: ${proposal.quantity} ${proposal.unit.symbol}'),
+            const SizedBox(height: 4),
+            Text(
+              'Precio unitario: ${formatPurchaseAmount(proposal.price)} ${proposal.currency}',
+            ),
+            const SizedBox(height: 10),
+            // El importe persistido se distingue de los datos unitarios.
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.primarySurface,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '${accepted ? 'Total acordado' : 'Total'}: ${formatPurchaseAmount(proposal.total)} ${proposal.currency}',
+                style: theme.titleSmall?.copyWith(color: AppColors.primaryDark),
+              ),
+            ),
+            if (accepted) ...[
+              const SizedBox(height: 8),
+              Text('Acuerdo comercial aceptado', style: theme.labelLarge),
+            ],
+            if (onAction != null)
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final action in purchase.actionsFor(account))
+                    if (action == 'aceptar')
+                      FilledButton(
+                        onPressed: busy ? null : () => onAction!(action),
+                        child: const Text('Aceptar compra'),
+                      )
+                    else
+                      OutlinedButton(
+                        onPressed: busy ? null : () => onAction!(action),
+                        child: Text(
+                          action == 'rechazar'
+                              ? 'Rechazar compra'
+                              : 'Cancelar solicitud',
+                        ),
+                      ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

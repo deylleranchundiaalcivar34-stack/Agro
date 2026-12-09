@@ -5,6 +5,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../products/data/models/agricultural_product.dart';
 import '../../data/models/contact_request.dart';
 import '../../data/repositories/contact_requests_repository.dart';
+import '../../data/models/unified_chat.dart';
 
 /// Recoge la cantidad y el mensaje de una solicitud.
 class ContactRequestFormSheet extends StatefulWidget {
@@ -169,11 +170,17 @@ class _ContactRequestFormSheetState extends State<ContactRequestFormSheet> {
     );
     setState(() => _sending = true);
     try {
-      final request = await widget.repository.create(
-        productId: widget.product.id,
-        quantity: quantity,
-        initialMessage: _messageController.text,
-      );
+      final request = unifiedChatEnabled
+          ? await widget.repository.createWithRetry(
+              productId: widget.product.id,
+              quantity: quantity,
+              initialMessage: _messageController.text,
+            )
+          : await widget.repository.create(
+              productId: widget.product.id,
+              quantity: quantity,
+              initialMessage: _messageController.text,
+            );
       if (mounted) Navigator.pop(context, request);
     } on PostgrestException catch (error) {
       if (!mounted) return;

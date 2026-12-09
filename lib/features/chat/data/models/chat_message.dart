@@ -1,3 +1,5 @@
+import '../../utils/chat_timestamp_formatter.dart';
+
 /// Representa un mensaje de una conversacion.
 class ChatMessage {
   const ChatMessage({
@@ -26,10 +28,12 @@ class ChatMessage {
     String? attachmentUrl,
   }) => ChatMessage(
     id: row['id_mensaje'] as String,
-    chatId: row['id_chat'] as String,
+    chatId: (row['id_conversacion'] ?? row['id_chat']) as String,
     senderId: row['id_remitente'] as String,
-    content: row['contenido'] as String,
-    sentAt: DateTime.parse(row['fecha_hora_envio'] as String),
+    content: row['contenido'] as String? ?? '',
+    sentAt: ChatTimestampFormatter.parseMessageTime(
+      row['fecha_hora_envio'] as String,
+    ),
     contentType: row['tipo_contenido'] as String? ?? 'texto',
     attachmentPath: row['adjunto_ruta'] as String?,
     attachmentUrl: attachmentUrl,

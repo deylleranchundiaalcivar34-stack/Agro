@@ -79,6 +79,8 @@ void main() {
       'fecha_hora_envio': '2026-11-07T12:00:00',
     });
     expect(message.content, 'Hola');
+    expect(message.sentAt, DateTime.utc(2026, 11, 7, 12));
+    expect(message.sentAt.isUtc, isTrue);
     expect(ChatRepository.cleanMessage('  hola  '), 'hola');
     expect(() => ChatRepository.cleanMessage('  '), throwsArgumentError);
   });

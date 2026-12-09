@@ -1,4 +1,6 @@
 import '../../../profile/data/models/public_contact_profile.dart';
+import '../../utils/chat_timestamp_formatter.dart';
+import 'unified_chat.dart';
 
 /// Representa una conversacion y sus datos de presentacion.
 class ChatConversation {
@@ -19,6 +21,7 @@ class ChatConversation {
     this.lastMessageAt,
     this.lastMessageSenderId,
     this.lastMessageContentType,
+    this.unified,
   }) : assert(interestedUserId != null || buyerId != null),
        interestedUserId = interestedUserId ?? buyerId ?? '';
   final String id;
@@ -38,6 +41,7 @@ class ChatConversation {
   final DateTime? lastMessageAt;
   final String? lastMessageSenderId;
   final String? lastMessageContentType;
+  final UnifiedChat? unified;
 
   ChatConversation withProducerAlias(String? alias) => ChatConversation(
     id: id,
@@ -55,10 +59,12 @@ class ChatConversation {
     lastMessageAt: lastMessageAt,
     lastMessageSenderId: lastMessageSenderId,
     lastMessageContentType: lastMessageContentType,
+    unified: unified,
   );
 
   String otherParticipantIdFor(String currentUserId) =>
-      currentUserId == interestedUserId ? producerId ?? '' : interestedUserId;
+      unified?.participantFor(currentUserId) ??
+      (currentUserId == interestedUserId ? producerId ?? '' : interestedUserId);
 
   ChatConversation withParticipant({
     required String participantId,
@@ -84,6 +90,7 @@ class ChatConversation {
     lastMessageAt: lastMessageAt,
     lastMessageSenderId: lastMessageSenderId,
     lastMessageContentType: lastMessageContentType,
+    unified: unified,
   );
 
   factory ChatConversation.fromMap(Map<String, dynamic> row) {
@@ -105,7 +112,9 @@ class ChatConversation {
       lastMessagePreview: latestMessage?['contenido'] as String?,
       lastMessageAt: latestMessage?['fecha_hora_envio'] == null
           ? null
-          : DateTime.tryParse(latestMessage!['fecha_hora_envio'] as String),
+          : ChatTimestampFormatter.parseMessageTime(
+              latestMessage!['fecha_hora_envio'] as String,
+            ),
       lastMessageSenderId: latestMessage?['id_remitente'] as String?,
       lastMessageContentType: latestMessage?['tipo_contenido'] as String?,
     );
