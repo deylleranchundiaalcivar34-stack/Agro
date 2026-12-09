@@ -1,0 +1,314 @@
+{
+  "project": "Agro",
+  "project_ref": "tatxjpawpldvlfsxozxd",
+  "date": "2026-12-09",
+  "production_modified": false,
+  "remote_versions": [
+    {
+      "version": "20261030210826",
+      "name": "security_foundation"
+    },
+    {
+      "version": "20261030211840",
+      "name": "phase0_preorders"
+    },
+    {
+      "version": "20261030213802",
+      "name": "registration_profiles"
+    },
+    {
+      "version": "20261030220422",
+      "name": "remove_public_admin_requests"
+    },
+    {
+      "version": "20261107160013",
+      "name": "public_producer_locations"
+    },
+    {
+      "version": "20261107161259",
+      "name": "chat_unique_realtime"
+    },
+    {
+      "version": "20261108133128",
+      "name": "allow_producer_interest"
+    },
+    {
+      "version": "20261108180000",
+      "name": "chat_authenticated_marketplace_initiation"
+    },
+    {
+      "version": "20261108180259",
+      "name": "restore_chat_participant_roles"
+    },
+    {
+      "version": "20261108190919",
+      "name": "public_chat_contact_profiles_and_typing"
+    },
+    {
+      "version": "20261117120000",
+      "name": "add_legumbres_category"
+    },
+    {
+      "version": "20261118032308",
+      "name": "contact_requests_and_notifications"
+    },
+    {
+      "version": "20261118033120",
+      "name": "show_contact_request_message_in_chat"
+    },
+    {
+      "version": "20261118035024",
+      "name": "product_favorites"
+    },
+    {
+      "version": "20261118041109",
+      "name": "chat_read_receipts_and_images"
+    },
+    {
+      "version": "20261118135349",
+      "name": "unified_profile_private_phone"
+    },
+    {
+      "version": "20261121204148",
+      "name": "add_public_location_admin_fields"
+    },
+    {
+      "version": "20261122040126",
+      "name": "fcm_device_tokens_and_message_notifications"
+    },
+    {
+      "version": "20261202000000",
+      "name": "admin_gestionar_categorias"
+    },
+    {
+      "version": "20261202000001",
+      "name": "admin_eliminar_categoria"
+    },
+    {
+      "version": "20261204000000",
+      "name": "base_inventario"
+    },
+    {
+      "version": "20261204000001",
+      "name": "historial_inventario"
+    },
+    {
+      "version": "20261204000002",
+      "name": "recibo_inventario"
+    },
+    {
+      "version": "20261204182954",
+      "name": "notification_created_at"
+    },
+    {
+      "version": "20261205000001",
+      "name": "ventas_externas"
+    },
+    {
+      "version": "20261205223622",
+      "name": "catalogo_agricola_referencia"
+    },
+    {
+      "version": "20261206221926",
+      "name": "admin_actualizar_mi_perfil"
+    },
+    {
+      "version": "20261206221936",
+      "name": "admin_catalogo_agricola"
+    },
+    {
+      "version": "20261206221939",
+      "name": "admin_estadisticas"
+    },
+    {
+      "version": "20261208000000",
+      "name": "piloto_inventario_basico"
+    },
+    {
+      "version": "20261208000001",
+      "name": "piloto_ventas_externas"
+    },
+    {
+      "version": "20261208000002",
+      "name": "chat_conversaciones_unificadas"
+    },
+    {
+      "version": "20261208000003",
+      "name": "chat_lecturas_y_escritura"
+    },
+    {
+      "version": "20261208000004",
+      "name": "chat_realtime_y_push"
+    },
+    {
+      "version": "20261208000005",
+      "name": "negociacion_canonica"
+    },
+    {
+      "version": "20261208184643",
+      "name": "recorridos_privados"
+    },
+    {
+      "version": "20261209000000",
+      "name": "compra_directa_canonica"
+    }
+  ],
+  "historical": [
+    {
+      "file": "supabase/historico_no_ejecutar/20261105_product_unit.sql",
+      "original_path": "supabase/migrations/20261105_product_unit.sql",
+      "sha256": "a16fd85382d4a76b6bd39af3c18834c74d1ddb89104f51a06167c305e2f5f816",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "804416eecd130a2fc48629ae67675f44f42a9922438b807847f29a76d9f25df5"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261106_product_direct_sale.sql",
+      "original_path": "supabase/migrations/20261106_product_direct_sale.sql",
+      "sha256": "25abd35c2bb4712fd7859980968d3ad29bdef5d082f549c0fcf2436df648440e",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "c03de59db28ccb50cae661c92219a62bd7960e250c63d67a4a89ffb035f17b68"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261106_product_permanent_delete.sql",
+      "original_path": "supabase/migrations/20261106_product_permanent_delete.sql",
+      "sha256": "7ee2b7c3b2488974d6f0ca669d195efe38b9d17cfa6ca4fa1b317dafb5b84063",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "4b8a47241963168de41ffa6f51b2deac6233f430651639d64890317a68e5c1cc"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261107_product_direct_sale_jwt_claims.sql",
+      "original_path": "supabase/migrations/20261107_product_direct_sale_jwt_claims.sql",
+      "sha256": "55de510876d69c9b2534f11c97dce46a26ef8faeca640729984fc6e69ec5b11b",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "b08cf53579ae91a14b6bf76ad839c32cf3037d91eeb0da029db0ed06caed6154"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261108_product_alternative_channels.sql",
+      "original_path": "supabase/migrations/20261108_product_alternative_channels.sql",
+      "sha256": "1db321ca4777cf1f95af0633a856478a64d20b713aeda9b7faf8f68fc335e695",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "4617c8c7e93e24f2fc92ca6ca7c12f3d3c40c2dea88a669911106954b09af9e6"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261112190000_product_initial_phase.sql",
+      "original_path": "supabase/migrations/20261112190000_product_initial_phase.sql",
+      "sha256": "a54c76e358a59edfc31da44c61376fa48bb72e5068dada04e416aefd76ce2098",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "33a2c737334e54247360cffe7f637f7ae2f2722314d7a9b82c5e8e94ec8bf910"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261112_product_organic_utilization.sql",
+      "original_path": "supabase/migrations/20261112_product_organic_utilization.sql",
+      "sha256": "fe27ab298f731afd2d5fae5ed9b2fdb47ddf4d5f9cf4258306642784f121477f",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "234c59b2368e71cce7479932105e08d148db610d0d2223df3d13eac722adf3bb"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261112_product_organic_visibility_permission.sql",
+      "original_path": "supabase/migrations/20261112_product_organic_visibility_permission.sql",
+      "sha256": "404f85173cf7f2dbfbd7c02fb5d60f2aa616f8ff7ccee5596cf85bae6cd12860",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "f7f41b0a34fe0cd433ba181b3abf6979cc69ddbfe512fe94f8d8487f3383a4ce"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261124235959_product_description.sql",
+      "original_path": "supabase/migrations/20261124235959_product_description.sql",
+      "sha256": "906a1877890d3d174cf51292be0a1c210b65d9be742fa6ebee4c1dad042631a5",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "e96558878bf38635deae743f924911808d4d05af89f00d5245515a8b06e4066f"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261125000000_admin_listar_usuarios.sql",
+      "original_path": "supabase/migrations/20261125000000_admin_listar_usuarios.sql",
+      "sha256": "9d9598255371702fad69fd2fbd8a5bd274e30ed767dad74fe99a961d3c571691",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "8c472756f65673a3ddcf7571df3e6735caf03db4d03a9f2874915ec1a239afe5"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261125000001_admin_listar_productos.sql",
+      "original_path": "supabase/migrations/20261125000001_admin_listar_productos.sql",
+      "sha256": "a8fc13fc3310717eb93899d4fc33397907fdfef0e8477b43d45156672ff5f399",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "025db7d618d5f06615559d1aff084fc743e48bcf6c52d22808e39fc9b0421b56"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261127000000_admin_listar_categorias.sql",
+      "original_path": "supabase/migrations/20261127000000_admin_listar_categorias.sql",
+      "sha256": "808d4d489a53f5e55f35421fc223cd3503b97b1aee26a04a8d574c6c05144b91",
+      "status": "objetos_representados_en_produccion_sin_asiento_original",
+      "original_bytes_sha256": "b3d64e3c2dbea74baf009b9866b6b55b8657687ec9e9dff455bcf09a3ff0dad6"
+    },
+    {
+      "file": "supabase/historico_no_ejecutar/20261201000000_seguridad_tipos_usuario.sql",
+      "original_path": "supabase/migrations/20261201000000_seguridad_tipos_usuario.sql",
+      "sha256": "06e1dcf36088c3c3556fe43f4c4afeba7311fc2ec3911b9c483a1ccea6d2b4a0",
+      "status": "propuesta_historica_no_ejecutada",
+      "original_bytes_sha256": "dee485471b750d643764e1b76ce85eb78aa98574417f43f38b6bf67fa815e64d"
+    }
+  ],
+  "recovered": [
+    {
+      "version": "20261204000000",
+      "file": "supabase/migrations/20261204000000_base_inventario.sql",
+      "original_sql_available": false,
+      "status": "marcador_aplicado_no_reproducible_desde_cero",
+      "sha256": "694f1806ebf5368928ff5950d5b39e370a203535572e964c132db75124278207",
+      "original_bytes_sha256": "694f1806ebf5368928ff5950d5b39e370a203535572e964c132db75124278207"
+    },
+    {
+      "version": "20261204000001",
+      "file": "supabase/migrations/20261204000001_historial_inventario.sql",
+      "original_sql_available": false,
+      "status": "marcador_aplicado_no_reproducible_desde_cero",
+      "sha256": "434c44f7996dbed4a9880ca3c9c9a90a61c505f5bcbd21ba264289c8da822f8c",
+      "original_bytes_sha256": "434c44f7996dbed4a9880ca3c9c9a90a61c505f5bcbd21ba264289c8da822f8c"
+    },
+    {
+      "version": "20261204000002",
+      "file": "supabase/migrations/20261204000002_recibo_inventario.sql",
+      "original_sql_available": false,
+      "status": "marcador_aplicado_no_reproducible_desde_cero",
+      "sha256": "80b045fe58cbbfdb419bb0180df7706b9f4a2d645a4750fe11a0c63ba3c4e8ed",
+      "original_bytes_sha256": "80b045fe58cbbfdb419bb0180df7706b9f4a2d645a4750fe11a0c63ba3c4e8ed"
+    },
+    {
+      "version": "20261205000001",
+      "file": "supabase/migrations/20261205000001_ventas_externas.sql",
+      "original_sql_available": false,
+      "status": "marcador_aplicado_no_reproducible_desde_cero",
+      "sha256": "0dbe29938bfdfea3b80262b4b5ed3a4d8635a38078d014d4b54015b834b5e7bd",
+      "original_bytes_sha256": "0dbe29938bfdfea3b80262b4b5ed3a4d8635a38078d014d4b54015b834b5e7bd"
+    },
+    {
+      "version": "20261208000000",
+      "file": "supabase/migrations/20261208000000_piloto_inventario_basico.sql",
+      "original_sql_available": false,
+      "status": "marcador_aplicado_no_reproducible_desde_cero",
+      "sha256": "de14dd9f289a6bf32a7848c99540356caef73b4ee6269399489c70e8bd38f30a",
+      "original_bytes_sha256": "de14dd9f289a6bf32a7848c99540356caef73b4ee6269399489c70e8bd38f30a"
+    },
+    {
+      "version": "20261208000001",
+      "file": "supabase/migrations/20261208000001_piloto_ventas_externas.sql",
+      "original_sql_available": false,
+      "status": "marcador_aplicado_no_reproducible_desde_cero",
+      "sha256": "1153a3826b8f6393b1febcb2a2ec84cd04db1ae9c498907e74371adbff563260",
+      "original_bytes_sha256": "1153a3826b8f6393b1febcb2a2ec84cd04db1ae9c498907e74371adbff563260"
+    }
+  ],
+  "pending": [
+    {
+      "file": "supabase/migrations/20261209174338_reintentos_push_por_dispositivo.sql",
+      "status": "pendiente_no_autorizada_en_produccion"
+    },
+    {
+      "file": "supabase/migrations/20261209185401_avisos_comerciales_y_navegacion.sql",
+      "status": "pendiente_no_autorizada_en_produccion"
+    },
+    {
+      "file": "supabase/migrations/20261209234159_revocar_truncate_roles_aplicacion.sql",
+      "status": "pendiente_no_autorizada_en_produccion"
+    }
+  ],
+  "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git"
+}
