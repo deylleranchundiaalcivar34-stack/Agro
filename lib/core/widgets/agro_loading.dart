@@ -39,41 +39,41 @@ class AgroModuleLoading extends StatelessWidget {
     this.label, {
     super.key,
     this.title,
-    this.animate = false,
+    this.animate = true,
+    this.compact = false,
   });
 
   final String label;
   final String? title;
   final bool animate;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
       padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (title case final heading?) ...[
-            Text(
-              heading,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 20),
-          ],
-          if (animate)
-            AgroLoading(label)
-          else
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: AppColors.textSecondary),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (title case final heading?) ...[
+                Text(
+                  heading,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 20),
+              ],
+              TickerMode(
+                enabled: animate,
+                child: AgroBrandLoading(label, compact: compact),
               ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     ),
   );

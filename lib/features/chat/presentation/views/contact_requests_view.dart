@@ -135,7 +135,9 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
       SafeArea(top: false, child: _buildContent(context));
 
   Widget _buildContent(BuildContext context) {
-    if (_loading) return const AgroModuleLoading('Cargando solicitudes…');
+    if (_loading) {
+      return const AgroModuleLoading('Cargando solicitudes…', compact: true);
+    }
     if (_error != null) {
       return _RequestMessageState(
         icon: Icons.cloud_off_outlined,

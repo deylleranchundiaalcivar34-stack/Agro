@@ -50,4 +50,62 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse);
     },
   );
+  for (final compact in [false, true]) {
+    testWidgets(
+      'el módulo usa la marca y barra compartidas, compacto: $compact',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 568);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                disableAnimations: true,
+                textScaler: TextScaler.linear(1.8),
+              ),
+              child: Scaffold(
+                body: AgroModuleLoading(
+                  'Cargando solicitudes…',
+                  compact: compact,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AgroBrandLoading), findsOneWidget);
+        expect(find.byType(AgroBrandMark), findsOneWidget);
+        expect(find.byType(AgroBrandProgress), findsOneWidget);
+        expect(find.byType(AgroSprout), findsNothing);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+  testWidgets('el indicador detiene la animación al ocultar su módulo', (
+    tester,
+  ) async {
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: active,
+            child: const AgroModuleLoading('Cargando conversaciones…'),
+            builder: (_, enabled, child) =>
+                TickerMode(enabled: enabled, child: child!),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    active.value = false;
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(find.byType(AgroBrandMark), findsOneWidget);
+  });
 }
