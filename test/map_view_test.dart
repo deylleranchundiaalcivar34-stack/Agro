@@ -10,7 +10,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:proyecto_agro/core/behavior/device_features.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
-import 'package:proyecto_agro/core/widgets/agro_loading.dart';
+import 'package:proyecto_agro/core/widgets/agro_brand_loading.dart';
 import 'package:proyecto_agro/features/auth/data/repositories/profile_repository.dart';
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:proyecto_agro/features/map/data/models/public_producer_location.dart';
@@ -350,39 +350,34 @@ void main() {
     expect(find.byIcon(Icons.agriculture), findsNothing);
   });
 
-  testWidgets(
-    'el brote solo se mueve al esperar datos y se quita al responder',
-    (tester) async {
-      final locations = Completer<List<PublicProducerLocation>>();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: MapView(
-            locationRepository: _EmptyLocations(locations.future),
-            productsRepository: _TestProducts(),
-            showTiles: false,
-          ),
+  testWidgets('la marca compacta acompaña los datos sin ocultar el mapa', (
+    tester,
+  ) async {
+    final locations = Completer<List<PublicProducerLocation>>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MapView(
+          locationRepository: _EmptyLocations(locations.future),
+          productsRepository: _TestProducts(),
+          showTiles: false,
         ),
-      );
-      final lift = find.descendant(
-        of: find.byType(AgroLoading),
-        matching: find.byType(AgroLift),
-      );
-      expect(find.text('Cargando el mapa y los productos…'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 180));
-      expect(tester.widget<AgroLift>(lift).progress, 1);
-      await tester.pump(const Duration(milliseconds: 70));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(tester.widget<AgroLift>(lift).progress, lessThan(1));
+      ),
+    );
+    expect(find.text('Cargando productores…'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.byType(AgroBrandLoading), findsOneWidget);
+    expect(find.byType(AgroBrandMark), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 650));
+    expect(find.byType(FlutterMap), findsOneWidget);
 
-      locations.complete([]);
-      await tester.pump();
-      expect(find.byType(AgroLoading), findsNothing);
-      expect(find.textContaining('Aun no hay productores'), findsOneWidget);
-    },
-  );
+    locations.complete([]);
+    await tester.pump();
+    expect(find.byType(AgroBrandLoading), findsNothing);
+    expect(find.textContaining('Aun no hay productores'), findsOneWidget);
+  });
 
   testWidgets(
-    'revela el mapa después de la última tesela visible y los datos',
+    'el mapa permanece visible mientras llegan las teselas y los productores',
     (tester) async {
       final tiles = _ControlledTiles();
       final locations = Completer<List<PublicProducerLocation>>();
@@ -395,8 +390,8 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(FlutterMap), findsNothing);
-      expect(find.byType(AgroModuleLoading), findsOneWidget);
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.byType(AgroBrandLoading), findsOneWidget);
 
       const center = TileCoordinates(72, 129, 8);
       const offscreen = TileCoordinates(69, 129, 8);
@@ -409,22 +404,22 @@ void main() {
       });
       await tester.pump();
       await tester.pump();
-      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.byType(FlutterMap), findsOneWidget);
 
       tiles.pending[center]!.complete(_tileImage());
       await tester.pump();
       await tester.pump();
-      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.byType(FlutterMap), findsOneWidget);
 
       locations.complete([]);
       await tester.pumpAndSettle();
-      expect(find.byType(AgroModuleLoading), findsNothing);
+      expect(find.byType(AgroBrandLoading), findsNothing);
       expect(find.byType(FlutterMap), findsOneWidget);
     },
   );
 
   testWidgets(
-    'si falla una tesela visible mantiene el mapa cubierto y permite reintentar',
+    'si falla una tesela permite usar el mapa y reintentar sin desmontarlo',
     (tester) async {
       final tiles = _ControlledTiles();
       await tester.pumpWidget(
@@ -440,13 +435,16 @@ void main() {
       final failed = tiles.pending[center]!;
       failed.completeError(StateError('Tile unavailable'));
       await tester.pumpAndSettle();
-      expect(find.byType(FlutterMap), findsNothing);
-      expect(find.textContaining('OpenStreetMap'), findsOneWidget);
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(
+        find.text('No se pudo completar el mapa de OpenStreetMap.'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Reintentar'));
       await tester.pump();
       expect(tiles.pending[center], isNot(same(failed)));
-      expect(find.byType(AgroModuleLoading), findsOneWidget);
+      expect(find.byType(AgroBrandLoading), findsOneWidget);
       for (final tile in tiles.pending.values) {
         if (!tile.isCompleted) tile.complete(_tileImage());
       }
@@ -454,4 +452,43 @@ void main() {
       expect(find.byType(FlutterMap), findsOneWidget);
     },
   );
+  testWidgets('el error compacto se adapta a texto grande y conserva el mapa', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final locations = Completer<List<PublicProducerLocation>>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            textScaler: TextScaler.linear(1.8),
+            disableAnimations: true,
+          ),
+          child: MapView(
+            preview: true,
+            showTiles: false,
+            locationRepository: _EmptyLocations(locations.future),
+            productsRepository: _TestProducts(),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final camera = tester
+        .widget<FlutterMap>(find.byType(FlutterMap))
+        .mapController;
+    locations.completeError(Exception('Sin conexión'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reintentar'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(
+      tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController,
+      same(camera),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

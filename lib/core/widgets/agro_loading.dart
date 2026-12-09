@@ -1,8 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
+import 'agro_brand_loading.dart';
 
 /// The same field illustration is used on welcome and while data is loading.
 class AgroSprout extends StatelessWidget {
@@ -80,81 +79,12 @@ class AgroModuleLoading extends StatelessWidget {
   );
 }
 
-/// Shows the current operation immediately and animates only if it stays busy.
-class AgroLoading extends StatefulWidget {
+/// Mantiene la API existente y utiliza el indicador de marca compartido.
+class AgroLoading extends StatelessWidget {
   const AgroLoading(this.label, {super.key});
-
   final String label;
-
   @override
-  State<AgroLoading> createState() => _AgroLoadingState();
-}
-
-class _AgroLoadingState extends State<AgroLoading>
-    with SingleTickerProviderStateMixin {
-  static const _motionDelay = Duration(milliseconds: 220);
-  late final _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 720),
-  );
-  late final _motion = _controller.drive(
-    CurveTween(curve: Curves.easeInOutCubic).chain(Tween(begin: 1.0, end: 0.0)),
-  );
-  Timer? _motionTimer;
-  bool _animate = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final animate =
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
-    if (_animate == animate) return;
-    _animate = animate;
-    if (animate) {
-      _motionTimer = Timer(
-        _motionDelay,
-        () => _controller.repeat(reverse: true),
-      );
-    } else {
-      _motionTimer?.cancel();
-      _controller.reset();
-    }
-  }
-
-  @override
-  void dispose() {
-    _motionTimer?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const mark = AgroSprout(size: 88);
-    final sprout = _animate
-        ? AnimatedBuilder(
-            animation: _motion,
-            builder: (_, child) =>
-                AgroLift(progress: _motion.value, child: child!),
-            child: RepaintBoundary(child: mark),
-          )
-        : mark;
-    final label = Text(
-      widget.label,
-      textAlign: TextAlign.center,
-      style: Theme.of(context).textTheme.bodyMedium
-          ?.copyWith(color: AppColors.textSecondary),
-    );
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [sprout, const SizedBox(height: 16), label],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AgroBrandLoading(label);
 }
 
 class _SproutPainter extends CustomPainter {

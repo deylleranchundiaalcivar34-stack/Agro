@@ -15,70 +15,22 @@ import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/constants/app_durations.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
-import '../../../../core/widgets/agro_loading.dart';
+import '../../../../core/widgets/agro_brand_loading.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/widgets/permission_notice.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../chat/presentation/widgets/contact_producer_button.dart';
 import '../../data/models/ecuador_administrative_catalog.dart';
-import '../../../products/data/models/agricultural_product.dart';
 import '../../../products/data/repositories/products_repository.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
-import '../../data/models/public_producer_location.dart';
 import '../../data/repositories/public_location_repository.dart';
 import '../../data/models/route_preview.dart';
 import '../../data/repositories/route_preview_repository.dart';
 import '../widgets/map_filters_sheet.dart';
+import '../../data/models/producer_map_entry.dart';
+import '../viewmodels/map_producers_viewmodel.dart';
+export '../../data/models/producer_map_entry.dart';
 import '../widgets/map_route_panel.dart';
-
-/// Agrupa los datos de un productor para el mapa.
-class ProducerMapEntry {
-  const ProducerMapEntry(this.location, this.products);
-  final PublicProducerLocation location;
-  final List<AgriculturalProduct> products;
-
-  static List<ProducerMapEntry> fromData(
-    List<PublicProducerLocation> locations,
-    List<AgriculturalProduct> products,
-  ) {
-    final productsByProducer = <String, List<AgriculturalProduct>>{};
-    for (final product in products) {
-      if (!product.isPublished || product.availableQuantity <= 0) continue;
-      (productsByProducer[product.producerId] ??= []).add(product);
-    }
-
-    return locations
-        .map((location) {
-          return ProducerMapEntry(
-            location,
-            productsByProducer[location.producerId] ?? const [],
-          );
-        })
-        .where((entry) => entry.products.isNotEmpty)
-        .toList(growable: false);
-  }
-
-  static List<ProducerMapEntry> withinRadius(
-    List<ProducerMapEntry> entries,
-    LatLng? position,
-    double radiusKm,
-  ) {
-    if (position == null) {
-      return entries;
-    }
-    return entries
-        .where(
-          (entry) =>
-              const Distance().as(
-                LengthUnit.Kilometer,
-                position,
-                LatLng(entry.location.latitude, entry.location.longitude),
-              ) <=
-              radiusKm,
-        )
-        .toList();
-  }
-}
 
 /// Agrupa productores cercanos para su representacion en el mapa.
 class ProducerMapCluster {
@@ -257,7 +209,12 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   final _searchController = TextEditingController();
   MapCamera? _mapCamera;
   int _clusterZoomLevel = 8;
-  List<ProducerMapEntry> _entries = const [];
+  late final _producerData = MapProducersViewModel(
+    locations: _locations,
+    products: _products,
+  );
+  List<ProducerMapEntry> get _entries => _producerData.entries;
+  final _baseWatch = Stopwatch();
   LatLng? _position;
   bool _mapIsActive = false;
   bool _locationAllowed = false;
@@ -268,15 +225,16 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   String? _routeDestination;
   bool _routeLoading = false;
   MapFilters _filters = defaultMapFilters;
-  bool _loading = true;
-  Future<void>? _dataRequest;
-  String? _error;
+  bool get _loading => _producerData.loading;
+  String? get _error => _producerData.error;
   String _query = '';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _producerData.addListener(_producersChanged);
+    _baseWatch.start();
     _useLocation =
         !widget.preview && _features.isEnabled(DeviceFeature.location);
     if (!widget.preview) _features.addListener(_deviceFeaturesChanged);
@@ -301,55 +259,28 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   }
 
   Future<void> _refresh() {
-    if (_tiles == _MapTiles.failed) {
-      setState(() {
-        _tiles = _MapTiles.loading;
-        _tileAttempt++;
-        _tileProvider = _createTileProvider();
-      });
-      _startTileTimeout();
-    }
-    return _load();
+    if (_tiles == _MapTiles.failed) _retryTiles();
+    return _load(force: true);
   }
 
   TileProvider _createTileProvider() =>
       widget.createTileProvider?.call() ?? NetworkTileProvider();
 
-  Future<void> _load() => _dataRequest ??= _loadProducers().whenComplete(() {
-    _dataRequest = null;
-  });
-
-  Future<void> _loadProducers() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final entries = await _fetchProducers().timeout(
-        const Duration(seconds: 12),
-      );
-      if (!mounted) return;
-      setState(() {
-        _entries = entries;
-        _loading = false;
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _error = 'No se pudo cargar el mapa. Intenta de nuevo.';
-          _loading = false;
-        });
-      }
-    }
+  void _producersChanged() {
+    if (mounted) setState(() {});
   }
 
-  Future<List<ProducerMapEntry>> _fetchProducers() async {
-    final locations = await _locations.listPublished();
-    if (locations.isEmpty || !mounted) return const [];
-    final products = await _products.getPublishedProductsForProducers(
-      locations.map((location) => location.producerId),
-    );
-    return ProducerMapEntry.fromData(locations, products);
+  Future<void> _load({bool force = false}) => _producerData.load(force: force);
+
+  void _retryTiles() {
+    setState(() {
+      _tiles = _MapTiles.loading;
+      _tileAttempt++;
+      _tileProvider = _createTileProvider();
+    });
+    _baseWatch.reset();
+    _baseWatch.start();
+    _startTileTimeout();
   }
 
   void _startTileTimeout() {
@@ -400,6 +331,14 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     _visibleTiles.clear();
     _tileCamera = null;
     setState(() => _tiles = result);
+    if (result == _MapTiles.ready) {
+      assert(() {
+        debugPrint(
+          '[Mapa] mosaicos iniciales listos: ${_baseWatch.elapsedMilliseconds} ms',
+        );
+        return true;
+      }());
+    }
   }
 
   @override
@@ -620,27 +559,8 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: height * .5),
           child: route == null
-              ? AgroPanel(
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Row(
-                      children: [
-                        SizedBox.square(
-                          dimension: 20,
-                          child: MediaQuery.disableAnimationsOf(context)
-                              ? const Icon(Icons.route_outlined, size: 20)
-                              : const CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'Calculando ruta…',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              ? const AgroPanel(
+                  child: AgroBrandLoading('Calculando ruta…', compact: true),
                 )
               : MapRoutePanel(
                   key: _routePanelKey,
@@ -1220,6 +1140,8 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     _features.removeListener(_deviceFeaturesChanged);
     _refreshRegistry?.unregister(AppRoutes.map);
     _tileTimeout?.cancel();
+    _producerData.removeListener(_producersChanged);
+    _producerData.dispose();
     _controller.dispose();
     _searchController.dispose();
     super.dispose();
@@ -1227,57 +1149,72 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final error =
-        _error ??
-        (_tiles == _MapTiles.failed
-            ? 'No se pudo cargar el mapa de OpenStreetMap. Intenta de nuevo.'
-            : null);
-    final loading = _loading || _tiles == _MapTiles.loading;
-    final showMap = error == null && !loading;
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          ExcludeFocus(
-            excluding: !showMap,
-            child: Offstage(
-              offstage: !showMap,
-              child: LayoutBuilder(
-                builder: (_, constraints) => _buildMap(constraints.maxHeight),
-              ),
-            ),
-          ),
-          if (error != null)
-            Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: Column(
+      body: LayoutBuilder(
+        builder: (_, constraints) => _buildMap(constraints.maxHeight),
+      ),
+    );
+  }
+
+  Widget? _buildLoadStatus() {
+    final dataError = _error;
+    final tileError = _tiles == _MapTiles.failed;
+    if (dataError == null &&
+        !tileError &&
+        !_loading &&
+        _tiles != _MapTiles.loading) {
+      return null;
+    }
+    final hasError = dataError != null || tileError;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: AppColors.surface,
+        shape: AgroUi.panelShape,
+        elevation: 1,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: hasError
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.cloud_off_outlined,
-                      size: 32,
-                      color: AppColors.primary,
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.cloud_off_outlined,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            tileError
+                                ? 'No se pudo completar el mapa de OpenStreetMap.'
+                                : '$dataError${_entries.isEmpty ? "" : " Se conservan los datos anteriores."}',
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(error, textAlign: TextAlign.center),
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: _refresh,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Reintentar'),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {
+                          if (tileError) _retryTiles();
+                          if (dataError != null) unawaited(_load(force: true));
+                        },
+                        child: const Text('Reintentar'),
+                      ),
                     ),
                   ],
+                )
+              : AgroBrandLoading(
+                  _tiles == _MapTiles.loading
+                      ? 'Cargando mapa base…'
+                      : 'Cargando productores…',
+                  compact: true,
                 ),
-              ),
-            )
-          else if (loading)
-            const AgroModuleLoading(
-              'Cargando el mapa y los productos…',
-              animate: true,
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -1347,6 +1284,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
             ),
           ),
         ),
+        ?_buildLoadStatus(),
       ],
     );
   }
@@ -1500,7 +1438,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           ),
         if (route != null || _routeLoading)
           _buildRouteOverlay(height)
-        else
+        else if (_entries.isNotEmpty || (!_loading && _error == null))
           _buildResultsSheet(visible),
       ],
     );

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_routes.dart';
 import '../../core/widgets/agro_ui.dart';
+import '../../core/widgets/agro_brand_loading.dart';
 import '../auth/presentation/viewmodels/auth_viewmodel.dart';
 
 class SplashView extends StatefulWidget {
@@ -22,12 +23,7 @@ class SplashView extends StatefulWidget {
   State<SplashView> createState() => _SplashViewState();
 }
 
-class _SplashViewState extends State<SplashView>
-    with SingleTickerProviderStateMixin {
-  late final _motion = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  );
+class _SplashViewState extends State<SplashView> {
   @override
   void initState() {
     super.initState();
@@ -44,23 +40,6 @@ class _SplashViewState extends State<SplashView>
         );
       });
     }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _motion.stop();
-      _motion.value = 1;
-    } else {
-      _motion.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _motion.dispose();
-    super.dispose();
   }
 
   @override
@@ -89,28 +68,7 @@ class _SplashViewState extends State<SplashView>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        RepaintBoundary(
-                          child: AnimatedBuilder(
-                            animation: _motion,
-                            child: Image.asset(
-                              'assets/images/logotipo_transparente.png',
-                              width: 112,
-                              height: 112,
-                              fit: BoxFit.contain,
-                              semanticLabel: 'Logotipo de Agro+',
-                            ),
-                            builder: (context, child) => Transform.scale(
-                              scale:
-                                  .98 +
-                                  .02 *
-                                      Curves.easeInOut.transform(_motion.value),
-                              child: Opacity(
-                                opacity: .90 + .10 * _motion.value,
-                                child: child,
-                              ),
-                            ),
-                          ),
-                        ),
+                        const AgroBrandMark(size: 112),
                         const SizedBox(height: 20),
                         FittedBox(
                           fit: BoxFit.scaleDown,
@@ -142,17 +100,7 @@ class _SplashViewState extends State<SplashView>
                             label: const Text('Reintentar'),
                           )
                         else
-                          SizedBox(
-                            width: 160,
-                            child: LinearProgressIndicator(
-                              value: MediaQuery.disableAnimationsOf(context)
-                                  ? .5
-                                  : null,
-                              color: AppColors.primary,
-                              backgroundColor: AppColors.primarySurface,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
+                          const AgroBrandProgress(),
                       ],
                     ),
                   ),
