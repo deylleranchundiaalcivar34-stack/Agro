@@ -21,10 +21,11 @@ class ChatTypingService {
   void connect({
     required String chatId,
     required void Function(bool isTyping) onRemoteTyping,
+    bool unified = false,
   }) {
     _onRemoteTyping = onRemoteTyping;
     final channel = _service.client.channel(
-      'agro-chat:$chatId:typing',
+      '${unified ? 'agro-chat04' : 'agro-chat'}:$chatId:typing',
       opts: const RealtimeChannelConfig(private: true),
     );
     _channel = channel;

@@ -441,6 +441,7 @@ class AppRouter {
                       state: state,
                       child: ChatRoomView(
                         roomId: state.pathParameters['roomId']!,
+                        requestId: state.uri.queryParameters['solicitud'],
                       ),
                     ),
                   ),

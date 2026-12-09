@@ -14,6 +14,10 @@ import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'features/profile/presentation/widgets/biometric_lock_gate.dart';
 import 'core/notifications/push_notifications_service.dart';
+import 'core/network/supabase_service.dart';
+import 'features/chat/data/models/unified_chat.dart';
+import 'features/chat/data/repositories/contact_requests_repository.dart';
+import 'features/chat/utils/chat_notification_route.dart';
 
 class AgroApp extends StatefulWidget {
   const AgroApp({super.key});
@@ -90,13 +94,23 @@ class _AgroAppState extends State<AgroApp> {
         );
       return;
     }
-    if (kind == 'contact_request' || kind == 'contact_response') {
-      _appRouter.router.go(AppRoutes.contactRequests);
-    } else if (kind == 'message') {
-      final chatId = data['chat_id']?.toString();
-      if (chatId != null && chatId.isNotEmpty) {
-        _appRouter.router.go('${AppRoutes.chatList}/$chatId');
-      }
+    unawaited(_openChatNotice(kind, data));
+  }
+
+  Future<void> _openChatNotice(String? kind, Map<String, dynamic> data) async {
+    final service = SupabaseService();
+    final account = service.currentUser?.id;
+    final location = await chatNotificationRoute(
+      kind: kind,
+      chatId: data['chat_id']?.toString(),
+      requestId: data['request_id']?.toString(),
+      resolveRequest: unifiedChatEnabled
+          ? ContactRequestsRepository(supabaseService: service)
+                .conversationForRequest
+          : null,
+    );
+    if (mounted && location != null && service.currentUser?.id == account) {
+      _appRouter.router.go(location);
     }
   }
 

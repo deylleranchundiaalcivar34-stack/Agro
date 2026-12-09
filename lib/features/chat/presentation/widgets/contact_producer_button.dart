@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/constants/app_routes.dart';
 import '../../../products/data/models/agricultural_product.dart';
 import '../../data/models/contact_request.dart';
+import '../../data/models/unified_chat.dart';
 import '../../data/repositories/contact_requests_repository.dart';
 import 'contact_request_form_sheet.dart';
 
@@ -45,6 +48,10 @@ class _ContactProducerButtonState extends State<ContactProducerButton> {
       if (mounted) setState(() => _opening = false);
       final request = await requestFuture;
       if (mounted && request != null) {
+        if (unifiedChatEnabled && request.chatId != null) {
+          context.push('${AppRoutes.chatList}/${request.chatId}');
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(

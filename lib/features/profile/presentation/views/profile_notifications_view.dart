@@ -4,6 +4,10 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
+import '../../../../core/network/supabase_service.dart';
+import '../../../chat/data/models/unified_chat.dart';
+import '../../../chat/data/repositories/contact_requests_repository.dart';
+import '../../../chat/utils/chat_notification_route.dart';
 import '../../../../core/widgets/agro_loading.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../data/models/profile_notification.dart';
@@ -96,13 +100,37 @@ class ProfileNotificationsView extends StatelessWidget {
       }
     }
     if (!context.mounted) return;
-    switch (item.referenceType) {
-      case 'solicitud_contacto':
-        context.go(AppRoutes.contactRequests);
-      case 'chat':
-        if (item.referenceId case final id? when id.isNotEmpty) {
-          context.go('${AppRoutes.chatList}/$id');
-        }
+    if (!unifiedChatEnabled) {
+      switch (item.referenceType) {
+        case 'solicitud_contacto':
+          context.go(AppRoutes.contactRequests);
+        case 'chat':
+          if (item.referenceId case final id? when id.isNotEmpty) {
+            context.go('${AppRoutes.chatList}/$id');
+          }
+      }
+      return;
+    }
+    final service = SupabaseService();
+    final account = service.currentUser?.id;
+    final isRequest = item.referenceType == 'solicitud_contacto';
+    final location = await chatNotificationRoute(
+      kind: isRequest
+          ? 'contact_request'
+          : item.referenceType == 'chat'
+          ? 'message'
+          : null,
+      chatId: item.referenceType == 'chat' ? item.referenceId : null,
+      requestId: isRequest ? item.referenceId : null,
+      resolveRequest: unifiedChatEnabled
+          ? ContactRequestsRepository(supabaseService: service)
+                .conversationForRequest
+          : null,
+    );
+    if (context.mounted &&
+        location != null &&
+        service.currentUser?.id == account) {
+      context.go(location);
     }
   }
 }

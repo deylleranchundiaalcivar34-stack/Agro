@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,7 +11,9 @@ import '../../../../core/network/supabase_service.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
 import '../../data/models/chat_conversation.dart';
+import '../../data/models/unified_chat.dart';
 import '../../data/repositories/chat_repository.dart';
+import '../../data/repositories/chat_realtime.dart';
 import 'contact_requests_view.dart';
 import '../../utils/chat_timestamp_formatter.dart';
 
@@ -37,12 +41,55 @@ class _ChatListViewState extends State<ChatListView> {
   bool _loading = true;
   String? _error;
   bool _showRequests = false;
+  final _search = TextEditingController();
+  StreamSubscription<List<ChatConversation>>? _live;
+
+  // La búsqueda canónica identifica a la persona o el evento reciente.
+  List<ChatConversation> get _visibleChats {
+    final term = _search.text.trim().toLowerCase();
+    if (term.isEmpty) return _chats;
+    return _chats
+        .where(
+          (chat) =>
+              (chat.participantName ?? 'Usuario de Agro+')
+                  .toLowerCase()
+                  .contains(term) ||
+              (chat.lastMessagePreview ?? '').toLowerCase().contains(term),
+        )
+        .toList();
+  }
 
   @override
   void initState() {
     super.initState();
     _showRequests = widget.showRequestsInitially;
-    _load();
+    if (unifiedChatEnabled) {
+      _live =
+          liveChatSnapshots(
+            _repository.watchUnifiedChanges(),
+            _repository.listMine,
+          ).listen(
+            (chats) {
+              if (!mounted) return;
+              setState(() {
+                _chats = chats;
+                _loading = false;
+                _error = null;
+              });
+            },
+            onError: (Object _) {
+              if (!mounted) return;
+              setState(() {
+                _loading = false;
+                if (_chats.isEmpty) {
+                  _error = 'No se pudieron cargar tus conversaciones.';
+                }
+              });
+            },
+          );
+    } else {
+      _load();
+    }
   }
 
   @override
@@ -58,6 +105,8 @@ class _ChatListViewState extends State<ChatListView> {
   @override
   void dispose() {
     _refreshRegistry?.unregister(AppRoutes.chatList);
+    unawaited(_live?.cancel());
+    _search.dispose();
     super.dispose();
   }
 
@@ -121,6 +170,18 @@ class _ChatListViewState extends State<ChatListView> {
             },
           ),
         ),
+        if (unifiedChatEnabled && !_showRequests)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: TextField(
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Buscar conversaciones',
+              ),
+            ),
+          ),
         Expanded(
           child: _showRequests
               ? ContactRequestsView(readOnly: widget.readOnly)
@@ -131,7 +192,12 @@ class _ChatListViewState extends State<ChatListView> {
   );
 
   Widget _buildConversationBody(BuildContext context) =>
-      _loading && _chats.isEmpty
+      _buildFilteredBody(context, _visibleChats);
+
+  Widget _buildFilteredBody(
+    BuildContext context,
+    List<ChatConversation> visible,
+  ) => _loading && _chats.isEmpty
       ? const AgroModuleLoading('Cargando conversaciones…')
       : _error != null
       ? Center(
@@ -177,14 +243,17 @@ class _ChatListViewState extends State<ChatListView> {
             ),
           ),
         )
+      : visible.isEmpty
+      ? const Center(child: Text('No hay conversaciones que coincidan.'))
       : RefreshIndicator(
           onRefresh: _load,
           child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            itemCount: _chats.length,
+            itemCount: visible.length,
             separatorBuilder: (_, _) => const SizedBox(height: AgroUi.gap),
             itemBuilder: (context, index) {
-              final chat = _chats[index];
+              final chat = visible[index];
+              final unified = chat.unified;
               final isInterestedUser =
                   chat.interestedUserId == _repository.currentUserId;
               final participantName = chat.participantName?.trim();
@@ -236,7 +305,7 @@ class _ChatListViewState extends State<ChatListView> {
                             ],
                           ),
                           const SizedBox(height: 5),
-                          AgroTag(chat.productName),
+                          if (unified == null) AgroTag(chat.productName),
                           const SizedBox(height: 5),
                           Row(
                             children: [
@@ -252,6 +321,8 @@ class _ChatListViewState extends State<ChatListView> {
                                 child: Text(
                                   hasMessage
                                       ? '${chat.lastMessageSenderId == _repository.currentUserId ? 'Tú: ' : ''}${preview ?? ''}'
+                                      : unified != null
+                                      ? 'Conversación privada'
                                       : isInterestedUser
                                       ? 'Tu consulta está en esta conversación'
                                       : 'Consulta sobre tu publicación',
@@ -279,7 +350,6 @@ class _ChatListViewState extends State<ChatListView> {
             },
           ),
         );
-
   String _formatMessageTime(DateTime dateTime) {
     return ChatTimestampFormatter.listLabel(dateTime);
   }

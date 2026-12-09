@@ -11,6 +11,8 @@ import '../../data/models/agricultural_category.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/product_name_suggestion.dart';
 import '../../data/models/product_unit.dart';
+import '../../data/models/direct_purchase.dart';
+import 'direct_purchase_viewmodel.dart';
 import '../../data/repositories/products_repository.dart';
 import '../../data/services/product_storage_service.dart';
 import '../../data/services/product_service.dart';
@@ -24,6 +26,50 @@ class ProductsViewModel extends ChangeNotifier {
 
   static const _listTimeout = Duration(seconds: 12);
   final ProductsRepository _productsRepository;
+
+  // El detalle conserva el ámbito de cuenta al abrir y recuperar una solicitud.
+  DirectPurchaseViewModel directPurchaseFor(
+    String account,
+    String productId, {
+    required bool Function() eligibleSession,
+    AgriculturalProduct? product,
+    bool negotiated = false,
+  }) {
+    final service = _productsRepository.directPurchases;
+    return DirectPurchaseViewModel(
+      account: account,
+      productId: productId,
+      product: product,
+      negotiated: negotiated,
+      slot: _productsRepository.purchaseJournal(account, productId),
+      sessionActive: () =>
+          eligibleSession() && account == _productsRepository.currentUserId,
+      readProduct: () => _productsRepository.getProduct(productId),
+      readContact: () => service.contact(productId, account),
+      readProducer: _productsRepository.readPurchaseProducer,
+      send: service.submit,
+      checkReceipt: service.checkReceipt,
+      readNegotiation: service.read,
+    );
+  }
+
+  Future<List<CommercialNegotiation>> readChatNegotiations(
+    String account,
+    String chatId,
+    bool Function() active,
+  ) => _productsRepository.directPurchases.readChat(
+    chatId, () => active() && account == _productsRepository.currentUserId,
+  );
+
+  Future<bool> hasPendingDirectPurchase(String account, String productId) async {
+    try {
+      return account == _productsRepository.currentUserId &&
+          await _productsRepository.purchaseJournal(account, productId).read() != null &&
+          account == _productsRepository.currentUserId;
+    } catch (_) {
+      return false;
+    }
+  }
 
   // Datos en memoria, mensajes y bloqueos utilizados por las pantallas del modulo.
   ProductsStatus _catalogueStatus = ProductsStatus.idle;

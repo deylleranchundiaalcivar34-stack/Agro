@@ -2,6 +2,12 @@
 
 import '../models/product_initial_phase.dart';
 
+import '../services/direct_purchase_service.dart';
+import '../services/direct_purchase_slot.dart';
+import '../services/direct_purchase_pending_platform.dart'
+    if (dart.library.io) '../services/direct_purchase_pending_native.dart';
+import '../../../profile/data/repositories/public_contact_profile_repository.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -44,6 +50,23 @@ class ProductsRepository {
   final SupabaseService _supabaseService;
   final ProductStorageService _storageService;
   String? get currentUserId => _supabaseService.currentUser?.id;
+
+  // La negociación solo reutiliza conversaciones autorizadas; su diario es independiente.
+  late final directPurchases = DirectPurchaseService(_supabaseService);
+
+  DirectPurchaseSlot purchaseJournal(String account, String productId) =>
+      directPurchaseSlot(account, productId);
+
+  Future<String?> readPurchaseProducer(String producerId) async {
+    try {
+      final profiles = await PublicContactProfileRepository(
+        supabaseService: _supabaseService,
+      ).getMany([producerId]);
+      return profiles[producerId]?.displayName;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Delega la transicion en el mismo servicio, sin duplicar escrituras ni historial.
   Future<int> transitionToDirectSale(

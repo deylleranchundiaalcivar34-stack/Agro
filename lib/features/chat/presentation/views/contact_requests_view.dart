@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -8,6 +10,8 @@ import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/models/contact_request.dart';
+import '../../data/models/unified_chat.dart';
+import '../../data/repositories/chat_realtime.dart';
 import '../../data/repositories/contact_requests_repository.dart';
 
 /// Presenta las solicitudes de contacto de la cuenta.
@@ -34,11 +38,44 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
   bool _loading = true;
   String? _error;
   String? _respondingId;
+  StreamSubscription<List<ContactRequest>>? _live;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    if (unifiedChatEnabled) {
+      _live =
+          liveChatSnapshots(
+            ChatRealtime.changes(SupabaseService(), _repository.currentUserId),
+            _repository.listMine,
+          ).listen(
+            (requests) {
+              if (!mounted) return;
+              setState(() {
+                _requests = requests;
+                _loading = false;
+                _error = null;
+              });
+            },
+            onError: (Object _) {
+              if (!mounted) return;
+              setState(() {
+                _loading = false;
+                if (_requests.isEmpty) {
+                  _error = 'No se pudieron cargar las solicitudes.';
+                }
+              });
+            },
+          );
+    } else {
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_live?.cancel());
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -63,7 +100,11 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
   }
 
   Future<void> _respond(ContactRequest request, {required bool accept}) async {
-    if (widget.readOnly || _respondingId != null) return;
+    if (widget.readOnly ||
+        _respondingId != null ||
+        !request.canRespond(_repository.currentUserId)) {
+      return;
+    }
     setState(() => _respondingId = request.id);
     try {
       final chatId = await _repository.respond(
@@ -137,10 +178,10 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
             request: request,
             isBuyer: isBuyer,
             responding: responding,
-            onAccept: widget.readOnly
+            onAccept: widget.readOnly || !request.canRespond(userId)
                 ? null
                 : () => _respond(request, accept: true),
-            onReject: widget.readOnly
+            onReject: widget.readOnly || !request.canRespond(userId)
                 ? null
                 : () => _respond(request, accept: false),
             onOpenChat: request.chatId == null
@@ -254,7 +295,8 @@ class _ContactRequestCard extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: AppColors.textSecondary),
             ),
-          ] else if (request.isAccepted && onOpenChat != null) ...[
+          ] else if ((request.isUnified || request.isAccepted) &&
+              onOpenChat != null) ...[
             const SizedBox(height: 12),
             Align(
               alignment: AlignmentDirectional.centerEnd,

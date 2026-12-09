@@ -10,7 +10,13 @@ import '../../../profile/data/models/public_contact_profile.dart';
 import '../../../profile/data/repositories/public_contact_profile_repository.dart';
 import '../models/chat_conversation.dart';
 import '../models/chat_message.dart';
+import '../models/contact_request.dart';
+import '../models/unified_chat.dart';
+import 'contact_requests_repository.dart';
+import 'chat_realtime.dart';
 import '../../../products/data/services/product_storage_service.dart';
+
+part 'unified_chat_queries.dart';
 
 /// Comunica un fallo de las operaciones de conversacion.
 class ChatFailure implements Exception {
@@ -96,6 +102,11 @@ class ChatRepository {
 
   /// Abre o recupera la conversacion asociada al producto.
   Future<String> openForProduct(String productId) async {
+    if (unifiedChatEnabled) {
+      throw const ChatFailure(
+        'Envía una solicitud para abrir la conversación.',
+      );
+    }
     if (productId.isEmpty) {
       throw const ChatFailure('El producto no es valido.');
     }
@@ -136,6 +147,7 @@ class ChatRepository {
       '$_chatSelect,mensajes(id_remitente,contenido,fecha_hora_envio,tipo_contenido)';
 
   Future<List<ChatConversation>> listMine() async {
+    if (unifiedChatEnabled) return _listUnified();
     final rows = await _service.client
         .from('chats_negociacion')
         .select(_chatListSelect)
@@ -201,6 +213,7 @@ class ChatRepository {
 
   /// Consulta una conversacion accesible para la cuenta.
   Future<ChatConversation?> get(String chatId) async {
+    if (unifiedChatEnabled) return _getUnified(chatId);
     final row = await _service.client
         .from('chats_negociacion')
         .select(_chatSelect)
@@ -307,12 +320,12 @@ class ChatRepository {
       final row = await _service.client
           .from('mensajes')
           .insert({
-            'id_chat': chatId,
+            (unifiedChatEnabled ? 'id_conversacion' : 'id_chat'): chatId,
             'id_remitente': currentUserId,
             'contenido': cleaned,
             'tipo_contenido': 'texto',
           })
-          .select(_messageSelect)
+          .select(unifiedChatEnabled ? _unifiedMessageSelect : _messageSelect)
           .single();
       final persisted = ChatMessage.fromMap(row);
       _sendPush(persisted.id);
@@ -349,13 +362,13 @@ class ChatRepository {
       final row = await _service.client
           .from('mensajes')
           .insert({
-            'id_chat': chatId,
+            (unifiedChatEnabled ? 'id_conversacion' : 'id_chat'): chatId,
             'id_remitente': userId,
             'contenido': 'Foto adjunta',
             'tipo_contenido': 'imagen',
             'adjunto_ruta': path,
           })
-          .select(_messageSelect)
+          .select(unifiedChatEnabled ? _unifiedMessageSelect : _messageSelect)
           .single();
       final persisted = await _decodeMessages([row])
           .then((items) => items.single);
@@ -365,7 +378,7 @@ class ChatRepository {
       _rememberMessages(chatId, cached);
       return persisted;
     } catch (error) {
-      if (uploaded) {
+      if (uploaded && !unifiedChatEnabled) {
         try {
           await storage.remove([path]);
         } on StorageException {
@@ -387,7 +400,11 @@ class ChatRepository {
     try {
       await _service.client.functions.invoke(
         'send-push',
-        body: {'event_type': 'message', 'reference_id': messageId},
+        body: {
+          'event_type': 'message',
+          'reference_id': messageId,
+          if (unifiedChatEnabled) 'contract': 'chat05',
+        },
       );
     } catch (_) {
       // El mensaje ya se guardo; un error push no debe ocultarlo.
