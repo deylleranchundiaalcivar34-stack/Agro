@@ -10,13 +10,19 @@ class ProductNameField extends StatefulWidget {
     required this.controller,
     required this.search,
     required this.enabled,
-    required this.onCategorySelected,
+    required this.onCategoryResolved,
+    required this.onSearchingChanged,
+    required this.onNameChanged,
+    this.onSuggestionSelected,
   });
 
   final TextEditingController controller;
   final ProductNameSearch search;
   final bool enabled;
-  final ValueChanged<int> onCategorySelected;
+  final ValueChanged<int> onCategoryResolved;
+  final ValueChanged<bool> onSearchingChanged;
+  final VoidCallback onNameChanged;
+  final VoidCallback? onSuggestionSelected;
 
   @override
   State<ProductNameField> createState() => _ProductNameFieldState();
@@ -25,6 +31,14 @@ class ProductNameField extends StatefulWidget {
 class _ProductNameFieldState extends State<ProductNameField> {
   final _focusNode = FocusNode();
   String? _optionsQuery;
+  int _requestId = 0;
+  bool _searching = false;
+  String _helper = 'Obligatorio';
+
+  void _setSearching(bool searching) {
+    setState(() => _searching = searching);
+    widget.onSearchingChanged(searching);
+  }
 
   @override
   void dispose() {
@@ -36,9 +50,37 @@ class _ProductNameFieldState extends State<ProductNameField> {
     TextEditingValue value,
   ) async {
     final query = ProductNameSuggestion.normalizeQuery(value.text);
-    final options = await widget.search(query);
-    if (!mounted || _currentQuery != query) return const [];
+    final requestId = ++_requestId;
+    _setSearching(query.length >= 3);
+    List<ProductNameSuggestion> options;
+    var failed = false;
+    try {
+      options = await widget.search(query);
+    } on Exception {
+      options = const [];
+      failed = true;
+    }
+    if (!mounted || requestId != _requestId || _currentQuery != query) {
+      return const [];
+    }
     _optionsQuery = query;
+    _helper = query.length < 3
+        ? 'Obligatorio'
+        : failed
+        ? 'No se pudo consultar. Puedes elegir la categoría manualmente.'
+        : options.isEmpty
+        ? 'Sin coincidencias. Elige la categoría manualmente.'
+        : 'Selecciona una sugerencia para usar su categoría.';
+    _setSearching(false);
+    final exact = options
+        .where(
+          (option) =>
+              ProductNameSuggestion.normalizeQuery(option.name) == query,
+        )
+        .toList();
+    if (exact.length == 1) {
+      widget.onCategoryResolved(exact.single.category.id);
+    }
     return options;
   }
 
@@ -53,21 +95,44 @@ class _ProductNameFieldState extends State<ProductNameField> {
       optionsViewOpenDirection: OptionsViewOpenDirection.mostSpace,
       displayStringForOption: (option) => option.name,
       optionsBuilder: _search,
-      onSelected: (option) => widget.onCategorySelected(option.category.id),
+      onSelected: (option) {
+        ++_requestId;
+        _optionsQuery = _currentQuery;
+        _helper = 'Producto del catálogo agrícola';
+        _setSearching(false);
+        widget.onCategoryResolved(option.category.id);
+        widget.onSuggestionSelected?.call();
+      },
       fieldViewBuilder: (context, controller, focusNode, submit) =>
           TextFormField(
             controller: controller,
             focusNode: focusNode,
             enabled: widget.enabled,
             textCapitalization: TextCapitalization.words,
+            onChanged: (_) => widget.onNameChanged(),
             onFieldSubmitted: (_) {
               if (_optionsQuery == _currentQuery) submit();
             },
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Nombre del producto',
-              helperText: 'Obligatorio',
+              helperText: _searching
+                  ? 'Buscando en el catálogo agrícola…'
+                  : _helper,
+              helperMaxLines: 2,
+              suffixIcon: _searching
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          semanticsLabel: 'Buscando producto',
+                        ),
+                      ),
+                    )
+                  : null,
               hintText: 'Ej. Aguacate Hass',
-              prefixIcon: Icon(Icons.eco_outlined),
+              prefixIcon: const Icon(Icons.eco_outlined),
             ),
             validator: (value) => value == null || value.trim().length < 3
                 ? 'Escribe un nombre de al menos 3 caracteres.'

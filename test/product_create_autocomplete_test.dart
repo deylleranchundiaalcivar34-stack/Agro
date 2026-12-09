@@ -18,6 +18,7 @@ import 'package:proyecto_agro/features/products/data/models/product_unit.dart';
 import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
 import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'package:proyecto_agro/features/products/presentation/views/product_create_view.dart';
+import 'package:proyecto_agro/features/products/presentation/widgets/product_name_field.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'product_delete_test.dart' show DeleteTestSupabase;
@@ -56,6 +57,13 @@ void main() {
             throw http.ClientException('Conexión no disponible');
           }
           response = switch (term) {
+            'mora' => [
+              {
+                'nombre': 'Mora',
+                'id_categoria': 18,
+                'nombre_categoria': 'Frutas',
+              },
+            ],
             'palta' => [
               {
                 'nombre': 'Aguacate',
@@ -132,6 +140,57 @@ void main() {
     expect(requested, ['mora', 'palta', 'mora']);
   });
 
+  testWidgets(
+    'una respuesta antigua no resuelve la categoría ni termina la carga actual',
+    (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      final mora = Completer<List<ProductNameSuggestion>>();
+      final papa = Completer<List<ProductNameSuggestion>>();
+      var searching = false;
+      int? category;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProductNameField(
+              controller: controller,
+              enabled: true,
+              search: (query) => query == 'mora' ? mora.future : papa.future,
+              onSearchingChanged: (value) => searching = value,
+              onNameChanged: () => category = null,
+              onCategoryResolved: (value) => category = value,
+            ),
+          ),
+        ),
+      );
+      final field = find.byType(TextFormField);
+      await tester.enterText(field, 'mora');
+      await tester.pump();
+      await tester.enterText(field, 'papa');
+      await tester.pump();
+      mora.complete(const [
+        ProductNameSuggestion(
+          name: 'Mora',
+          category: AgriculturalCategory(id: 18, name: 'Frutas'),
+        ),
+      ]);
+      await tester.pump();
+      expect(searching, isTrue);
+      expect(category, isNull);
+      papa.completeError(Exception('Sin conexión'));
+      await tester.pumpAndSettle();
+      expect(searching, isFalse);
+      expect(category, isNull);
+      expect(
+        find.text(
+          'No se pudo consultar. Puedes elegir la categoría manualmente.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('sugiere nombre y categoría y admite publicar un nombre manual', (
     tester,
   ) async {
@@ -177,9 +236,28 @@ void main() {
     await tester.pumpAndSettle();
     final name = find.widgetWithText(TextFormField, 'Nombre del producto');
     final category = find.byType(AgroSelectField<int>);
+    await tester.enterText(name, 'Mora');
+    await tester.pump(const Duration(milliseconds: 399));
+    expect(find.text('Buscando en el catálogo agrícola…'), findsOneWidget);
+    expect(tester.widget<AgroSelectField<int>>(category).enabled, isFalse);
+    expect(queries, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
+    expect(queries, ['mora']);
+    expect(
+      find.descendant(of: category, matching: find.text('Frutas')),
+      findsOneWidget,
+    );
+    expect(tester.widget<AgroSelectField<int>>(category).enabled, isFalse);
+    queries.clear();
     await tester.enterText(name, 'pa');
     await tester.pump(const Duration(milliseconds: 450));
     expect(queries, isEmpty);
+    expect(tester.widget<AgroSelectField<int>>(category).enabled, isTrue);
+    expect(
+      find.descendant(of: category, matching: find.text('Frutas')),
+      findsNothing,
+    );
     await tester.enterText(name, ' PÁLTA ');
     await tester.pump(const Duration(milliseconds: 399));
     expect(queries, isEmpty);
@@ -209,6 +287,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Aguacate'), findsNothing);
     expect(queries.last, 'cosecha familiar de ensayo');
+    expect(tester.widget<AgroSelectField<int>>(category).enabled, isTrue);
     await tester.tap(category);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tuberculos').last);

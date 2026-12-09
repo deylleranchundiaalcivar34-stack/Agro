@@ -41,6 +41,8 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   ProductInitialPhase _initialPhase = ProductInitialPhase.preorder;
   ProductUnit? _unit;
   int? _category;
+  bool _searchingProduct = false;
+  bool _categoryFromCatalogue = false;
   XFile? _selectedImage;
   bool _isSelectingImage = false;
   DateTime? _harvest;
@@ -78,7 +80,10 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   /// Evita envios simultaneos, valida los campos y muestra el resultado de la publicacion.
   Future<void> _submit() async {
     final vm = context.read<ProductsViewModel>();
-    if (vm.isSubmitting || vm.publicationRequiresReview || _isSelectingImage) {
+    if (vm.isSubmitting ||
+        vm.publicationRequiresReview ||
+        _isSelectingImage ||
+        _searchingProduct) {
       return;
     }
     // Valida el formulario y delega la publicacion en el ViewModel.
@@ -186,8 +191,17 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   controller: _name,
                   search: vm.searchProductNames,
                   enabled: !vm.isSubmitting,
-                  onCategorySelected: (id) {
-                    setState(() => _category = id);
+                  onNameChanged: () => setState(() {
+                    _category = null;
+                    _categoryFromCatalogue = false;
+                  }),
+                  onSearchingChanged: (searching) =>
+                      setState(() => _searchingProduct = searching),
+                  onCategoryResolved: (id) => setState(() {
+                    _category = id;
+                    _categoryFromCatalogue = true;
+                  }),
+                  onSuggestionSelected: () {
                     context.read<UsageAnalytics?>()?.record(
                       UsageEvent.autocompleteSelected,
                     );
@@ -198,16 +212,25 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   validator: (value) =>
                       value == null ? 'Selecciona una categoría.' : null,
                   initialValue: _category,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Categoría agrícola',
-                    helperText: 'Obligatorio',
-                    prefixIcon: Icon(Icons.category_outlined),
+                    helperText: _searchingProduct
+                        ? 'Esperando el resultado de la búsqueda…'
+                        : _categoryFromCatalogue
+                        ? 'Asignada por el catálogo agrícola'
+                        : 'Obligatorio',
+                    helperMaxLines: 2,
+                    prefixIcon: const Icon(Icons.category_outlined),
                   ),
                   options: [
                     for (final category in vm.categories)
                       AgroSelectOption(category.id, category.name),
                   ],
-                  onChanged: vm.catalogueStatus == ProductsStatus.loading
+                  onChanged:
+                      vm.isSubmitting ||
+                          _searchingProduct ||
+                          _categoryFromCatalogue ||
+                          vm.catalogueStatus == ProductsStatus.loading
                       ? null
                       : (value) => setState(() => _category = value),
                 ),
@@ -292,6 +315,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                 FilledButton.icon(
                   onPressed:
                       vm.isSubmitting ||
+                          _searchingProduct ||
                           _isSelectingImage ||
                           vm.publicationRequiresReview
                       ? null
