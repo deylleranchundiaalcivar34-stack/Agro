@@ -71,60 +71,70 @@ class _SplashViewState extends State<SplashView>
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
-            child: SizedBox(
-              height: constraints.maxHeight.clamp(380.0, double.infinity),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  RepaintBoundary(
-                    child: AnimatedBuilder(
-                      animation: _motion,
-                      child: Image.asset(
-                        'assets/images/logotipo_oficial.png',
-                        width: 112,
-                        height: 112,
-                        fit: BoxFit.contain,
-                        semanticLabel: 'Logotipo de Agro+',
-                      ),
-                      builder: (context, child) => Transform.scale(
-                        scale:
-                            .98 +
-                            .02 * Curves.easeInOut.transform(_motion.value),
-                        child: Opacity(
-                          opacity: .90 + .10 * _motion.value,
-                          child: child,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top:
-                        constraints.maxHeight.clamp(380.0, double.infinity) /
-                            2 +
-                        76,
-                    left: 24,
-                    right: 24,
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 48).clamp(
+                  0,
+                  double.infinity,
+                ),
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: SizedBox(
+                    width: double.infinity,
                     child: Column(
+                      key: const ValueKey('startup-content'),
                       mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Text(
-                          'Agro+',
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(
-                                color: AppColors.primaryDark,
-                                fontWeight: FontWeight.w700,
+                        RepaintBoundary(
+                          child: AnimatedBuilder(
+                            animation: _motion,
+                            child: Image.asset(
+                              'assets/images/logotipo_transparente.png',
+                              width: 112,
+                              height: 112,
+                              fit: BoxFit.contain,
+                              semanticLabel: 'Logotipo de Agro+',
+                            ),
+                            builder: (context, child) => Transform.scale(
+                              scale:
+                                  .98 +
+                                  .02 *
+                                      Curves.easeInOut.transform(_motion.value),
+                              child: Opacity(
+                                opacity: .90 + .10 * _motion.value,
+                                child: child,
                               ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Agro+',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(
+                                  color: AppColors.primaryDark,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Semantics(
                           liveRegion: true,
                           child: Text(
-                            widget.errorMessage ?? 'Preparando tu espacio…',
+                            widget.errorMessage ?? 'Preparando tu espacio...',
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 20),
                         if (widget.errorMessage != null)
                           TextButton.icon(
                             onPressed: widget.onRetry,
@@ -133,7 +143,7 @@ class _SplashViewState extends State<SplashView>
                           )
                         else
                           SizedBox(
-                            width: 120,
+                            width: 160,
                             child: LinearProgressIndicator(
                               value: MediaQuery.disableAnimationsOf(context)
                                   ? .5
@@ -146,7 +156,7 @@ class _SplashViewState extends State<SplashView>
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),

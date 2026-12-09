@@ -121,7 +121,39 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Logotipo de Agro+'), findsOneWidget);
-    expect(find.text('Preparando tu espacio…'), findsOneWidget);
+    expect(find.text('Preparando tu espacio...'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  for (final size in [
+    const Size(320, 568),
+    const Size(390, 844),
+    const Size(800, 600),
+  ]) {
+    testWidgets('la carga queda centrada en $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: SplashView(autoNavigate: false),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final group = tester.getRect(
+        find.byKey(const ValueKey('startup-content')),
+      );
+      expect(group.center.dx, closeTo(size.width / 2, 1));
+      expect(group.center.dy, closeTo(size.height / 2, 1));
+      final title = tester.widget<Text>(find.text('Agro+'));
+      expect(title.maxLines, 1);
+      final bar = tester.getRect(find.byType(LinearProgressIndicator));
+      expect(bar.width, 160);
+      expect(bar.center.dx, closeTo(size.width / 2, 1));
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

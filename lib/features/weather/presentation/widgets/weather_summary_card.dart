@@ -38,7 +38,7 @@ class _WeatherSummaryCardContent extends StatelessWidget {
     final forecast = viewModel.forecast;
     final scale = MediaQuery.textScalerOf(context).scale(1);
     return SizedBox(
-      height: 304 * scale,
+      height: 270 * scale,
       child: AgroPanel(
         child: SingleChildScrollView(
           child: Column(
