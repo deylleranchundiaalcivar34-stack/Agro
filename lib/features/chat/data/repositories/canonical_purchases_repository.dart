@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../products/data/models/direct_purchase.dart';
 import 'chat_realtime.dart';
+import 'commercial_push.dart';
 
 /// Reutiliza la propuesta comercial como versión congelada de la compra.
 class CanonicalPurchase {
@@ -88,6 +90,14 @@ class CanonicalPurchasesRepository {
       _requireAccount(account);
       final result =
           await service.client.rpc('comp01_operar', params: args) as Map;
+      unawaited(
+        sendCommercialPush(
+          service,
+          account,
+          'purchase',
+          args['p_clave'] as String,
+        ),
+      );
       await _clear(storage, key);
       _requireAccount(account);
       return result['id_conversacion'] as String;
@@ -111,17 +121,15 @@ class CanonicalPurchasesRepository {
 
   Future<void> respond(String account, String purchase, String action) async {
     _requireAccount(account);
+    final key = const Uuid().v5(
+      Namespace.url.value,
+      'comp01:$account:$purchase:$action',
+    );
     await service.client.rpc(
       'comp01_operar',
-      params: {
-        'p_accion': action,
-        'p_referencia': purchase,
-        'p_clave': const Uuid().v5(
-          Namespace.url.value,
-          'comp01:$account:$purchase:$action',
-        ),
-      },
+      params: {'p_accion': action, 'p_referencia': purchase, 'p_clave': key},
     );
+    unawaited(sendCommercialPush(service, account, 'purchase', key));
   }
 
   Stream<List<CanonicalPurchase>> watch(String account, String room) =>

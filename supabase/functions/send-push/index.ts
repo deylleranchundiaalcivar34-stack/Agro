@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-type EventType = "contact_request" | "contact_response" | "message";
+type EventType = "contact_request" | "contact_response" | "message" | "negotiation" | "purchase";
 
 type RestRow = Record<string, unknown>;
 
@@ -173,30 +173,34 @@ Deno.serve(async (request: Request) => {
   const eventType = payload.event_type;
   const referenceId = payload.reference_id;
   if (typeof referenceId !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(referenceId) ||
-      !["contact_request", "contact_response", "message"].includes(eventType ?? "")) {
+      !["contact_request", "contact_response", "message", "negotiation", "purchase"].includes(eventType ?? "")) {
     return jsonResponse(400, { error: "Evento de aviso no valido." });
   }
 
   try {
     let recipientId = "";
+    let deliveryReference = referenceId;
     let title = "";
     let body = "";
     let data: Record<string, string>;
     // El identificador del actor viene de Auth, nunca del cuerpo de la solicitud.
-    const claim = await fetch(`${supabaseUrl}/rest/v1/rpc/chat05_autorizar_push_v2`, {
-      method: "POST",
-      headers: restHeaders(serviceKey),
-      body: JSON.stringify({ p_actor: caller.id, p_evento: eventType, p_referencia: referenceId }),
-    });
+    const commercial = eventType === "negotiation" || eventType === "purchase";
+    const claim = await postRpc(supabaseUrl, serviceKey,
+      commercial ? "chat06_autorizar_push" : "chat05_autorizar_push_v2",
+      { p_actor: caller.id, p_evento: eventType, p_referencia: referenceId });
     const decision = await claim.json();
     if (claim.ok) {
       if (decision.duplicado === true) return jsonResponse(200, { sent: 0 });
       recipientId = String(decision.receptor);
+      if (decision.delivery_reference) deliveryReference = String(decision.delivery_reference);
       title = String(decision.titulo);
       body = "Abre Agro+ para consultar la novedad.";
       data = { kind: eventType!, chat_id: String(decision.chat_id), event_id: `${eventType}:${referenceId}` };
+      data.event_id = eventType + ":" + deliveryReference;
       if (decision.request_id) data.request_id = String(decision.request_id);
-    } else if (decision.code !== "PGRST202" || payload.contract === "chat05") {
+      if (decision.purchase_id) data.purchase_id = String(decision.purchase_id);
+      if (decision.negotiation_id) data.negotiation_id = String(decision.negotiation_id);
+    } else if (decision.code !== "PGRST202" || payload.contract === "chat05" || commercial) {
       if (decision.code === "42501") return jsonResponse(403, { error: "Evento no autorizado." });
       if (decision.code === "PGRST202") return jsonResponse(503, { error: "Contrato de avisos pendiente." });
       throw new Error(`No se pudo reclamar el aviso: ${claim.status}`);
@@ -288,7 +292,7 @@ Deno.serve(async (request: Request) => {
     const tokens = [...new Set(tokenRows.map((row) => String(row.token)))];
     const outcomes = await Promise.allSettled(tokens.map(async (token) => {
       const hash = await tokenHash(token);
-      const base = { p_evento: eventType, p_referencia: referenceId, p_hash: hash };
+      const base = { p_evento: eventType, p_referencia: deliveryReference, p_hash: hash };
       const reservation = await postRpc(supabaseUrl, serviceKey, "chat05_reservar_dispositivo_v2", base);
       if (!reservation.ok) throw new Error("No se pudo reservar el envio.");
       const reservationState = await reservation.json();

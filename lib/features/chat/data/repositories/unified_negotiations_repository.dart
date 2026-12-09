@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../products/data/models/direct_purchase.dart';
 import 'chat_realtime.dart';
+import 'commercial_push.dart';
 
 class UnifiedNegotiationsSnapshot {
   UnifiedNegotiationsSnapshot.fromMap(Map<String, dynamic> row)
@@ -73,6 +75,7 @@ class UnifiedNegotiationsRepository {
       'neg01_operar',
       params: {...arguments, 'p_clave': attempt},
     );
+    unawaited(sendCommercialPush(service, account, 'negotiation', attempt));
     try {
       await storage.remove(key);
     } on Exception {
