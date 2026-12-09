@@ -35,11 +35,15 @@ class ChatRoomView extends StatefulWidget {
     super.key,
     required this.roomId,
     this.requestId,
+    this.purchaseId,
+    this.negotiationId,
     this.repository,
     this.readOnly = false,
   });
   final String roomId;
   final String? requestId;
+  final String? purchaseId;
+  final String? negotiationId;
   final ChatRepository? repository;
   final bool readOnly;
 
@@ -121,9 +125,12 @@ class _ChatRoomViewState extends State<ChatRoomView>
       _draft.clear();
       _draftFocus.unfocus();
       _start();
-    } else if (oldWidget.requestId != widget.requestId) {
+    } else if (oldWidget.requestId != widget.requestId ||
+        oldWidget.purchaseId != widget.purchaseId ||
+        oldWidget.negotiationId != widget.negotiationId) {
       _shownNotice = null;
       _focusRequestNotice();
+      _focusPurchaseNotice();
     }
   }
 
@@ -213,6 +220,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
                   _purchases = purchases;
                   _purchasesFailed = false;
                 });
+                _focusPurchaseNotice();
               },
               onError: (Object _) {
                 if (mounted && generation == _generation) {
@@ -982,6 +990,39 @@ class _ChatRoomViewState extends State<ChatRoomView>
     }
   }
 
+  void _focusPurchaseNotice() {
+    final id = widget.purchaseId;
+    if (id == null || _shownNotice == id) return;
+    final purchase = _purchases.where((item) => item.deal.id == id).firstOrNull;
+    if (purchase == null) return;
+    _shownNotice = id;
+    final generation = _generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _generation || widget.purchaseId != id) {
+        return;
+      }
+      unawaited(
+        showModalBottomSheet<void>(
+          context: context,
+          useSafeArea: true,
+          isScrollControlled: true,
+          builder: (sheet) => SingleChildScrollView(
+            child: CanonicalPurchaseCard(
+              purchase: purchase,
+              account: _repository.currentUserId,
+              onAction: widget.readOnly
+                  ? null
+                  : (action) {
+                      Navigator.of(sheet).pop();
+                      unawaited(_respondToPurchase(purchase, action));
+                    },
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
   // Los enlaces a solicitudes abren la tarjeta exacta, incluso fuera de pantalla.
   void _focusRequestNotice() {
     final id = widget.requestId;
@@ -1002,6 +1043,14 @@ class _ChatRoomViewState extends State<ChatRoomView>
           builder: (sheet) => SingleChildScrollView(
             child: ConversationRequestCard(
               request: request,
+              commercialDetails: neg01Enabled && request.isAccepted
+                  ? UnifiedNegotiationDetails(
+                      request: request,
+                      account: _repository.currentUserId,
+                      readOnly: widget.readOnly,
+                      negotiationId: widget.negotiationId,
+                    )
+                  : null,
               onRespond:
                   !widget.readOnly &&
                       request.canRespond(_repository.currentUserId)

@@ -18,11 +18,13 @@ class UnifiedNegotiationDetails extends StatefulWidget {
     required this.request,
     required this.account,
     required this.readOnly,
+    this.negotiationId,
   });
 
   final ContactRequest request;
   final String account;
   final bool readOnly;
+  final String? negotiationId;
 
   @override
   State<UnifiedNegotiationDetails> createState() =>
@@ -244,7 +246,10 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
             child: const Text('Proponer condiciones'),
           ),
         if (snapshot != null)
-          for (final deal in snapshot.negotiations)
+          for (final deal in snapshot.negotiations.where(
+            (deal) =>
+                widget.negotiationId == null || deal.id == widget.negotiationId,
+          ))
             CommercialProposalHistory(
               deal: deal,
               account: widget.account,

@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_routes.dart';
 import '../widgets/product_phase_section.dart';
+import '../widgets/product_delete_button.dart';
+import '../widgets/product_permanent_delete_button.dart';
 import '../widgets/organic_recommendations.dart';
 import '../widgets/product_scaffold.dart';
 import '../widgets/product_photo_gallery.dart';
@@ -603,6 +605,21 @@ class _OwnerActions extends StatelessWidget {
         onPressed: isSubmitting ? null : onQuantity,
         icon: const Icon(Icons.inventory_2_outlined),
         label: const Text('Actualizar cantidad'),
+      ),
+      const SizedBox(height: 8),
+      ProductDeleteButton(
+        product: product,
+        onDeleted: () => context.go(AppRoutes.products),
+      ),
+      const SizedBox(height: 8),
+      ProductPermanentDeleteButton(
+        product: product,
+        busy: isSubmitting,
+        onConfirmed: (name) => context
+            .read<ProductsViewModel>()
+            .permanentlyDeleteProduct(product.id, name),
+        errorMessage: () => context.read<ProductsViewModel>().errorMessage,
+        onDeleted: () => context.go(AppRoutes.products),
       ),
       const SizedBox(height: 8),
       const _Notice(

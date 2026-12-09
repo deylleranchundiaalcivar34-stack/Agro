@@ -84,7 +84,9 @@ class _AgroAppState extends State<AgroApp> {
     if (auth.selectedRole == UserRole.admin &&
         (kind == 'contact_request' ||
             kind == 'contact_response' ||
-            kind == 'message')) {
+            kind == 'message' ||
+            kind == 'negotiation' ||
+            kind == 'purchase')) {
       _scaffoldMessengerKey.currentState
         ?..hideCurrentSnackBar()
         ..showSnackBar(
@@ -94,16 +96,25 @@ class _AgroAppState extends State<AgroApp> {
         );
       return;
     }
-    unawaited(_openChatNotice(kind, data));
+    unawaited(
+      _openChatNotice(kind, data).catchError((Object error) {
+        debugPrint('Agro+ no pudo abrir el aviso: $error');
+      }),
+    );
   }
 
   Future<void> _openChatNotice(String? kind, Map<String, dynamic> data) async {
+    await _auth.initialLoad;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_auth.isAuthenticated) return;
     final service = SupabaseService();
     final account = service.currentUser?.id;
     final location = await chatNotificationRoute(
       kind: kind,
       chatId: data['chat_id']?.toString(),
       requestId: data['request_id']?.toString(),
+      purchaseId: data['purchase_id']?.toString(),
+      negotiationId: data['negotiation_id']?.toString(),
       resolveRequest: unifiedChatEnabled
           ? ContactRequestsRepository(supabaseService: service)
                 .conversationForRequest

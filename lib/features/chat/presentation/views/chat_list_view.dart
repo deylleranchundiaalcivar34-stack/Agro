@@ -306,6 +306,12 @@ class _ChatListViewState extends State<ChatListView> {
                           ),
                           const SizedBox(height: 5),
                           if (unified == null) AgroTag(chat.productName),
+                          if (unified != null && unified.pending > 0)
+                            Text(
+                              unified.pending == 1
+                                  ? '1 consulta pendiente'
+                                  : '${unified.pending} consultas pendientes',
+                            ),
                           const SizedBox(height: 5),
                           Row(
                             children: [
@@ -340,6 +346,16 @@ class _ChatListViewState extends State<ChatListView> {
                       ),
                     ),
                     const SizedBox(width: 4),
+                    if (unified != null && unified.unread > 0) ...[
+                      Badge(
+                        label: Text(unified.unread.toString()),
+                        child: const Icon(
+                          Icons.mark_chat_unread_outlined,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     const Icon(
                       Icons.chevron_right_rounded,
                       color: AppColors.textSecondary,

@@ -209,6 +209,7 @@ void main() {
     expect(messages.last.arguments['name'], contains('-references-'));
     expect(messages.last.arguments['name'], endsWith('.csv'));
     expect(messages.last.arguments['mimeType'], AdminReportFormat.csv.mimeType);
+    debugDefaultTargetPlatformOverride = null;
   });
 }
 

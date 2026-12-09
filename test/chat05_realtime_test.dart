@@ -61,6 +61,35 @@ void main() {
       const conversation = 'c0000000-0000-0000-0000-000000000000';
       const request = 'd0000000-0000-0000-0000-000000000000';
       expect(
+        await chatNotificationRoute(
+          kind: 'negotiation',
+          requestId: request,
+          resolveRequest: (_) async => conversation,
+        ),
+        '/chat/$conversation?solicitud=$request',
+      );
+      expect(
+        await chatNotificationRoute(
+          kind: 'purchase',
+          chatId: conversation,
+          purchaseId: 'compra-1',
+        ),
+        '/chat/$conversation?compra=compra-1',
+      );
+      expect(
+        await chatNotificationRoute(
+          kind: 'negotiation',
+          requestId: request,
+          negotiationId: 'negociacion-1',
+          resolveRequest: (_) async => conversation,
+        ),
+        '/chat/$conversation?solicitud=$request&negociacion=negociacion-1',
+      );
+      expect(
+        await chatNotificationRoute(kind: 'purchase', chatId: conversation),
+        isNull,
+      );
+      expect(
         await chatNotificationRoute(kind: 'message', chatId: 'hilo-historico'),
         '/chat/hilo-historico',
       );

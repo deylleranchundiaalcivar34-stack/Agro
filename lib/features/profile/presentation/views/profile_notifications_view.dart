@@ -113,6 +113,44 @@ class ProfileNotificationsView extends StatelessWidget {
     }
     final service = SupabaseService();
     final account = service.currentUser?.id;
+    if (item.referenceType == 'purchase' ||
+        item.referenceType == 'negotiation') {
+      try {
+        final target = await service.client.rpc(
+          'chat06_resolver_aviso',
+          params: {
+            'p_tipo': item.referenceType,
+            'p_referencia': item.referenceId,
+          },
+        );
+        if (target is! Map) throw StateError('Aviso no disponible.');
+        final destination = await chatNotificationRoute(
+          kind: item.referenceType,
+          chatId: target['chat_id'] as String?,
+          requestId: target['request_id'] as String?,
+          purchaseId: target['purchase_id'] as String?,
+          negotiationId: target['negotiation_id'] as String?,
+          resolveRequest: ContactRequestsRepository(supabaseService: service)
+              .conversationForRequest,
+        );
+        if (context.mounted &&
+            destination != null &&
+            service.currentUser?.id == account) {
+          context.go(destination);
+        }
+      } catch (_) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'No se pudo abrir esta operación. Intenta de nuevo.',
+              ),
+            ),
+          );
+        }
+      }
+      return;
+    }
     final isRequest = item.referenceType == 'solicitud_contacto';
     final location = await chatNotificationRoute(
       kind: isRequest
