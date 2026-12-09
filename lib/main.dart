@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -18,6 +20,9 @@ import 'features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'features/products/data/repositories/products_repository.dart';
 import 'features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'features/splash/splash_view.dart';
+import 'features/splash/startup_viewmodel.dart';
+import 'features/home/presentation/viewmodels/home_viewmodel.dart';
+import 'core/theme/app_theme.dart';
 import 'features/profile/data/services/local_biometric_lock.dart';
 import 'features/profile/data/repositories/profile_notifications_repository.dart';
 import 'features/profile/presentation/viewmodels/profile_notifications_viewmodel.dart';
@@ -27,14 +32,6 @@ import 'core/notifications/push_notifications_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    try {
-      await Firebase.initializeApp();
-      FirebaseMessaging.onBackgroundMessage(agroFcmBackgroundHandler);
-    } catch (error) {
-      debugPrint('Agro+ inicia sin Firebase Push: $error');
-    }
-  }
   SystemChrome.setSystemUIOverlayStyle(AgroUi.lightSystemBars);
 
   runApp(const _AgroBootstrap());
@@ -49,124 +46,150 @@ class _AgroBootstrap extends StatefulWidget {
 
 class _AgroBootstrapState extends State<_AgroBootstrap> {
   AuthViewModel? _authViewModel;
-  Object? _startupError;
+  late final StartupViewModel _startup;
+  ProductsViewModel? _products;
+  HomeViewModel? _home;
+  Future<void>? _services;
+  Future<void> _initializeServices() =>
+      _services ??= _loadServices().catchError((Object error) {
+        _services = null;
+        throw error;
+      });
+  Future<void> _loadServices() async {
+    final firebase = () async {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await Firebase.initializeApp();
+          FirebaseMessaging.onBackgroundMessage(agroFcmBackgroundHandler);
+        } catch (error) {
+          debugPrint('Agro+ inicia sin Firebase Push: $error');
+        }
+      }
+    }();
+    await Future.wait([
+      dotenv.load(fileName: '.env'),
+      DeviceFeatures.instance.load(),
+    ]);
+    await Supabase.initialize(
+      url: dotenv.env['SUPABASE_URL']!,
+      // ignore: deprecated_member_use
+      anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
+    );
+    await firebase;
+  }
+
+  Future<void> _restoreSession() async {
+    final service = SupabaseService();
+    final auth = _authViewModel ??= AuthViewModel(
+      supabaseService: service,
+      profileRepository: ProfileRepository(supabaseService: service),
+    );
+    await auth.restoreSession();
+    if (auth.status == AuthStatus.error) {
+      throw StateError('Perfil no disponible');
+    }
+  }
+
+  Future<void> _prepareHome() async {
+    if (!mounted) return;
+    final auth = _authViewModel!;
+    _products ??= ProductsViewModel(
+      productsRepository: ProductsRepository(
+        supabaseService: SupabaseService(),
+      ),
+    );
+    if (!auth.isAuthenticated || auth.isVerifiedAdministrator) return;
+    _home ??= HomeViewModel(supabaseService: SupabaseService());
+    await _products!.loadCatalogue(timeout: const Duration(seconds: 8));
+  }
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _initialize());
-  }
-
-  Future<void> _initialize() async {
-    final startupWatch = Stopwatch()..start();
-    try {
-      await Future.wait([
-        dotenv.load(fileName: '.env'),
-        DeviceFeatures.instance.load(),
-      ]);
-      await Supabase.initialize(
-        url: dotenv.env['SUPABASE_URL']!,
-        // ignore: deprecated_member_use
-        anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
-      );
-      final service = SupabaseService();
-      final auth = AuthViewModel(
-        supabaseService: service,
-        profileRepository: ProfileRepository(supabaseService: service),
-      );
-      await auth.initialLoad;
-      if (kProfileMode) {
-        debugPrint(
-          'Agro+ servicios y perfil: ${startupWatch.elapsedMilliseconds} ms',
-        );
-      }
-      if (!mounted) {
-        auth.dispose();
-        return;
-      }
-      setState(() => _authViewModel = auth);
-    } catch (error) {
-      if (mounted) setState(() => _startupError = error);
-    }
+    _startup = StartupViewModel(
+      initialize: _initializeServices,
+      restoreSession: _restoreSession,
+      prepareHome: _prepareHome,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_startup.start());
+    });
   }
 
   @override
   void dispose() {
+    _startup.dispose();
+    _products?.dispose();
+    _home?.dispose();
     _authViewModel?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_startupError != null) {
-      return MaterialApp(
-        home: Scaffold(
-          backgroundColor: AppColors.background,
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('No se pudo iniciar Agro+.'),
-                TextButton(
-                  onPressed: () {
-                    setState(() => _startupError = null);
-                    _initialize();
-                  },
-                  child: const Text('Reintentar'),
+    return ListenableBuilder(
+      listenable: _startup,
+      builder: (context, _) {
+        if (_startup.status != StartupStatus.ready) {
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.lightTheme,
+            home: SplashView(
+              autoNavigate: false,
+              errorMessage: _startup.errorMessage,
+              onRetry: () => _startup.start(),
+            ),
+          );
+        }
+        final auth = _authViewModel!;
+        return ColoredBox(
+          color: AppColors.background,
+          child: MultiProvider(
+            key: const ValueKey('app'),
+            providers: [
+              ChangeNotifierProvider<AuthViewModel>.value(value: auth),
+              ChangeNotifierProvider(
+                create: (_) => UsageAnalytics.firebase()..restore(),
+              ),
+              ChangeNotifierProvider(create: (_) => LocalBiometricLock()),
+              ChangeNotifierProxyProvider<
+                AuthViewModel,
+                ProfileNotificationsViewModel
+              >(
+                create: (_) => ProfileNotificationsViewModel(
+                  ProfileNotificationsRepository(
+                    supabaseService: SupabaseService(),
+                  ),
                 ),
-              ],
+                update: (_, auth, inbox) =>
+                    inbox!..setAccount(auth.currentUser?.id),
+              ),
+              ChangeNotifierProvider(
+                create: (_) => FavoritesViewModel(
+                  repository: FavoritesRepository(
+                    supabaseService: SupabaseService(),
+                  ),
+                ),
+              ),
+              ChangeNotifierProvider<ProductsViewModel>.value(
+                value: _products!,
+              ),
+              if (_home != null)
+                ChangeNotifierProvider<HomeViewModel>.value(value: _home!),
+            ],
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration:
+                  MediaQueryData.fromView(View.of(context)).disableAnimations
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              child: const AgroApp(),
+              builder: (_, value, child) =>
+                  Opacity(opacity: value, child: child),
             ),
           ),
-        ),
-      );
-    }
-    final auth = _authViewModel;
-    return ColoredBox(
-      color: AppColors.background,
-      child: auth == null
-          ? MaterialApp(
-              key: const ValueKey('brand'),
-              debugShowCheckedModeBanner: false,
-
-              home: const SplashView(autoNavigate: false),
-            )
-          : MultiProvider(
-              key: const ValueKey('app'),
-              providers: [
-                ChangeNotifierProvider<AuthViewModel>.value(value: auth),
-                ChangeNotifierProvider(
-                  create: (_) => UsageAnalytics.firebase()..restore(),
-                ),
-                ChangeNotifierProvider(create: (_) => LocalBiometricLock()),
-                ChangeNotifierProxyProvider<
-                  AuthViewModel,
-                  ProfileNotificationsViewModel
-                >(
-                  create: (_) => ProfileNotificationsViewModel(
-                    ProfileNotificationsRepository(
-                      supabaseService: SupabaseService(),
-                    ),
-                  ),
-                  update: (_, auth, inbox) =>
-                      inbox!..setAccount(auth.currentUser?.id),
-                ),
-                ChangeNotifierProvider(
-                  create: (_) => FavoritesViewModel(
-                    repository: FavoritesRepository(
-                      supabaseService: SupabaseService(),
-                    ),
-                  ),
-                ),
-                ChangeNotifierProvider(
-                  create: (_) => ProductsViewModel(
-                    productsRepository: ProductsRepository(
-                      supabaseService: SupabaseService(),
-                    ),
-                  ),
-                ),
-              ],
-              child: const AgroApp(),
-            ),
+        );
+      },
     );
   }
 }

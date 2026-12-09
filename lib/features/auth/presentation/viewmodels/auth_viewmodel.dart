@@ -100,7 +100,6 @@ class AuthViewModel extends ChangeNotifier {
       _profile?.id == _supabaseService.currentUser?.id;
   bool get isVerifiedAdministrator => isAuthenticated && _hasAdminProfile;
 
-
   void setRole(UserRole role) {
     if (_hasAdminProfile || role == UserRole.admin) return;
     _selectedRole = role;
@@ -344,6 +343,13 @@ class AuthViewModel extends ChangeNotifier {
       return;
     }
 
+    // La recuperación de token no vuelve a consultar un perfil ya verificado.
+    if ((state.event == AuthChangeEvent.initialSession ||
+            state.event == AuthChangeEvent.tokenRefreshed) &&
+        isAuthenticated &&
+        _profile?.id == state.session!.user.id) {
+      return;
+    }
     _hydrateAuthenticatedUser(state.session!.user);
   }
 
@@ -364,6 +370,29 @@ class AuthViewModel extends ChangeNotifier {
     return completion.future;
   }
 
+  /// Comparte la recuperación inicial y permite reintentar sin cerrar sesión.
+  Future<void> restoreSession() async {
+    final user = _supabaseService.currentUser;
+    if (user != null && !isAuthenticated) await _hydrateAuthenticatedUser(user);
+  }
+
+  Future<void> _loadAvatar(String userId, int request) async {
+    try {
+      final avatar = await _profileRepository
+          .getAvatarUrl(userId)
+          .timeout(const Duration(seconds: 4));
+      if (request != _profileRequest ||
+          _profile?.id != userId ||
+          avatar == null) {
+        return;
+      }
+      _profile = _profile!.copyWith(avatarUrl: avatar);
+      notifyListeners();
+    } on Object {
+      /* El avatar es opcional y mantiene su espacio reservado. */
+    }
+  }
+
   void _invalidateProfileRequest() {
     _profileRequest++;
     _pendingProfile = null;
@@ -380,9 +409,9 @@ class AuthViewModel extends ChangeNotifier {
     if (!keepAdminSession) _setStatus(AuthStatus.loading);
 
     try {
-      final profile = await _profileRepository.getCurrentProfile(
-        includeAvatar: true,
-      );
+      final profile = await _profileRepository
+          .getCurrentProfile(includeAvatar: false)
+          .timeout(const Duration(seconds: 8));
       if (request != _profileRequest) return;
       if (profile == null || profile.id != user.id) {
         _setError('No se encontro el perfil de esta cuenta.');
@@ -392,6 +421,7 @@ class AuthViewModel extends ChangeNotifier {
       _profile = profile;
       _selectedRole = UserRoleExtension.fromValue(profile.role);
       _setAuthenticated();
+      unawaited(_loadAvatar(user.id, request));
     } catch (_) {
       if (request != _profileRequest) return;
       if (keepAdminSession && _hasAdminProfile) return;

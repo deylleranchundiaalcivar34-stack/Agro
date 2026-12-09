@@ -29,17 +29,21 @@ class ProfileRepository {
     String? avatarUrl;
     if (includeAvatar) {
       try {
-        final publicProfile = await _supabaseService.client
-            .from('perfiles_contacto_publicos')
-            .select('avatar_url')
-            .eq('id_usuario', user.id)
-            .maybeSingle();
-        avatarUrl = publicProfile?['avatar_url'] as String?;
+        avatarUrl = await getAvatarUrl(user.id);
       } catch (_) {
         // An optional public avatar must not block a valid account sign-in.
       }
     }
     return UserProfile.fromMap({...data, 'avatar_url': avatarUrl});
+  }
+
+  Future<String?> getAvatarUrl(String userId) async {
+    final row = await _supabaseService.client
+        .from('perfiles_contacto_publicos')
+        .select('avatar_url')
+        .eq('id_usuario', userId)
+        .maybeSingle();
+    return row?['avatar_url'] as String?;
   }
 
   Future<UserProfile> updateCurrentRole(String role) async {

@@ -37,7 +37,9 @@ class WeatherViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      final nextLocation = await locationRepository.getMine();
+      final nextLocation = await locationRepository.getMine().timeout(
+        const Duration(seconds: 4),
+      );
       final locationChanged =
           _location == null ||
           nextLocation == null ||

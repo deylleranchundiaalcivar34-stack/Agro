@@ -20,6 +20,7 @@ class HomeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.read<HomeViewModel?>() != null) return const _HomeViewContent();
     return ChangeNotifierProvider(
       create: (_) => HomeViewModel(supabaseService: SupabaseService()),
       child: const _HomeViewContent(),
@@ -133,7 +134,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
               ],
               const SizedBox(height: 20),
               _buildSearchField(),
-              if (!waitingForProducts || availableCategories.isNotEmpty) ...[
+              ...[
                 const SizedBox(height: 24),
                 _buildSectionHeading(
                   context,
@@ -146,7 +147,13 @@ class _HomeViewContentState extends State<_HomeViewContent> {
                         ),
                 ),
                 const SizedBox(height: 10),
-                if (products.catalogueStatus == ProductsStatus.error)
+                if (waitingForProducts && availableCategories.isEmpty)
+                  const SizedBox(
+                    height: 44,
+                    child: Center(child: Text('Preparando categorías…')),
+                  )
+                else if (products.catalogueStatus == ProductsStatus.error &&
+                    availableCategories.isEmpty)
                   _buildInlineProblem(
                     context,
                     message: 'No pudimos cargar las categorias.',
@@ -191,7 +198,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
                     ),
                   ),
               ],
-              if (!waitingForProducts || recentProducts.isNotEmpty) ...[
+              ...[
                 const SizedBox(height: 24),
                 _buildSectionHeading(
                   context,
@@ -349,7 +356,18 @@ class _HomeViewContentState extends State<_HomeViewContent> {
     ProductsViewModel viewModel,
     List<AgriculturalProduct> recentProducts,
   ) {
-    if (viewModel.catalogueStatus == ProductsStatus.error) {
+    if ((viewModel.catalogueStatus == ProductsStatus.idle ||
+            viewModel.catalogueStatus == ProductsStatus.loading) &&
+        recentProducts.isEmpty) {
+      return SizedBox(
+        height: 136 + MediaQuery.textScalerOf(context).scale(240),
+        child: const AgroPanel(
+          child: Center(child: Text('Preparando publicaciones…')),
+        ),
+      );
+    }
+    if (viewModel.catalogueStatus == ProductsStatus.error &&
+        recentProducts.isEmpty) {
       return _ProductStateCard(
         icon: Icons.cloud_off_outlined,
         message: viewModel.errorMessage ?? 'No se pudo cargar el catalogo.',
@@ -384,7 +402,9 @@ class _HomeViewContentState extends State<_HomeViewContent> {
           return cardHeight > maxHeight ? cardHeight : maxHeight;
         });
         return SizedBox(
-          height: height,
+          height: height > 136 + MediaQuery.textScalerOf(context).scale(240)
+              ? height
+              : 136 + MediaQuery.textScalerOf(context).scale(240),
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: products.length,

@@ -67,6 +67,8 @@ class _LoginAuth extends Fake implements GoTrueClient {
 
 class _PendingProfiles extends ProfileRepository {
   _PendingProfiles(SupabaseService service) : super(supabaseService: service);
+  @override
+  Future<String?> getAvatarUrl(String userId) async => null;
   final requests = <Completer<UserProfile?>>[];
 
   @override
@@ -78,6 +80,62 @@ class _PendingProfiles extends ProfileRepository {
 }
 
 void main() {
+  testWidgets('sin sesión no consulta perfil ni abre una cuenta', (
+    tester,
+  ) async {
+    final service = _LoginService(false);
+    final profiles = _PendingProfiles(service);
+    final auth = AuthViewModel(
+      supabaseService: service,
+      profileRepository: profiles,
+    );
+    addTearDown(() async {
+      auth.dispose();
+      await service.events.close();
+    });
+    await auth.initialLoad;
+    await auth.restoreSession();
+    expect(profiles.requests, isEmpty);
+    expect(auth.status, AuthStatus.unauthenticated);
+  });
+  for (final role in UserRole.values) {
+    testWidgets(
+      'recupera la sesión existente de ${role.name} sin duplicar consultas',
+      (tester) async {
+        final service = _LoginService(false);
+        await service.client.auth.signInWithPassword(
+          email: 'test@example.invalid',
+          password: 'simulada',
+        );
+        final profiles = _PendingProfiles(service);
+        final auth = AuthViewModel(
+          supabaseService: service,
+          profileRepository: profiles,
+        );
+        addTearDown(() async {
+          auth.dispose();
+          await service.events.close();
+        });
+        final restored = auth.restoreSession();
+        expect(profiles.requests, hasLength(1));
+        profiles.requests.single.complete(
+          UserProfile(
+            id: service.currentUser!.id,
+            firstName: 'Prueba',
+            lastName: '',
+            email: '',
+            role: role.value,
+          ),
+        );
+        await restored;
+        await auth.initialLoad;
+        expect(auth.isAuthenticated, isTrue);
+        expect(auth.selectedRole, role);
+        await auth.restoreSession();
+        expect(profiles.requests, hasLength(1));
+      },
+    );
+  }
   Future<(AuthViewModel, _LoginService, _PendingProfiles)> submit(
     WidgetTester tester, {
     bool adminOnly = false,

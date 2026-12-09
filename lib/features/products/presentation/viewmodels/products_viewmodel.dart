@@ -58,13 +58,20 @@ class ProductsViewModel extends ChangeNotifier {
     String chatId,
     bool Function() active,
   ) => _productsRepository.directPurchases.readChat(
-    chatId, () => active() && account == _productsRepository.currentUserId,
+    chatId,
+    () => active() && account == _productsRepository.currentUserId,
   );
 
-  Future<bool> hasPendingDirectPurchase(String account, String productId) async {
+  Future<bool> hasPendingDirectPurchase(
+    String account,
+    String productId,
+  ) async {
     try {
       return account == _productsRepository.currentUserId &&
-          await _productsRepository.purchaseJournal(account, productId).read() != null &&
+          await _productsRepository
+                  .purchaseJournal(account, productId)
+                  .read() !=
+              null &&
           account == _productsRepository.currentUserId;
     } catch (_) {
       return false;
@@ -138,8 +145,10 @@ class ProductsViewModel extends ChangeNotifier {
         }
       } on Exception {
         if (_pendingSuggestions != request) return;
-        results = cached != null &&
-                DateTime.now().difference(cached.at) < const Duration(minutes: 5)
+        results =
+            cached != null &&
+                DateTime.now().difference(cached.at) <
+                    const Duration(minutes: 5)
             ? cached.options
             : const [];
       }
@@ -162,7 +171,6 @@ class ProductsViewModel extends ChangeNotifier {
     _cancelSuggestionSearch();
     super.dispose();
   }
-
 
   /// Publica en memoria unicamente una transicion confirmada con historial por la RPC.
   Future<AgriculturalProduct?> transitionToDirectSale(
@@ -384,7 +392,7 @@ class ProductsViewModel extends ChangeNotifier {
   }
 
   /// Reutiliza la carga en curso y permite forzar un refresco explicito.
-  Future<void> loadCatalogue({bool force = false}) async {
+  Future<void> loadCatalogue({bool force = false, Duration? timeout}) async {
     if (_catalogueStatus == ProductsStatus.loading) {
       await _catalogueLoad?.future;
       if (force) await loadCatalogue(force: true);
@@ -409,7 +417,7 @@ class ProductsViewModel extends ChangeNotifier {
           'getCategories / categorias_agricolas',
           _productsRepository.getCategories,
         ),
-      ]).timeout(_listTimeout);
+      ]).timeout(timeout ?? _listTimeout);
       _products = results[0] as List<AgriculturalProduct>;
       _categories = results[1] as List<AgriculturalCategory>;
       _catalogueStatus = ProductsStatus.ready;

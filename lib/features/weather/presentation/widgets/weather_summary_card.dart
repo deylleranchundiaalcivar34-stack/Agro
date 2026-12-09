@@ -36,78 +36,112 @@ class _WeatherSummaryCardContent extends StatelessWidget {
     final viewModel = context.watch<WeatherViewModel>();
     final theme = Theme.of(context);
     final forecast = viewModel.forecast;
-    return AgroPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return SizedBox(
+      height: 304 * scale,
+      child: AgroPanel(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.wb_cloudy_outlined, color: AppColors.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Clima aproximado de tu zona',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w800,
+              Row(
+                children: [
+                  const Icon(
+                    Icons.wb_cloudy_outlined,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Clima aproximado de tu zona',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Actualizar pronóstico',
+                    onPressed:
+                        viewModel.isLoading ||
+                            !viewModel.hasLoaded ||
+                            viewModel.location == null
+                        ? null
+                        : viewModel.refresh,
+                    icon: const Icon(Icons.refresh_rounded),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+              if (!viewModel.hasLoaded ||
+                  (viewModel.isLoading && forecast == null))
+                const Padding(
+                  padding: EdgeInsets.only(top: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Consultando el clima de tu zona…'),
+                      SizedBox(height: 16),
+                      SizedBox(
+                        height: 64,
+                        width: double.infinity,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceVariant,
+                            borderRadius: BorderRadius.all(Radius.circular(12)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (viewModel.location == null &&
+                  viewModel.errorMessage != null)
+                _Unavailable(
+                  message: viewModel.errorMessage,
+                  onRetry: viewModel.refresh,
+                )
+              else if (viewModel.location == null)
+                _LocationRequired(onTap: () => _openPublicLocation(context))
+              else if (forecast != null)
+                _ForecastContent(
+                  forecast: forecast,
+                  placeName: viewModel.location!.placeName,
+                  onRetry: viewModel.refresh,
+                )
+              else
+                _Unavailable(
+                  message: viewModel.errorMessage,
+                  onRetry: viewModel.refresh,
+                ),
+              if (forecast != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Pronóstico de Open-Meteo · Actualizado ${_timeLabel(forecast.fetchedAt)}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: AppColors.textSecondary,
                   ),
                 ),
-              ),
-              if (viewModel.hasLoaded && viewModel.location != null)
-                IconButton(
-                  tooltip: 'Actualizar pronóstico',
-                  onPressed: viewModel.isLoading ? null : viewModel.refresh,
-                  icon: const Icon(Icons.refresh_rounded),
-                  visualDensity: VisualDensity.compact,
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: InkWell(
+                    onTap: () => launchUrl(
+                      Uri.parse('https://open-meteo.com/'),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    child: Text(
+                      'Datos meteorológicos por Open-Meteo',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: AppColors.primaryDark,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
                 ),
+              ],
             ],
           ),
-          if (!viewModel.hasLoaded || (viewModel.isLoading && forecast == null))
-            const SizedBox(height: 4)
-          else if (viewModel.location == null && viewModel.errorMessage != null)
-            _Unavailable(
-              message: viewModel.errorMessage,
-              onRetry: viewModel.refresh,
-            )
-          else if (viewModel.location == null)
-            _LocationRequired(onTap: () => _openPublicLocation(context))
-          else if (forecast != null)
-            _ForecastContent(
-              forecast: forecast,
-              placeName: viewModel.location!.placeName,
-              onRetry: viewModel.refresh,
-            )
-          else
-            _Unavailable(
-              message: viewModel.errorMessage,
-              onRetry: viewModel.refresh,
-            ),
-          if (forecast != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              'Pronóstico de Open-Meteo · Actualizado ${_timeLabel(forecast.fetchedAt)}',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: InkWell(
-                onTap: () => launchUrl(
-                  Uri.parse('https://open-meteo.com/'),
-                  mode: LaunchMode.externalApplication,
-                ),
-                child: Text(
-                  'Datos meteorológicos por Open-Meteo',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: AppColors.primaryDark,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -205,9 +239,11 @@ class _ForecastContent extends StatelessWidget {
               size: 19,
             ),
             const SizedBox(width: 4),
-            Text(
-              '${today.precipitationProbability}% lluvia',
-              style: theme.textTheme.bodySmall,
+            Flexible(
+              child: Text(
+                '${today.precipitationProbability}% lluvia',
+                style: theme.textTheme.bodySmall,
+              ),
             ),
           ],
         ),

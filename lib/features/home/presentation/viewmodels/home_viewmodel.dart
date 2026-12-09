@@ -90,7 +90,9 @@ class HomeViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final summary = await _summaryLoader();
+      final summary = await _summaryLoader().timeout(
+        const Duration(seconds: 8),
+      );
       if (_disposed) return;
       _metrics = [
         HomeMetricItem(
