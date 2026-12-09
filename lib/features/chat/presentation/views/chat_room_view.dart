@@ -18,6 +18,7 @@ import '../../data/models/chat_message.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/chat_typing_service.dart';
 import '../../utils/chat_timestamp_formatter.dart';
+import '../widgets/chat_contact_dialog.dart';
 
 /// Presenta los mensajes de una conversacion.
 class ChatRoomView extends StatefulWidget {
@@ -381,42 +382,14 @@ class _ChatRoomViewState extends State<ChatRoomView>
     final phone = profile?.whatsappVisible == true
         ? profile?.whatsappPhone
         : chat.participantWhatsAppPhone;
-    await showModalBottomSheet<void>(
+    await showDialog<void>(
       context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PublicProfileAvatar(
-              radius: 44,
-              initial: name.trim().isEmpty ? 'A' : name.trim()[0],
-              imageUrl: profile?.avatarUrl ?? chat.participantAvatarUrl,
-            ),
-            const SizedBox(height: 12),
-            Text(name, style: Theme.of(sheetContext).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(
-              'Conversacion por ${chat.productName}',
-              textAlign: TextAlign.center,
-              style: Theme.of(sheetContext).textTheme.bodyMedium
-                  ?.copyWith(color: AppColors.textSecondary),
-            ),
-            if (phone != null && phone.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => _openWhatsApp(phone),
-                  icon: const Icon(Icons.chat_rounded),
-                  label: Text('WhatsApp · $phone'),
-                ),
-              ),
-            ],
-          ],
-        ),
+      builder: (_) => ChatContactDialog(
+        name: name,
+        avatarUrl: profile?.avatarUrl ?? chat.participantAvatarUrl,
+        subtitle: 'Conversación por ${chat.productName}',
+        phone: phone,
+        onOpenWhatsApp: phone == null ? null : () => _openWhatsApp(phone),
       ),
     );
   }
