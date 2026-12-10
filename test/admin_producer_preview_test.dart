@@ -80,6 +80,9 @@ class _Profiles extends ProfileRepository {
   int writes = 0;
 
   @override
+  Future<String?> getAvatarUrl(String userId) async => null;
+
+  @override
   Future<UserProfile?> getCurrentProfile({bool includeAvatar = false}) async {
     if (delayed case final pending?) return pending;
     final id = service.currentUser!.id;
@@ -105,6 +108,14 @@ class _Products extends ProductsRepository {
 
   @override
   Future<List<AgriculturalProduct>> getPublishedProducts() async => [];
+
+  @override
+  Future<List<AgriculturalProduct>> getCataloguePage({
+    int offset = 0,
+    String query = '',
+    String? category,
+    String? excludedProducer,
+  }) async => [];
 
   @override
   Future<List<AgriculturalCategory>> getCategories() async => [];

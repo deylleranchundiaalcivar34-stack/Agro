@@ -1,3 +1,5 @@
+import '../../../../core/network/marketplace_revision.dart';
+import 'catalogue_paging_viewmodel.dart';
 // Estado compartido del modulo: catalogo, publicaciones y edicion de productos.
 
 import '../../data/models/product_initial_phase.dart';
@@ -88,6 +90,63 @@ class ProductsViewModel extends ChangeNotifier {
   bool _publicationRequiresReview = false;
   ProductUploadException? _lastUploadError;
   Completer<void>? _catalogueLoad;
+  Future<void>? _categoryLoad;
+  String? categoryError;
+  bool get categoriesLoading => _categoryLoad != null;
+  String? _catalogueOwner;
+  DateTime? _catalogueAt;
+  int _catalogueRevision = MarketplaceRevision.value;
+  bool _disposed = false;
+
+  CataloguePagingViewModel createCataloguePager() => CataloguePagingViewModel(
+    _productsRepository,
+    seed:
+        _catalogueStatus == ProductsStatus.ready &&
+            _catalogueOwner == _productsRepository.currentUserId &&
+            _catalogueRevision == MarketplaceRevision.value &&
+            _catalogueAt != null &&
+            DateTime.now().difference(_catalogueAt!) <
+                const Duration(seconds: 30)
+        ? _products
+        : null,
+  );
+
+  Future<void> loadCategories({bool force = false}) {
+    if (_categoryLoad != null) return _categoryLoad!;
+    if (force) _productsRepository.invalidateCategories();
+    final owner = _productsRepository.currentUserId,
+        revision = MarketplaceRevision.references;
+    return _categoryLoad = (() async {
+      try {
+        final result = await _catalogueOperation(
+          'getCategories / categorias_agricolas',
+          _productsRepository.getCategories,
+        ).timeout(_listTimeout);
+        if (_disposed ||
+            owner != _productsRepository.currentUserId ||
+            revision != MarketplaceRevision.references) {
+          return;
+        }
+        final same =
+            _categories.length == result.length &&
+            List.generate(
+              result.length,
+              (i) =>
+                  _categories[i].id == result[i].id &&
+                  _categories[i].name == result[i].name,
+            ).every((v) => v);
+        if (!same) _categories = List.unmodifiable(result);
+        categoryError = null;
+      } catch (_) {
+        if (!_disposed && owner == _productsRepository.currentUserId) {
+          categoryError = 'No se pudieron actualizar las categorias.';
+        }
+      } finally {
+        _categoryLoad = null;
+        if (!_disposed) notifyListeners();
+      }
+    })();
+  }
 
   final _suggestionCache =
       <String, ({DateTime at, List<ProductNameSuggestion> options})>{};
@@ -95,10 +154,14 @@ class ProductsViewModel extends ChangeNotifier {
   Completer<List<ProductNameSuggestion>>? _pendingSuggestions;
   String? _pendingSuggestionQuery;
   String? _suggestionOwner;
+  int _suggestionReferenceRevision = MarketplaceRevision.references;
 
   // Lectura del estado publico; las operaciones inferiores controlan sus actualizaciones.
   ProductsStatus get catalogueStatus => _catalogueStatus;
-  List<AgriculturalProduct> get products => _products;
+  List<AgriculturalProduct> get products =>
+      _catalogueOwner == _productsRepository.currentUserId
+      ? _products
+      : const [];
   List<AgriculturalCategory> get categories => _categories;
   String? get errorMessage => _errorMessage;
   String? get publicationWarning => _publicationWarning;
@@ -110,7 +173,9 @@ class ProductsViewModel extends ChangeNotifier {
   Future<List<ProductNameSuggestion>> searchProductNames(String input) {
     final query = ProductNameSuggestion.normalizeQuery(input);
     final owner = _productsRepository.currentUserId;
-    if (owner != _suggestionOwner) {
+    if (owner != _suggestionOwner ||
+        _suggestionReferenceRevision != MarketplaceRevision.references) {
+      _suggestionReferenceRevision = MarketplaceRevision.references;
       _cancelSuggestionSearch();
       _suggestionCache.clear();
       _suggestionOwner = owner;
@@ -168,6 +233,7 @@ class ProductsViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _cancelSuggestionSearch();
     super.dispose();
   }
@@ -304,6 +370,8 @@ class ProductsViewModel extends ChangeNotifier {
   String? _myError;
   String? _visibilityWarning;
   Completer<void>? _myLoad;
+  DateTime? _myLoadedAt;
+  int _myRevision = MarketplaceRevision.value;
   String? _myLoadingOwner;
   List<AgriculturalProduct> get myProducts =>
       _myOwnerId == _productsRepository.currentUserId ? _myProducts : const [];
@@ -333,10 +401,17 @@ class ProductsViewModel extends ChangeNotifier {
       _myOwnerId = owner;
       _myStatus = ProductsStatus.idle;
     }
-    if (!force && _myStatus == ProductsStatus.ready) return;
+    if (!force &&
+        _myStatus == ProductsStatus.ready &&
+        _myRevision == MarketplaceRevision.value &&
+        _myLoadedAt != null &&
+        DateTime.now().difference(_myLoadedAt!) < const Duration(seconds: 30)) {
+      return;
+    }
     final completion = Completer<void>();
     _myLoad = completion;
     _myLoadingOwner = owner;
+    final revision = MarketplaceRevision.value;
     _myStatus = ProductsStatus.loading;
     _myError = null;
     notifyListeners();
@@ -344,9 +419,20 @@ class ProductsViewModel extends ChangeNotifier {
       final rows = await _productsRepository.getMyProducts().timeout(
         _listTimeout,
       );
-      if (_productsRepository.currentUserId == owner && _myOwnerId == owner) {
+      if (!_disposed &&
+          identical(_myLoad, completion) &&
+          _productsRepository.currentUserId == owner &&
+          _myOwnerId == owner &&
+          revision == MarketplaceRevision.value) {
         _myProducts = rows;
+        _myLoadedAt = DateTime.now();
+        _myRevision = MarketplaceRevision.value;
         _myStatus = ProductsStatus.ready;
+      } else if (!_disposed &&
+          identical(_myLoad, completion) &&
+          _myOwnerId == owner) {
+        _myStatus = ProductsStatus.idle;
+        _myLoadedAt = null;
       }
     } catch (error, stackTrace) {
       if (kDebugMode) {
@@ -354,7 +440,7 @@ class ProductsViewModel extends ChangeNotifier {
         ProductsRepository.debugReadError('loadMyPublications', error);
         debugPrintStack(stackTrace: stackTrace);
       }
-      if (_myOwnerId == owner) {
+      if (!_disposed && identical(_myLoad, completion) && _myOwnerId == owner) {
         _myStatus = ProductsStatus.error;
         _myError =
             'No pudimos cargar tus publicaciones. Intenta actualizar de nuevo.';
@@ -362,12 +448,14 @@ class ProductsViewModel extends ChangeNotifier {
     } finally {
       if (identical(_myLoad, completion)) _myLoad = null;
       completion.complete();
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
   /// Conservar la separacion entre el catalogo publico y la lista del propietario.
   Future<void> _refreshLists() async {
+    MarketplaceRevision.invalidate();
+    await _catalogueLoad?.future;
     await loadCatalogue(force: true);
     if (_myOwnerId != null) await loadMyPublications(force: true);
   }
@@ -393,44 +481,62 @@ class ProductsViewModel extends ChangeNotifier {
 
   /// Reutiliza la carga en curso y permite forzar un refresco explicito.
   Future<void> loadCatalogue({bool force = false, Duration? timeout}) async {
-    if (_catalogueStatus == ProductsStatus.loading) {
-      await _catalogueLoad?.future;
-      if (force) await loadCatalogue(force: true);
+    if (_disposed) return;
+    if (_catalogueLoad != null) {
+      if (_catalogueOwner == _productsRepository.currentUserId) {
+        return _catalogueLoad!.future;
+      }
+      await _catalogueLoad!.future;
+      if (!_disposed) await loadCatalogue(force: true, timeout: timeout);
       return;
     }
-    if (!force && _catalogueStatus == ProductsStatus.ready) {
+    final owner = _productsRepository.currentUserId;
+    if (!force &&
+        _catalogueStatus == ProductsStatus.ready &&
+        _catalogueOwner == owner &&
+        _catalogueRevision == MarketplaceRevision.value &&
+        _catalogueAt != null &&
+        DateTime.now().difference(_catalogueAt!) <
+            const Duration(seconds: 30)) {
       return;
     }
     final completion = Completer<void>();
     _catalogueLoad = completion;
+    final revision = MarketplaceRevision.value;
+    if (_catalogueOwner != owner) _products = const [];
+    _catalogueOwner = owner;
     _catalogueStatus = ProductsStatus.loading;
     _errorMessage = null;
     notifyListeners();
+    unawaited(loadCategories(force: force));
     try {
-      // Productos y categorias se consultan en paralelo y se aplican si ambas cargas terminan bien.
-      final results = await Future.wait([
-        _catalogueOperation(
-          'getPublishedProducts / productos y relaciones',
-          _productsRepository.getPublishedProducts,
-        ),
-        _catalogueOperation(
-          'getCategories / categorias_agricolas',
-          _productsRepository.getCategories,
-        ),
-      ]).timeout(timeout ?? _listTimeout);
-      _products = results[0] as List<AgriculturalProduct>;
-      _categories = results[1] as List<AgriculturalCategory>;
-      _catalogueStatus = ProductsStatus.ready;
-    } catch (error) {
-      if (kDebugMode) {
-        ProductsRepository.debugReadError('loadCatalogue', error);
+      final result = await _catalogueOperation(
+        'getPublishedProducts / productos y relaciones',
+        _productsRepository.getPublishedProducts,
+      ).timeout(timeout ?? _listTimeout);
+      if (!_disposed &&
+          owner == _productsRepository.currentUserId &&
+          revision == MarketplaceRevision.value) {
+        _products = List.unmodifiable(result);
+        _catalogueStatus = ProductsStatus.ready;
+        _catalogueAt = DateTime.now();
+        _catalogueRevision = revision;
+      } else if (!_disposed) {
+        _catalogueStatus = ProductsStatus.idle;
       }
-      _catalogueStatus = ProductsStatus.error;
-      _errorMessage =
-          'No pudimos cargar el catalogo. Intenta actualizarlo de nuevo.';
+    } catch (_) {
+      if (!_disposed && owner == _productsRepository.currentUserId) {
+        _products = const [];
+        _catalogueAt = null;
+        _catalogueStatus = ProductsStatus.error;
+        _errorMessage =
+            'No pudimos cargar el catalogo. Intenta actualizarlo de nuevo.';
+      }
+    } finally {
+      if (!_disposed) notifyListeners();
+      _catalogueLoad = null;
+      completion.complete();
     }
-    completion.complete();
-    notifyListeners();
   }
 
   /// Publica una preventa y distingue fallos de subida, creacion incierta y guardado parcial.

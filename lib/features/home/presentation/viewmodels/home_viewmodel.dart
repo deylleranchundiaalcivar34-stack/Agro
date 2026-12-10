@@ -1,3 +1,5 @@
+import '../../../../core/network/marketplace_revision.dart';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/network/supabase_service.dart';
@@ -38,6 +40,8 @@ class HomeViewModel extends ChangeNotifier {
   bool _disposed = false;
   String? _errorMessage;
   Future<void>? _pendingRefresh;
+  DateTime? _loadedAt;
+  int _revision = MarketplaceRevision.value;
   List<HomeMetricItem> _metrics = [];
 
   bool get isLoading => _isLoading;
@@ -74,7 +78,14 @@ class HomeViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh() {
+  Future<void> refresh({bool force = true}) {
+    if (_disposed) return Future.value();
+    if (!force &&
+        _loadedAt != null &&
+        _revision == MarketplaceRevision.value &&
+        DateTime.now().difference(_loadedAt!) < const Duration(seconds: 30)) {
+      return Future.value();
+    }
     if (_pendingRefresh != null) return _pendingRefresh!;
     late final Future<void> request;
     request = _refreshSummary().whenComplete(() {
@@ -85,6 +96,7 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   Future<void> _refreshSummary() async {
+    final revision = MarketplaceRevision.value;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -94,6 +106,14 @@ class HomeViewModel extends ChangeNotifier {
         const Duration(seconds: 8),
       );
       if (_disposed) return;
+      if (revision != MarketplaceRevision.value) {
+        _loadedAt = null;
+        _errorMessage = 'Los datos cambiaron. Actualiza el resumen.';
+        _loadInitialData(message: 'Actualiza el resumen');
+        return;
+      }
+      _loadedAt = DateTime.now();
+      _revision = revision;
       _metrics = [
         HomeMetricItem(
           label: 'Lotes disponibles',

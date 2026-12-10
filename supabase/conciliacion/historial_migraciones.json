@@ -312,7 +312,12 @@
       "original_bytes_sha256": "1153a3826b8f6393b1febcb2a2ec84cd04db1ae9c498907e74371adbff563260"
     }
   ],
-  "pending": [],
+  "pending": [
+    {
+      "file": "supabase/migrations/20261210032413_indices_consultas_frecuentes.sql",
+      "status": "validada_localmente_pendiente_revision_y_aplicacion"
+    }
+  ],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {

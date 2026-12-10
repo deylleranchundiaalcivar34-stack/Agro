@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import '../../../../core/network/marketplace_revision.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -20,9 +24,16 @@ class AdminCatalogViewModel extends ChangeNotifier {
   int _request = 0;
   bool _disposed = false;
 
+  Completer<void>? _pendingLoad;
+  Object? _pendingKey;
   Future<void> load({bool firstPage = false}) async {
     if (_disposed) return;
     if (firstPage) offset = 0;
+    final key = (query, categoryId, status, descending, offset);
+    if (_pendingLoad != null && _pendingKey == key) return _pendingLoad!.future;
+    final completion = Completer<void>();
+    _pendingLoad = completion;
+    _pendingKey = key;
     final request = ++_request;
     loading = true;
     error = null;
@@ -59,6 +70,11 @@ class AdminCatalogViewModel extends ChangeNotifier {
         error = 'No se pudieron cargar las referencias.';
       }
     } finally {
+      completion.complete();
+      if (identical(_pendingLoad, completion)) {
+        _pendingLoad = null;
+        _pendingKey = null;
+      }
       if (!_disposed && request == _request) {
         loading = false;
         notifyListeners();
@@ -72,6 +88,7 @@ class AdminCatalogViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       await service.save(reference);
+      MarketplaceRevision.invalidateReferences();
       if (!_disposed) await load(firstPage: true);
       return null;
     } on PostgrestException catch (exception) {

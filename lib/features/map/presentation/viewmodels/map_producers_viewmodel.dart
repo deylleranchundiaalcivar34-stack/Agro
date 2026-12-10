@@ -1,3 +1,5 @@
+import '../../../../core/network/marketplace_revision.dart';
+
 import 'package:flutter/foundation.dart';
 
 import '../../data/models/producer_map_entry.dart';
@@ -19,13 +21,21 @@ class MapProducersViewModel extends ChangeNotifier {
   bool hasLoaded = false;
   String? error;
   Future<void>? _pending;
+  DateTime? _loadedAt;
+  int _revision = MarketplaceRevision.value;
   bool _disposed = false;
   Duration? lastLoadDuration;
   int lastQueryCount = 0;
   Future<void> load({bool force = false}) {
     if (_disposed) return Future.value();
     if (_pending != null) return _pending!;
-    if (hasLoaded && !force) return Future.value();
+    if (hasLoaded &&
+        !force &&
+        _revision == MarketplaceRevision.value &&
+        _loadedAt != null &&
+        DateTime.now().difference(_loadedAt!) < const Duration(seconds: 30)) {
+      return Future.value();
+    }
     return _pending = _fetch().whenComplete(() => _pending = null);
   }
 
@@ -36,6 +46,7 @@ class MapProducersViewModel extends ChangeNotifier {
     notifyListeners();
     final watch = Stopwatch()..start();
     var active = true;
+    final revision = MarketplaceRevision.value;
     var queryCount = 0;
     try {
       final next = await (() async {
@@ -51,6 +62,12 @@ class MapProducersViewModel extends ChangeNotifier {
         return ProducerMapEntry.fromData(zones, rows);
       })().timeout(timeout);
       if (_disposed) return;
+      if (revision != MarketplaceRevision.value) {
+        _loadedAt = null;
+        return;
+      }
+      _loadedAt = DateTime.now();
+      _revision = revision;
       entries = List.unmodifiable(next);
       hasLoaded = true;
     } on Object {

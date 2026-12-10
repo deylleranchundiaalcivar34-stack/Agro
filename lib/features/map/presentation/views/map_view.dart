@@ -203,7 +203,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       ? _MapTiles.loading
       : _MapTiles.ready;
   MapCamera? _tileCamera;
-  Timer? _tileTimeout;
+  Timer? _tileTimeout, _freshnessTimer;
   bool _tileCheckScheduled = false;
   final _routes = RoutePreviewRepository();
   final _searchController = TextEditingController();
@@ -234,6 +234,13 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _producerData.addListener(_producersChanged);
+    _freshnessTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted &&
+          _mapIsActive &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(_load());
+      }
+    });
     _baseWatch.start();
     _useLocation =
         !widget.preview && _features.isEnabled(DeviceFeature.location);
@@ -248,6 +255,11 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     if (active && !_mapIsActive && _mapCamera != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _mapIsActive) unawaited(_refreshNearby());
+      });
+    }
+    if (active && !_mapIsActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _mapIsActive) unawaited(_load());
       });
     }
     _mapIsActive = active;
@@ -1140,6 +1152,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     _features.removeListener(_deviceFeaturesChanged);
     _refreshRegistry?.unregister(AppRoutes.map);
     _tileTimeout?.cancel();
+    _freshnessTimer?.cancel();
     _producerData.removeListener(_producersChanged);
     _producerData.dispose();
     _controller.dispose();

@@ -45,7 +45,13 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
     }
   }
 
-  void _changePeriod(AdminReportRange range, int? days) {
+  void _changePeriod(AdminReportRange range, int? days, {bool force = false}) {
+    if (!force &&
+        range.start == _range.start &&
+        range.end == _range.end &&
+        days == _selectedDays) {
+      return;
+    }
     setState(() {
       _range = range;
       _selectedDays = days;
@@ -54,7 +60,7 @@ class _AdminDashboardViewState extends State<AdminDashboardView> {
   }
 
   Future<void> _refresh() async {
-    _changePeriod(_range, _selectedDays);
+    _changePeriod(_range, _selectedDays, force: true);
     try {
       await _request;
     } catch (_) {

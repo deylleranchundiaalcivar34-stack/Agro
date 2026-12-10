@@ -1,3 +1,5 @@
+import '../../../../core/network/marketplace_revision.dart';
+
 import 'dart:async';
 
 import 'package:http/http.dart' as http;
@@ -80,7 +82,11 @@ class DirectPurchaseService {
         'agro_operar_negociacion_v2',
         attempt.commercialArguments,
       );
-      return CommercialReceipt.fromMap(response as Map<String, dynamic>);
+      final receipt = CommercialReceipt.fromMap(
+        response as Map<String, dynamic>,
+      );
+      MarketplaceRevision.invalidate();
+      return receipt;
     } on PostgrestException catch (failure) {
       if (failure.code == 'P0001' &&
           failure.details == 'precio_publicado_cambio') {

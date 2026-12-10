@@ -1,0 +1,32 @@
+{
+  "scope": "Prueba local PGlite, datos sinteticos. No mide produccion.",
+  "fixture_rows_per_table": 20000,
+  "migration_applied_to_production": false,
+  "records_and_policies_unchanged": true,
+  "queries": [
+    {
+      "name": "destinatario",
+      "before": [
+        "Limit",
+        "Sort",
+        "Seq Scan"
+      ],
+      "after": [
+        "Limit",
+        "Index Scan"
+      ],
+      "used_index": "solicitudes_destinatario_reciente_idx"
+    },
+    {
+      "name": "favoritos_por_producto",
+      "before": [
+        "Seq Scan"
+      ],
+      "after": [
+        "Bitmap Heap Scan",
+        "Bitmap Index Scan"
+      ],
+      "used_index": "favoritos_producto_idx"
+    }
+  ]
+}

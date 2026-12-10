@@ -1,3 +1,4 @@
+import '../../../../core/network/marketplace_revision.dart';
 // Acceso a datos del catalogo y coordinacion del alta de preventas con fotografia.
 
 import '../models/product_initial_phase.dart';
@@ -264,7 +265,56 @@ class ProductsRepository {
     );
   }
 
+  Future<List<AgriculturalCategory>>? _categoriesRequest;
+  List<AgriculturalCategory>? _cachedCategories;
+  DateTime? _categoriesAt;
+  String? _categoriesAccount;
+  int _referenceRevision = MarketplaceRevision.references,
+      _categoryGeneration = 0;
+
+  void invalidateCategories() {
+    _categoriesAt = null;
+    _categoriesRequest = null;
+    _categoryGeneration++;
+  }
+
   Future<List<AgriculturalCategory>> getCategories() async {
+    final account = currentUserId;
+    if (_categoriesAccount != account ||
+        _referenceRevision != MarketplaceRevision.references) {
+      _referenceRevision = MarketplaceRevision.references;
+      _categoryGeneration++;
+      _cachedCategories = null;
+      _categoriesAt = null;
+      _categoriesRequest = null;
+      _categoriesAccount = account;
+    }
+    if (_cachedCategories != null &&
+        _categoriesAt != null &&
+        DateTime.now().difference(_categoriesAt!) <
+            const Duration(minutes: 5)) {
+      return _cachedCategories!;
+    }
+    if (_categoriesRequest != null) return _categoriesRequest!;
+    final generation = _categoryGeneration,
+        revision = MarketplaceRevision.references;
+    final request = _readCategories();
+    _categoriesRequest = request;
+    try {
+      final result = await request;
+      if (currentUserId == account &&
+          generation == _categoryGeneration &&
+          revision == MarketplaceRevision.references) {
+        _cachedCategories = List.unmodifiable(result);
+        _categoriesAt = DateTime.now();
+      }
+      return result;
+    } finally {
+      if (identical(_categoriesRequest, request)) _categoriesRequest = null;
+    }
+  }
+
+  Future<List<AgriculturalCategory>> _readCategories() async {
     final rows = await _supabaseService.client
         .from('categorias_agricolas')
         .select()
@@ -275,16 +325,73 @@ class ProductsRepository {
   }
 
   /// Consulta publicaciones activas, sus relaciones y el orden de creacion descendente.
-  Future<List<AgriculturalProduct>> getPublishedProducts() async {
-    final rows = await _withOptionalUnit(
-      (select) async => await _supabaseService.client
+  static const cataloguePageSize = 24;
+
+  /// Primera pagina reutilizada por Inicio; no descarga el catalogo completo.
+  Future<List<AgriculturalProduct>> getPublishedProducts() =>
+      getCataloguePage(excludedProducer: currentUserId);
+
+  /// Filtra antes de paginar; solicita una fila adicional para detectar continuidad.
+  Future<List<AgriculturalProduct>> getCataloguePage({
+    int offset = 0,
+    String query = '',
+    String? category,
+    String? excludedProducer,
+  }) async {
+    if (offset < 0) throw ArgumentError.value(offset, 'offset');
+    final text = query.trim();
+    final matchingCategories = text.isEmpty
+        ? const <int>[]
+        : await _matchingCategoryIds(text);
+    final rows = await _withOptionalUnit((select) async {
+      final projection = category == null
+          ? select
+          : select.replaceFirst(
+              'categoria:categorias_agricolas(',
+              'categoria:categorias_agricolas!inner(',
+            );
+      var request = _supabaseService.client
           .from('productos')
-          .select(select)
-          .eq('estado_publicacion', true)
-          .order('created_at', ascending: false),
-    );
+          .select(projection)
+          .eq('estado_publicacion', true);
+      if (excludedProducer != null) {
+        request = request.neq('id_productor', excludedProducer);
+      }
+      if (category != null) {
+        request = request.eq('categoria.nombre_categoria', category);
+      }
+      if (text.isNotEmpty) {
+        final literal = text
+            .replaceAll(r'\', r'\\')
+            .replaceAll('%', r'\%')
+            .replaceAll('_', r'\_');
+        final quoted = literal.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+        final categories = matchingCategories.isEmpty
+            ? ''
+            : ',id_categoria.in.(${matchingCategories.join(',')})';
+        request = request.or('nombre_producto.ilike."%$quoted%"$categories');
+      }
+      return await request
+          .order('created_at', ascending: false)
+          .order('id_producto', ascending: false)
+          .range(offset, offset + cataloguePageSize);
+    });
     return (rows as List)
-        .map((row) => AgriculturalProduct.fromMap(row as Map<String, dynamic>))
+        .map((r) => AgriculturalProduct.fromMap(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<int>> _matchingCategoryIds(String query) async {
+    // Categoria y busqueda por su nombre se conservan tambien en paginas posteriores.
+    List<AgriculturalCategory> rows;
+    try {
+      rows = await getCategories();
+    } catch (_) {
+      rows = _cachedCategories ?? const [];
+    }
+    return rows
+        .where((c) => c.name.toLowerCase().contains(query.toLowerCase()))
+        .map((c) => c.id)
         .toList();
   }
 

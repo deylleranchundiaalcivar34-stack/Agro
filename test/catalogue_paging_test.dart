@@ -1,0 +1,251 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:proyecto_agro/core/network/supabase_service.dart';
+import 'package:proyecto_agro/core/network/marketplace_revision.dart';
+import 'package:proyecto_agro/features/products/data/models/agricultural_product.dart';
+import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
+import 'package:proyecto_agro/features/products/presentation/viewmodels/catalogue_paging_viewmodel.dart';
+import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
+
+AgriculturalProduct product(int i) => AgriculturalProduct(
+  id: 'p$i',
+  producerId: 'producer',
+  categoryId: 1,
+  phaseId: 1,
+  name: 'Mora $i',
+  availableQuantity: 5,
+  unitPrice: 2,
+  isPublished: true,
+  categoryName: 'Frutas',
+  phaseName: 'Preventa',
+);
+
+class Pages extends ProductsRepository {
+  Pages() : super(supabaseService: SupabaseService());
+  String? account = 'a';
+  @override
+  String? get currentUserId => account;
+  final calls = <(int, String, String?, String?)>[];
+  Future<List<AgriculturalProduct>> Function(int, String)? response;
+  @override
+  Future<List<AgriculturalProduct>> getCataloguePage({
+    int offset = 0,
+    String query = '',
+    String? category,
+    String? excludedProducer,
+  }) async {
+    calls.add((offset, query, category, excludedProducer));
+    if (response != null) return response!(offset, query);
+    return List.generate(61, product).skip(offset).take(25).toList();
+  }
+}
+
+class Service extends SupabaseService {
+  Service(this.client);
+  @override
+  final SupabaseClient client;
+}
+
+void main() {
+  test('pagina 24 filas, deduplica cargas y conserva filtros en las siguientes paginas', () async {
+    final repo = Pages();
+    final vm = CataloguePagingViewModel(repo);
+    addTearDown(vm.dispose);
+    await Future.wait([
+      vm.load(query: 'Mora', category: 'Frutas', excludedProducer: 'own'),
+      vm.load(query: 'Mora', category: 'Frutas', excludedProducer: 'own'),
+    ]);
+    expect(repo.calls.length, 1);
+    expect(vm.items.length, 24);
+    expect(vm.hasMore, true);
+    await Future.wait([vm.next(), vm.next()]);
+    expect(vm.items.length, 48);
+    await vm.next();
+    expect(vm.items.length, 61);
+    expect(vm.hasMore, false);
+    expect(repo.calls.map((c) => c.$1), [0, 24, 48]);
+    expect(
+      repo.calls.every(
+        (c) => c.$2 == 'Mora' && c.$3 == 'Frutas' && c.$4 == 'own',
+      ),
+      true,
+    );
+    expect(vm.items.map((p) => p.id).toSet().length, 61);
+  });
+  test(
+    'reutiliza semilla, caduca, invalida y aisla cambios de cuenta',
+    () async {
+      final repo = Pages();
+      var now = DateTime.utc(2026, 12, 9);
+      final vm = CataloguePagingViewModel(
+        repo,
+        seed: List.generate(25, product),
+        clock: () => now,
+      );
+      addTearDown(vm.dispose);
+      await vm.load(excludedProducer: 'a');
+      expect(repo.calls, isEmpty);
+      now = now.add(const Duration(seconds: 31));
+      await vm.load(excludedProducer: 'a');
+      expect(repo.calls.length, 1);
+      MarketplaceRevision.invalidate();
+      await vm.load(excludedProducer: 'a');
+      expect(repo.calls.length, 2);
+      repo.account = 'b';
+      expect(vm.items, isEmpty);
+      await vm.load();
+      expect(repo.calls.length, 3);
+    },
+  );
+  test('descarta respuestas atrasadas y mantiene una pagina al fallar la siguiente', () async {
+    final repo = Pages();
+    final first = Completer<List<AgriculturalProduct>>();
+    repo.response = (offset, query) =>
+        query == 'vieja' ? first.future : Future.value([product(99)]);
+    final vm = CataloguePagingViewModel(repo);
+    addTearDown(vm.dispose);
+    final old = vm.load(query: 'vieja');
+    await vm.load(query: 'nueva');
+    first.complete([product(1)]);
+    await old;
+    expect(vm.items.single.id, 'p99');
+    repo.response = (offset, query) async {
+      if (offset > 0) throw StateError('sin red');
+      return List.generate(25, product);
+    };
+    await vm.load(force: true);
+    await vm.next();
+    expect(vm.items.length, 24);
+    expect(vm.error, isNotNull);
+  });
+  test('categorias y publicaciones fallan por separado; categorias comparten solicitudes', () async {
+    var categoryCalls = 0, productCalls = 0;
+    var failCategories = true, failProducts = false;
+    final client = SupabaseClient(
+      'https://supabase.example',
+      'test',
+      httpClient: MockClient((request) async {
+        if (request.url.path.endsWith('categorias_agricolas')) {
+          categoryCalls++;
+          return http.Response(
+            failCategories
+                ? '{"code":"42501","message":"denied"}'
+                : '[{"id_categoria":1,"nombre_categoria":"Frutas"}]',
+            failCategories ? 403 : 200,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        productCalls++;
+        return http.Response(
+          failProducts ? '{"code":"42501","message":"denied"}' : '[]',
+          failProducts ? 403 : 200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.dispose);
+    final repo = ProductsRepository(supabaseService: Service(client)),
+        vm = ProductsViewModel(
+          productsRepository: ProductsRepository(
+            supabaseService: Service(client),
+          ),
+        );
+    addTearDown(vm.dispose);
+    await vm.loadCatalogue();
+    expect(vm.catalogueStatus, ProductsStatus.ready);
+    expect(vm.categoryError, isNotNull);
+    failCategories = false;
+    failProducts = true;
+    await vm.loadCatalogue(force: true);
+    expect(vm.catalogueStatus, ProductsStatus.error);
+    expect(vm.categories.single.name, 'Frutas');
+    final before = categoryCalls;
+    await Future.wait([repo.getCategories(), repo.getCategories()]);
+    expect(categoryCalls, before + 1);
+    await repo.getCategories();
+    expect(categoryCalls, before + 1);
+    MarketplaceRevision.invalidateReferences();
+    await repo.getCategories();
+    expect(categoryCalls, before + 2);
+    expect(productCalls, 2);
+  });
+  test(
+    'PostgREST filtra antes de paginar y conserva consultas literales',
+    () async {
+      final client = SupabaseClient(
+        'https://supabase.example',
+        'test',
+        httpClient: MockClient((request) async {
+          if (request.url.path.endsWith('categorias_agricolas')) {
+            return http.Response(
+              '[{"id_categoria":1,"nombre_categoria":"Frutas"}]',
+              200,
+              request: request,
+            );
+          }
+          final params = request.url.queryParameters;
+          expect(params['offset'], '24');
+          expect(params['limit'], '25');
+          expect(params['categoria.nombre_categoria'], 'eq.Frutas');
+          expect(params['id_productor'], 'neq.own');
+          expect(params['select'], contains('categorias_agricolas!inner'));
+          expect(params['or'], contains("O'Connor"));
+          expect(params['or'], contains('\\_'));
+          return http.Response('[]', 200, request: request);
+        }),
+      );
+      addTearDown(client.dispose);
+      final repo = ProductsRepository(supabaseService: Service(client));
+      await repo.getCataloguePage(
+        offset: 24,
+        query: "O'Connor_20%",
+        category: 'Frutas',
+        excludedProducer: 'own',
+      );
+    },
+  );
+  test(
+    'una categoria lenta no bloquea las publicaciones ni deja carga infinita',
+    () async {
+      final category = Completer<http.Response>();
+      final client = SupabaseClient(
+        'https://supabase.example',
+        'test',
+        httpClient: MockClient((request) async {
+          if (request.url.path.endsWith('categorias_agricolas')) {
+            return category.future;
+          }
+          return http.Response('[]', 200, request: request);
+        }),
+      );
+      addTearDown(client.dispose);
+      final vm = ProductsViewModel(
+        productsRepository: ProductsRepository(
+          supabaseService: Service(client),
+        ),
+      );
+      addTearDown(vm.dispose);
+      await vm.loadCatalogue();
+      expect(vm.catalogueStatus, ProductsStatus.ready);
+      expect(vm.categoriesLoading, true);
+      category.complete(
+        http.Response(
+          '[]',
+          200,
+          request: http.Request(
+            'GET',
+            Uri.parse('https://supabase.example/rest/v1/categorias_agricolas'),
+          ),
+        ),
+      );
+      await vm.loadCategories();
+      expect(vm.categoriesLoading, false);
+    },
+  );
+}

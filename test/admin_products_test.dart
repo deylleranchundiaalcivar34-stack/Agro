@@ -9,6 +9,7 @@ import 'package:proyecto_agro/features/admin/presentation/views/admin_products_v
 class FakeProducts extends AdminProductsService {
   FakeProducts() : super(SupabaseService());
   bool fail = false;
+  int requests = 0;
   int lastOffset = -1;
   String? lastPhase;
   @override
@@ -20,6 +21,7 @@ class FakeProducts extends AdminProductsService {
     required int offset,
     required int limit,
   }) async {
+    requests++;
     lastOffset = offset;
     lastPhase = phase;
     if (fail) throw StateError('error');
@@ -136,6 +138,18 @@ void main() {
       expect(product, findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       model.dispose();
+    },
+  );
+  test(
+    'deduplica consultas administrativas simultaneas sin cachear respuestas',
+    () async {
+      final service = FakeProducts();
+      final model = AdminProductsViewModel(AdminProductsRepository(service));
+      addTearDown(model.dispose);
+      await Future.wait([model.load(), model.load()]);
+      expect(service.requests, 1);
+      await model.load();
+      expect(service.requests, 2);
     },
   );
 }

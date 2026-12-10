@@ -1,3 +1,5 @@
+import '../../../../core/network/marketplace_revision.dart';
+
 import 'dart:convert';
 
 // Operaciones de productos con validacion de datos, propiedad y confirmacion de escrituras.
@@ -173,6 +175,7 @@ class ProductService {
           'Supabase respondió, pero no se pudo validar el resultado y su historial. Actualiza el producto antes de reintentar.',
         );
       }
+      MarketplaceRevision.invalidate();
       return (target['id_fase'] as num).toInt();
     } on PostgrestException catch (error) {
       if (kDebugMode) {
@@ -364,6 +367,7 @@ class ProductService {
           'No se pudo confirmar el cambio y su historial. Actualiza el producto antes de reintentar.',
         );
       }
+      MarketplaceRevision.invalidate();
       return (direct['id_fase'] as num).toInt();
     } on PostgrestException catch (error) {
       if (kDebugMode) {
@@ -419,6 +423,7 @@ class ProductService {
         .select()
         .single();
 
+    MarketplaceRevision.invalidate();
     return ProductModel.fromJson(response);
   }
 
@@ -592,6 +597,7 @@ class ProductService {
         );
       }
     }
+    MarketplaceRevision.invalidate();
     return ProductModel.fromJson(response).copyWith(
       fotografias: [
         ?imageUrl,
@@ -672,6 +678,7 @@ class ProductService {
         'No se pudo confirmar la cantidad actualizada. Refresca la publicacion.',
       );
     }
+    MarketplaceRevision.invalidate();
   }
 
   // ==========================================
@@ -719,6 +726,7 @@ class ProductService {
           deleted.single['id_productor'] != user.id) {
         throw unconfirmed;
       }
+      MarketplaceRevision.invalidate();
     } on PostgrestException catch (error) {
       if (error.code == 'P0001' ||
           error.code == '23503' ||
@@ -782,5 +790,6 @@ class ProductService {
         updated['estado_publicacion'] != visible) {
       throw const ProductDeleteException();
     }
+    MarketplaceRevision.invalidate();
   }
 }

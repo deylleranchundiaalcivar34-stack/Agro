@@ -1,3 +1,5 @@
+import '../../../../core/network/marketplace_revision.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -90,6 +92,7 @@ class CanonicalPurchasesRepository {
       _requireAccount(account);
       final result =
           await service.client.rpc('comp01_operar', params: args) as Map;
+      MarketplaceRevision.invalidate();
       unawaited(
         sendCommercialPush(
           service,
@@ -129,6 +132,7 @@ class CanonicalPurchasesRepository {
       'comp01_operar',
       params: {'p_accion': action, 'p_referencia': purchase, 'p_clave': key},
     );
+    MarketplaceRevision.invalidate();
     unawaited(sendCommercialPush(service, account, 'purchase', key));
   }
 

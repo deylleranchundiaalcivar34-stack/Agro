@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -40,10 +42,19 @@ class _HomeViewContent extends StatefulWidget {
 class _HomeViewContentState extends State<_HomeViewContent> {
   ModuleRefreshRegistry? _refreshRegistry;
   final _searchController = TextEditingController();
+  Timer? _freshnessTimer;
 
   @override
   void initState() {
     super.initState();
+    _freshnessTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted &&
+          TickerMode.valuesOf(context).enabled &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        context.read<HomeViewModel>().refresh(force: false);
+        context.read<ProductsViewModel>().loadCatalogue();
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final products = context.read<ProductsViewModel>();
@@ -54,6 +65,14 @@ class _HomeViewContentState extends State<_HomeViewContent> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<HomeViewModel>().refresh(force: false);
+          context.read<ProductsViewModel>().loadCatalogue();
+        }
+      });
+    }
     final registry = ModuleRefreshScope.maybeOf(context);
     if (identical(registry, _refreshRegistry)) return;
     _refreshRegistry?.unregister(AppRoutes.home);
@@ -64,6 +83,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
   @override
   void dispose() {
     _refreshRegistry?.unregister(AppRoutes.home);
+    _freshnessTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -90,14 +110,31 @@ class _HomeViewContentState extends State<_HomeViewContent> {
   @override
   Widget build(BuildContext context) {
     final home = context.watch<HomeViewModel>();
-    final auth = context.watch<AuthViewModel>();
-    final products = context.watch<ProductsViewModel>();
-    final isProducer = auth.selectedRole == UserRole.producer;
-    final waitingForProducts =
-        products.catalogueStatus == ProductsStatus.idle ||
-        products.catalogueStatus == ProductsStatus.loading;
-    final userId = auth.currentUser?.id;
-    final discoverProducts = products.products
+    final auth = context
+        .select<AuthViewModel, ({UserRole role, String? id, String name})>(
+          (a) => (
+            role: a.selectedRole,
+            id: a.currentUser?.id,
+            name: a.displayName,
+          ),
+        );
+    final products = context.read<ProductsViewModel>();
+    final catalogue = context
+        .select<
+          ProductsViewModel,
+          (ProductsStatus, List<AgriculturalProduct>, Object, bool, String?)
+        >(
+          (p) => (
+            p.catalogueStatus,
+            p.products,
+            p.categories,
+            p.categoriesLoading,
+            p.categoryError,
+          ),
+        );
+    final isProducer = auth.role == UserRole.producer;
+    final userId = auth.id;
+    final discoverProducts = catalogue.$2
         .where(
           (product) =>
               product.isPublished &&
@@ -139,26 +176,23 @@ class _HomeViewContentState extends State<_HomeViewContent> {
                 _buildSectionHeading(
                   context,
                   title: 'Explora por categoria',
-                  action: availableCategories.isEmpty
-                      ? null
-                      : TextButton(
-                          onPressed: () => _openCatalog(),
-                          child: const Text('Ver todas'),
-                        ),
+                  action: TextButton(
+                    onPressed: () => _openCatalog(),
+                    child: const Text('Ver todas'),
+                  ),
                 ),
                 const SizedBox(height: 10),
-                if (waitingForProducts && availableCategories.isEmpty)
+                if (catalogue.$4 && availableCategories.isEmpty)
                   const SizedBox(
                     height: 44,
                     child: Center(child: Text('Preparando categorías…')),
                   )
-                else if (products.catalogueStatus == ProductsStatus.error &&
-                    availableCategories.isEmpty)
+                else if (catalogue.$5 != null && availableCategories.isEmpty)
                   _buildInlineProblem(
                     context,
                     message: 'No pudimos cargar las categorias.',
                     action: TextButton(
-                      onPressed: () => products.loadCatalogue(force: true),
+                      onPressed: () => products.loadCategories(force: true),
                       child: const Text('Reintentar'),
                     ),
                   )
@@ -228,7 +262,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
 
   Widget _buildHeader(
     BuildContext context,
-    AuthViewModel auth, {
+    ({UserRole role, String? id, String name}) auth, {
     required bool isProducer,
   }) {
     final theme = Theme.of(context);
@@ -239,7 +273,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Hola, ${auth.displayName}',
+                'Hola, ${auth.name}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleLarge?.copyWith(

@@ -1,3 +1,5 @@
+import '../../../../core/network/marketplace_revision.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -75,6 +77,7 @@ class UnifiedNegotiationsRepository {
       'neg01_operar',
       params: {...arguments, 'p_clave': attempt},
     );
+    MarketplaceRevision.invalidate();
     unawaited(sendCommercialPush(service, account, 'negotiation', attempt));
     try {
       await storage.remove(key);

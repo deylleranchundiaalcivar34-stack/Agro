@@ -1,3 +1,4 @@
+import '../viewmodels/catalogue_paging_viewmodel.dart';
 // Catalogo adaptable con busqueda local, filtros por categoria y acceso al detalle de cada lote.
 
 import 'dart:async';
@@ -42,11 +43,46 @@ class ProductsCatalogView extends StatefulWidget {
 /// Gestiona los filtros y la carga de publicaciones.
 class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   ModuleRefreshRegistry? _refreshRegistry;
-  // Filtros locales: escribir o cambiar categoria no realiza otra consulta a Supabase.
+  // El catalogo pagina en el servidor; las publicaciones privadas conservan sus filtros locales.
   late String _query = widget.initialQuery;
   late String? _category = widget.initialCategory;
   final _searchController = TextEditingController();
-  Timer? _analyticsSearchTimer;
+  Timer? _analyticsSearchTimer, _queryTimer, _freshnessTimer;
+  CataloguePagingViewModel? _paging;
+
+  void _pageChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadPage({bool force = false}) async {
+    if (!mounted) return;
+    final auth = context.read<AuthViewModel>();
+    if (_mine && !widget.preview && auth.selectedRole == UserRole.producer) {
+      return;
+    }
+    final vm = context.read<ProductsViewModel>();
+    if (_paging == null) {
+      _paging = vm.createCataloguePager();
+      _paging!.addListener(_pageChanged);
+      _pageChanged();
+    }
+    await _paging!.load(
+      query: _query,
+      category: _category,
+      excludedProducer:
+          !widget.preview && auth.selectedRole == UserRole.producer
+          ? auth.currentUser?.id
+          : null,
+      force: force,
+    );
+  }
+
+  void _setCategory(String? category) {
+    setState(() => _category = category);
+    _queryTimer?.cancel();
+    unawaited(_loadPage());
+  }
+
   bool _searchCounted = false;
   late bool _mine;
   bool? _visibility;
@@ -63,7 +99,10 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         oldWidget.initialMine != widget.initialMine) {
       _query = widget.initialQuery;
       _category = widget.initialCategory;
-      _mine = widget.initialMine;
+      _mine = widget.initialMine && !widget.preview;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadPage());
+      });
       _searchController.value = TextEditingValue(
         text: widget.initialQuery,
         selection: TextSelection.collapsed(offset: widget.initialQuery.length),
@@ -81,6 +120,11 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
 
   void _changeQuery(String value) {
     setState(() => _query = value);
+    _queryTimer?.cancel();
+    _queryTimer = Timer(
+      const Duration(milliseconds: 400),
+      () => unawaited(_loadPage()),
+    );
     _analyticsSearchTimer?.cancel();
     final length = value.trim().length;
     if (length == 0) _searchCounted = false;
@@ -101,7 +145,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
 
   /// Al refrescar la vista privada se actualiza tambien el catalogo visible.
   Future<void> _refresh(ProductsViewModel vm) async {
-    await vm.loadCatalogue(force: true);
+    await Future.wait([vm.loadCatalogue(force: true), _loadPage(force: true)]);
     if (mounted &&
         _mine &&
         context.read<AuthViewModel>().selectedRole == UserRole.producer) {
@@ -112,12 +156,27 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   @override
   void initState() {
     super.initState();
-    _mine = widget.initialMine;
+    _mine = widget.initialMine && !widget.preview;
     _searchController.text = widget.initialQuery;
+    _freshnessTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted &&
+          TickerMode.valuesOf(context).enabled &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(context.read<ProductsViewModel>().loadCategories());
+        if (_mine &&
+            !widget.preview &&
+            context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+          context.read<ProductsViewModel>().loadMyPublications();
+        } else {
+          unawaited(_loadPage());
+        }
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final viewModel = context.read<ProductsViewModel>();
-      viewModel.loadCatalogue();
+      viewModel.loadCategories();
+      unawaited(_loadPage());
       if (_mine &&
           context.read<AuthViewModel>().selectedRole == UserRole.producer) {
         viewModel.loadMyPublications();
@@ -128,6 +187,18 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_loadPage());
+          if (_mine &&
+              !widget.preview &&
+              context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+            unawaited(context.read<ProductsViewModel>().loadMyPublications());
+          }
+        }
+      });
+    }
     final registry = ModuleRefreshScope.maybeOf(context);
     if (identical(registry, _refreshRegistry)) return;
     _refreshRegistry?.unregister(AppRoutes.products);
@@ -141,6 +212,10 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   void dispose() {
     _refreshRegistry?.unregister(AppRoutes.products);
     _analyticsSearchTimer?.cancel();
+    _queryTimer?.cancel();
+    _freshnessTimer?.cancel();
+    _paging?.removeListener(_pageChanged);
+    _paging?.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -202,14 +277,32 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
               ),
             )
           : null,
-      body: Consumer<ProductsViewModel>(
-        builder: (context, vm, _) {
+      body: Selector<ProductsViewModel, Object>(
+        selector: (_, vm) => (
+          vm.categories,
+          vm.categoryError,
+          vm.myProducts,
+          vm.myStatus,
+          vm.myError,
+        ),
+        builder: (context, selected, child) {
+          final vm = context.read<ProductsViewModel>();
           // Aplicar filtros sobre la lista cargada sin modificar los datos del ViewModel.
-          final status = mine ? vm.myStatus : vm.catalogueStatus;
+          final status = mine
+              ? vm.myStatus
+              : _paging?.loading == true && (_paging?.items.isEmpty ?? true)
+              ? ProductsStatus.loading
+              : _paging?.error != null && (_paging?.items.isEmpty ?? true)
+              ? ProductsStatus.error
+              : _paging == null
+              ? ProductsStatus.loading
+              : ProductsStatus.ready;
           final loading =
               status == ProductsStatus.loading || status == ProductsStatus.idle;
           final heading = mine ? 'Tus productos' : 'Productos disponibles';
-          final source = mine ? vm.myProducts : vm.products;
+          final source = mine
+              ? vm.myProducts
+              : (_paging?.items ?? const <AgriculturalProduct>[]);
           if (!identical(source, _measuredProducts)) {
             _measuredProducts = source;
             _cardHeights.clear();
@@ -227,7 +320,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                     _visibility == null ||
                     p.isPublished == _visibility,
               )
-              .where(_matches)
+              .where((p) => !mine || _matches(p))
               .toList();
           return RefreshIndicator(
             onRefresh: () => _refresh(vm),
@@ -259,7 +352,11 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                           onSelectionChanged: (values) {
                             FocusScope.of(context).unfocus();
                             setState(() => _mine = values.single);
-                            if (_mine) vm.loadMyPublications();
+                            if (_mine) {
+                              vm.loadMyPublications();
+                            } else {
+                              unawaited(_loadPage());
+                            }
                           },
                         ),
                       ),
@@ -298,17 +395,14 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                   AgroChoiceChip(
                                     label: 'Todas',
                                     selected: _category == null,
-                                    onTap: () =>
-                                        setState(() => _category = null),
+                                    onTap: () => _setCategory(null),
                                   ),
                                   for (final category in vm.categories) ...[
                                     const SizedBox(width: 8),
                                     AgroChoiceChip(
                                       label: category.name,
                                       selected: _category == category.name,
-                                      onTap: () => setState(
-                                        () => _category = category.name,
-                                      ),
+                                      onTap: () => _setCategory(category.name),
                                     ),
                                   ],
                                 ],
@@ -377,7 +471,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                               ? 'No se pudieron cargar tus publicaciones'
                               : 'No se pudo cargar el catalogo',
                           text:
-                              (mine ? vm.myError : vm.errorMessage) ??
+                              (mine ? vm.myError : _paging?.error) ??
                               'Intenta actualizar el catalogo de nuevo.',
                           action: FilledButton(
                             onPressed: () => _refresh(vm),
@@ -485,6 +579,33 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                             },
                           );
                         },
+                      ),
+                    if (!mine && _paging?.hasMore == true && !loading)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: OutlinedButton(
+                            onPressed: _paging?.loading == true
+                                ? null
+                                : () => _paging?.next(),
+                            child: Text(
+                              _paging?.loading == true
+                                  ? 'Cargando...'
+                                  : 'Ver más productos',
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!mine &&
+                        _paging?.error != null &&
+                        (_paging?.items.isNotEmpty ?? false))
+                      SliverToBoxAdapter(child: Text(_paging!.error!)),
+                    if (vm.categoryError != null)
+                      SliverToBoxAdapter(
+                        child: TextButton(
+                          onPressed: () => vm.loadCategories(force: true),
+                          child: Text('${vm.categoryError!} Reintentar'),
+                        ),
                       ),
                     const SliverToBoxAdapter(child: SizedBox(height: 24)),
                   ],
