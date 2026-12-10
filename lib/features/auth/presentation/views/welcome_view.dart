@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -5,10 +7,10 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
 
-/// Bienvenida sin sesión. El arranque y la recuperación de sesión son independientes.
+/// Movimiento circular inspirado conceptualmente en red_dot_splash_animation.
+/// Implementacion propia: el repositorio de referencia no declara licencia.
 class WelcomeView extends StatefulWidget {
   const WelcomeView({super.key});
-
   @override
   State<WelcomeView> createState() => _WelcomeViewState();
 }
@@ -17,10 +19,9 @@ class _WelcomeViewState extends State<WelcomeView>
     with SingleTickerProviderStateMixin {
   late final _motion = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1450),
+    duration: const Duration(milliseconds: 1500),
   );
   bool _started = false;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -38,36 +39,25 @@ class _WelcomeViewState extends State<WelcomeView>
     super.dispose();
   }
 
-  Animation<double> _phase(double start, double end) => _motion.drive(
-    CurveTween(curve: Interval(start, end, curve: Curves.easeOutCubic)),
+  Animation<double> _phase(double a, double b) => _motion.drive(
+    CurveTween(curve: Interval(a, b, curve: Curves.easeInOutCubic)),
   );
 
-  Widget _enter({
-    required String name,
-    required double start,
-    required double end,
-    required Widget child,
-    double initialOpacity = 0,
-  }) {
-    final phase = _phase(start, end);
-    return FadeTransition(
-      key: ValueKey(name),
-      // Las acciones permanecen visibles, accesibles y utilizables desde el inicio.
-      alwaysIncludeSemantics: true,
-      opacity: phase.drive(Tween(begin: initialOpacity, end: 1)),
-      child: SlideTransition(
-        position: phase.drive(
-          Tween(
-            begin: name == 'welcome-actions'
-                ? Offset.zero
-                : const Offset(0, .24),
-            end: Offset.zero,
-          ),
-        ),
+  Widget _reveal(String key, double a, double b, Widget child) =>
+      AnimatedBuilder(
+        key: ValueKey(key),
+        animation: _motion,
         child: child,
-      ),
-    );
-  }
+        builder: (_, child) {
+          final p = _phase(a, b).value;
+          return ClipRect(
+            child: Transform.translate(
+              offset: Offset(0, (1 - p) * 48),
+              child: child,
+            ),
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -82,290 +72,202 @@ class _WelcomeViewState extends State<WelcomeView>
       child: Scaffold(
         backgroundColor: AppColors.background,
         body: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    height:
-                        (constraints.maxHeight * .40).clamp(280.0, 340.0) +
-                        (MediaQuery.textScalerOf(context).scale(40) - 40).clamp(
-                          0.0,
-                          120.0,
-                        ),
-                    width: double.infinity,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        RepaintBoundary(
-                          child: CustomPaint(
-                            key: const ValueKey('welcome-fields'),
-                            painter: _WelcomeFields(_motion),
-                          ),
-                        ),
-                        SafeArea(
-                          bottom: false,
-                          child: Center(
+          builder: (context, bounds) {
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: bounds.maxHeight),
+                    child: SafeArea(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 440),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 32,
+                            ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                _enter(
-                                  name: 'welcome-logo',
-                                  start: .05,
-                                  end: .60,
+                                Center(
                                   child: ScaleTransition(
-                                    scale: _phase(.05, .60).drive(
-                                      TweenSequence<double>([
-                                        TweenSequenceItem(
-                                          tween: Tween(begin: .64, end: 1.025),
-                                          weight: 80,
-                                        ),
-                                        TweenSequenceItem(
-                                          tween: Tween(begin: 1.025, end: 1),
-                                          weight: 20,
-                                        ),
-                                      ]),
-                                    ),
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surface,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: AppColors.primarySurface,
-                                          width: 2,
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: AppColors.primaryDark
-                                                .withValues(alpha: .12),
-                                            blurRadius: 32,
-                                            offset: const Offset(0, 16),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(8),
-                                        child: Image.asset(
-                                          'assets/images/logotipo_transparente.png',
-                                          width: 176,
-                                          height: 176,
-                                          cacheWidth:
-                                              (176 *
-                                                      MediaQuery.devicePixelRatioOf(
-                                                        context,
-                                                      ))
-                                                  .ceil(),
-                                          fit: BoxFit.contain,
-                                          semanticLabel: 'Logo de Agro+',
-                                        ),
-                                      ),
+                                    scale: _phase(
+                                      .40,
+                                      .75,
+                                    ).drive(Tween(begin: .55, end: 1)),
+                                    child: Image.asset(
+                                      'assets/images/logotipo_transparente.png',
+                                      width: 184,
+                                      height: 184,
+                                      cacheWidth:
+                                          (184 *
+                                                  MediaQuery.devicePixelRatioOf(
+                                                    context,
+                                                  ))
+                                              .ceil(),
+                                      semanticLabel: 'Logo de Agro+',
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                                _enter(
-                                  name: 'welcome-name',
-                                  start: .28,
-                                  end: .70,
-                                  child: Text(
+                                const SizedBox(height: 16),
+                                _reveal(
+                                  'welcome-name',
+                                  .48,
+                                  .80,
+                                  Text(
                                     'Agro+',
-                                    maxLines: 1,
+                                    textAlign: TextAlign.center,
                                     style: text.headlineLarge?.copyWith(
                                       color: AppColors.primaryDark,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SafeArea(
-                    top: false,
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 460),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _enter(
-                                name: 'welcome-copy',
-                                start: .40,
-                                end: .82,
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      'Del campo a tu mano',
-                                      textAlign: TextAlign.center,
-                                      style: text.headlineSmall?.copyWith(
-                                        color: AppColors.primaryDark,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-
-                                    Text(
-                                      'Publica tus cosechas y conecta con compradores.',
-                                      textAlign: TextAlign.center,
-                                      style: text.bodyMedium?.copyWith(
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-                              _enter(
-                                name: 'welcome-actions',
-                                start: .58,
-                                end: 1,
-                                initialOpacity: .65,
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    FilledButton(
-                                      onPressed: () =>
-                                          context.push(AppRoutes.login),
-                                      style: FilledButton.styleFrom(
-                                        minimumSize: const Size(0, 52),
-                                        backgroundColor: AppColors.primary,
-                                        foregroundColor: AppColors.surface,
-                                      ),
-                                      child: const Text('Iniciar sesión'),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    OutlinedButton(
-                                      onPressed: () =>
-                                          context.push(AppRoutes.register),
-                                      style: OutlinedButton.styleFrom(
-                                        minimumSize: const Size(0, 52),
-                                        foregroundColor: AppColors.primaryDark,
-                                        side: const BorderSide(
-                                          color: AppColors.primary,
+                                const SizedBox(height: 8),
+                                _reveal(
+                                  'welcome-copy',
+                                  .56,
+                                  .90,
+                                  Column(
+                                    children: [
+                                      Text(
+                                        'Del campo a tu mano',
+                                        textAlign: TextAlign.center,
+                                        style: text.titleLarge?.copyWith(
+                                          color: AppColors.primaryDark,
                                         ),
                                       ),
-                                      child: const Text('Crear cuenta'),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    TextButton.icon(
-                                      onPressed: () => context.push(
-                                        '${AppRoutes.login}?mode=admin',
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'Publica tus cosechas y conecta con compradores.',
+                                        textAlign: TextAlign.center,
+                                        style: text.bodyMedium?.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
                                       ),
-                                      icon: const Icon(
-                                        Icons.admin_panel_settings_outlined,
-                                        size: 20,
-                                      ),
-                                      label: const Text(
-                                        'Acceso administrativo',
-                                      ),
-                                      style: TextButton.styleFrom(
-                                        minimumSize: const Size(0, 48),
-                                        foregroundColor:
-                                            AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 32),
+                                // Acciones siempre activas; la revelacion no bloquea los eventos.
+                                FilledButton(
+                                  onPressed: () =>
+                                      context.push(AppRoutes.login),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 54),
+                                    backgroundColor: AppColors.primary,
+                                    foregroundColor: AppColors.surface,
+                                  ),
+                                  child: const Text('Iniciar sesión'),
+                                ),
+                                const SizedBox(height: 12),
+                                OutlinedButton(
+                                  onPressed: () =>
+                                      context.push(AppRoutes.register),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 54),
+                                    foregroundColor: AppColors.primaryDark,
+                                    side: const BorderSide(
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  child: const Text('Crear cuenta'),
+                                ),
+                                const SizedBox(height: 8),
+                                TextButton.icon(
+                                  onPressed: () => context.push(
+                                    '${AppRoutes.login}?mode=admin',
+                                  ),
+                                  icon: const Icon(
+                                    Icons.admin_panel_settings_outlined,
+                                    size: 20,
+                                  ),
+                                  label: const Text('Acceso administrativo'),
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(0, 48),
+                                    foregroundColor: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
+                ),
+                // Capa circular de revelacion: no intercepta ni excluye las acciones.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          key: const ValueKey('welcome-circle'),
+                          painter: WelcomeCirclePainter(_motion),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// Paisaje abstracto que revela hojas y surcos en capas.
-class _WelcomeFields extends CustomPainter {
-  _WelcomeFields(this.motion) : super(repaint: motion);
+/// Punto que se desplaza, llena la pantalla y abre un iris hacia el contenido.
+/// El radio deriva de la diagonal: tambien cubre tabletas y pantallas apaisadas.
+class WelcomeCirclePainter extends CustomPainter {
+  WelcomeCirclePainter(this.motion) : super(repaint: motion);
   final Animation<double> motion;
+  double _part(double a, double b) =>
+      Interval(a, b, curve: Curves.easeInOutCubic).transform(motion.value);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final p = const Interval(
-      0,
-      .72,
-      curve: Curves.easeOutCubic,
-    ).transform(motion.value);
-    final w = size.width, h = size.height;
-    canvas.save();
-    canvas.translate(w / 2, h * .46);
-    canvas.scale(.65 + .35 * p);
-    canvas.drawCircle(
-      Offset.zero,
-      h * .44,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [AppColors.primarySurface, AppColors.background],
-        ).createShader(Rect.fromCircle(center: Offset.zero, radius: h * .44)),
+    if (motion.value >= 1) return;
+    final center = Offset(size.width / 2, size.height / 2);
+    final travel = _part(0, .28);
+    final dot = Offset(
+      center.dx - 70 * (1 - travel),
+      center.dy + 90 * (1 - travel),
     );
-    canvas.restore();
-    for (final side in [-1.0, 1.0]) {
-      canvas.save();
-      canvas.translate(w * .5 + side * (w * .30 + (1 - p) * 80), h * .54);
-      canvas.rotate(side * -.45);
-      final leaf = Path()
-        ..moveTo(0, 32)
-        ..quadraticBezierTo(-55, -12, 0, -76)
-        ..quadraticBezierTo(55, -12, 0, 32)
-        ..close();
-      canvas.drawPath(
-        leaf,
-        Paint()..color = AppColors.primaryLight.withValues(alpha: .16 * p),
+    final cover = math.sqrt(
+      size.width * size.width + size.height * size.height,
+    );
+    final radius = 12 + (cover - 12) * _part(.24, .55);
+    final iris = cover * _part(.50, 1);
+    final paint = Paint()..color = AppColors.primary;
+    if (motion.value < .50) {
+      // Evita mostrar el contenido antes de que llegue la expansion circular.
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = AppColors.background,
       );
-      canvas.restore();
-    }
-    for (var i = 0; i < 3; i++) {
-      final t = Interval(
-        i * .08,
-        .76 + i * .10,
-        curve: Curves.easeOutCubic,
-      ).transform(motion.value);
-      final y = h * (.79 + i * .055) + (1 - t) * h * .48;
-      final field = Path()
-        ..moveTo(-20, y + 18)
-        ..cubicTo(w * .25, y - 42, w * .55, y + 54, w + 20, y - 10)
-        ..lineTo(w + 20, h + 20)
-        ..lineTo(-20, h + 20)
-        ..close();
-      canvas.drawPath(
-        field,
-        Paint()
-          ..color = [
-            AppColors.primarySurface,
-            AppColors.primaryLight.withValues(alpha: .22),
-            AppColors.primary.withValues(alpha: .22),
-          ][i],
+      canvas.drawCircle(dot, radius, paint);
+      canvas.drawCircle(
+        dot,
+        12 * (1 - travel),
+        Paint()..color = AppColors.primaryDark,
       );
-      final furrow = Path()
-        ..moveTo(-20, y + 27)
-        ..cubicTo(w * .25, y - 33, w * .55, y + 63, w + 20, y - 1);
+    } else {
+      final outer = Path()..addRect(Offset.zero & size);
+      final hole = Path()
+        ..addOval(Rect.fromCircle(center: center, radius: iris));
       canvas.drawPath(
-        furrow,
-        Paint()
-          ..color = AppColors.surface.withValues(alpha: .8)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
+        Path.combine(PathOperation.difference, outer, hole),
+        paint,
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _WelcomeFields oldDelegate) =>
+  bool shouldRepaint(covariant WelcomeCirclePainter oldDelegate) =>
       oldDelegate.motion != motion;
 }

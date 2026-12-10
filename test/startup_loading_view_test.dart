@@ -34,7 +34,8 @@ void main() {
         const MaterialApp(home: StartupLoadingView(sessionAvailable: false)),
       );
       await tester.pump(const Duration(seconds: 2));
-      expect(find.text('Preparando tu espacio...'), findsOneWidget);
+      expect(find.text('Preparando tu espacio...'), findsNothing);
+      expect(find.text('Comprobando sesión…'), findsOneWidget);
       await tester.pumpWidget(
         const MaterialApp(
           home: StartupLoadingView(errorMessage: 'Sin conexion'),

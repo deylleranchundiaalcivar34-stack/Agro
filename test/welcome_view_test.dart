@@ -8,28 +8,27 @@ void main() {
   setUp(() => router = _router());
   tearDown(() => router.dispose());
 
-  testWidgets('entrada coordinada de 1450 ms que termina sin repetir', (
+  testWidgets('circulo viaja y revela la pantalla en una secuencia finita', (
     tester,
   ) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    final logo = find.byKey(const ValueKey('welcome-logo'));
-    final name = find.byKey(const ValueKey('welcome-name'));
-    final actions = find.byKey(const ValueKey('welcome-actions'));
-    expect(tester.widget<FadeTransition>(logo).opacity.value, 0);
-    expect(tester.widget<FadeTransition>(actions).opacity.value, .65);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(
-      tester.widget<FadeTransition>(logo).opacity.value,
-      greaterThan(tester.widget<FadeTransition>(name).opacity.value),
-    );
+    final circle = find.byKey(const ValueKey('welcome-circle'));
+    Animation<double> motion() =>
+        (tester.widget<CustomPaint>(circle).painter! as WelcomeCirclePainter)
+            .motion;
+    expect(motion().value, 0);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(motion().value, closeTo(.3, .01));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(motion().value, closeTo(.6, .01));
     await tester.pumpAndSettle();
-    expect(tester.widget<FadeTransition>(logo).opacity.value, 1);
-    expect(tester.widget<FadeTransition>(actions).opacity.value, 1);
+    expect(motion().value, 1);
     expect(find.bySemanticsLabel('Logo de Agro+'), findsOneWidget);
+    expect(find.text('Agro+'), findsOneWidget);
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('movimiento reducido presenta el estado final inmediatamente', (
+  testWidgets('movimiento reducido muestra el destino sin expansion', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -42,13 +41,14 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(
-      tester
-          .widget<FadeTransition>(find.byKey(const ValueKey('welcome-logo')))
-          .opacity
-          .value,
-      1,
-    );
+    final painter =
+        tester
+                .widget<CustomPaint>(
+                  find.byKey(const ValueKey('welcome-circle')),
+                )
+                .painter!
+            as WelcomeCirclePainter;
+    expect(painter.motion.value, 1);
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 

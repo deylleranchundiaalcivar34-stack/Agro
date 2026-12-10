@@ -51,7 +51,6 @@ class _StartupLoadingViewState extends State<StartupLoadingView> {
   @override
   Widget build(BuildContext context) {
     if ((_showPreparation && widget.sessionAvailable) ||
-        _waiting ||
         widget.errorMessage != null) {
       return SplashView(
         autoNavigate: false,
@@ -64,12 +63,22 @@ class _StartupLoadingViewState extends State<StartupLoadingView> {
       child: Scaffold(
         backgroundColor: AppColors.background,
         body: Center(
-          child: Image.asset(
-            'assets/images/logotipo_transparente.png',
-            width: 112,
-            height: 112,
-            cacheWidth: (112 * MediaQuery.devicePixelRatioOf(context)).ceil(),
-            semanticLabel: 'Logo de Agro+',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                'assets/images/logotipo_transparente.png',
+                width: 112,
+                height: 112,
+                cacheWidth: (112 * MediaQuery.devicePixelRatioOf(context))
+                    .ceil(),
+                semanticLabel: 'Logo de Agro+',
+              ),
+              if (_waiting) ...[
+                const SizedBox(height: 16),
+                const Text('Comprobando sesión…'),
+              ],
+            ],
           ),
         ),
       ),
