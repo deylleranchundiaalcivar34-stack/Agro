@@ -1,3 +1,5 @@
+import '../widgets/visit_duration_selector.dart';
+import '../../../map/data/services/administrative_area_resolver.dart';
 import '../../../../core/widgets/agro_select_field.dart';
 import '../../../map/data/models/ecuador_administrative_catalog.dart';
 import '../widgets/frequent_point_location.dart';
@@ -41,13 +43,16 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   late final _reference = TextEditingController(
     text: widget.point?.details.reference,
   );
-  late final _minutes = TextEditingController(
-    text: (widget.point?.details.visitMinutes ?? 0).toString(),
-  );
+  late int _minutes = widget.point?.details.visitMinutes ?? 0;
   late String _type = widget.point?.details.type ?? 'otro';
   late String? _province = widget.point?.details.provinceCode;
   late String? _canton = widget.point?.details.cantonCode;
   List<EcuadorProvince> _catalog = [];
+  final _areaResolver = AdministrativeAreaResolver();
+  final _catalogFuture = EcuadorAdministrativeCatalog.load();
+  bool _resolvingArea = false;
+  String? _areaStatus;
+  int _areaRevision = 0;
   bool _checking = true;
   @override
   void initState() {
@@ -58,9 +63,12 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   Future<void> _loadDetails() async {
     final capabilities = widget.model.checkMetadata();
     try {
-      final rows = await EcuadorAdministrativeCatalog.load();
+      final rows = await _catalogFuture;
       if (mounted) _catalog = rows;
     } catch (_) {}
+    if (mounted && _point != null && _selectionVersion == 0) {
+      _resolveArea(_point!);
+    }
     await capabilities;
     if (mounted) setState(() => _checking = false);
   }
@@ -81,6 +89,49 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
       _canton = null;
       _mapError = null;
     });
+    _resolveArea(point);
+  }
+
+  Future<void> _resolveArea(LatLng point) async {
+    final revision = ++_areaRevision;
+    setState(() {
+      _resolvingArea = true;
+      _province = null;
+      _canton = null;
+      _areaStatus = 'Identificando provincia y cantón…';
+    });
+    try {
+      final catalog = await _catalogFuture;
+      final match = await _areaResolver.resolve(
+        latitude: point.latitude,
+        longitude: point.longitude,
+      );
+      if (!mounted || revision != _areaRevision) return;
+      final province = catalog
+          .where((p) => p.code == match?.provinceCode)
+          .firstOrNull;
+      final canton = province?.cantons
+          .where((c) => c.code == match?.cantonCode)
+          .firstOrNull;
+      setState(() {
+        _catalog = catalog;
+        _province = canton == null ? null : province?.code;
+        _canton = canton?.code;
+        _areaStatus = canton == null
+            ? 'No se pudo determinar la provincia y el cantón de este punto.'
+            : null;
+      });
+    } catch (_) {
+      if (mounted && revision == _areaRevision) {
+        setState(
+          () => _areaStatus = 'No se pudo identificar la división geográfica. No se asignaron datos.',
+        );
+      }
+    } finally {
+      if (mounted && revision == _areaRevision) {
+        setState(() => _resolvingArea = false);
+      }
+    }
   }
 
   Future<void> _useLocation() async {
@@ -144,7 +195,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   }
 
   Future<void> _save() async {
-    if (_saving || _locating || _checking) return;
+    if (_saving || _locating || _checking || _resolvingArea) return;
     FocusScope.of(context).unfocus();
     final nameValid = _form.currentState!.validate();
     final point = _point;
@@ -160,7 +211,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
     final details = FrequentPointDetails(
       type: _type,
       reference: _reference.text.trim().isEmpty ? null : _reference.text.trim(),
-      visitMinutes: int.parse(_minutes.text),
+      visitMinutes: _minutes,
       provinceCode: _province,
       cantonCode: _canton,
     );
@@ -191,7 +242,6 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   void dispose() {
     _name.dispose();
     _reference.dispose();
-    _minutes.dispose();
     _map.dispose();
     super.dispose();
   }
@@ -310,56 +360,39 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: 12),
-                  AgroSelectField<String>(
-                    initialValue: _province,
+                  InputDecorator(
                     decoration: const InputDecoration(
-                      labelText: 'Provincia (opcional)',
+                      labelText: 'Provincia y cantón',
                     ),
-                    options: [
-                      const AgroSelectOption(null, 'Sin especificar'),
-                      for (final p in _catalog)
-                        AgroSelectOption(p.code, p.name),
-                    ],
-                    onChanged: _saving
-                        ? null
-                        : (v) => setState(() {
-                            _province = v;
-                            _canton = null;
-                          }),
-                  ),
-                  const SizedBox(height: 12),
-                  AgroSelectField<String>(
-                    initialValue: _canton,
-                    decoration: const InputDecoration(
-                      labelText: 'Cantón (opcional)',
+                    child: Text(
+                      _province == null
+                          ? 'Sin identificar'
+                          : [
+                              for (final p in _catalog.where(
+                                (p) => p.code == _province,
+                              )) ...[
+                                for (final c in p.cantons.where(
+                                  (c) => c.code == _canton,
+                                ))
+                                  c.name,
+                                p.name,
+                              ],
+                            ].join(', '),
                     ),
-                    options: [
-                      const AgroSelectOption(null, 'Sin especificar'),
-                      for (final p in _catalog.where(
-                        (p) => p.code == _province,
-                      ))
-                        for (final c in p.cantons)
-                          AgroSelectOption(c.code, c.name),
-                    ],
-                    onChanged: _saving || _province == null
-                        ? null
-                        : (v) => setState(() => _canton = v),
                   ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _minutes,
+                  if (_areaStatus case final status?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        status,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  VisitDurationSelector(
+                    value: _minutes,
                     enabled: !_saving,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Duración habitual de visita',
-                      suffixText: 'min',
-                    ),
-                    validator: (v) {
-                      final n = int.tryParse(v ?? '');
-                      return n == null || n < 0 || n > 1440
-                          ? 'Usa entre 0 y 1440 minutos.'
-                          : null;
-                    },
+                    onChanged: (v) => setState(() => _minutes = v),
                   ),
                 ],
               ),

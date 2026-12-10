@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import '../../../producer_routes/presentation/widgets/producer_route_actions.dart';
+import '../widgets/agro_map_panel.dart';
+import '../widgets/map_attribution.dart';
 
 import 'dart:math' as math;
 
@@ -10,7 +11,6 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/link.dart';
 
 import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -174,7 +174,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     timeLimit: Duration(seconds: 12),
   );
 
-  static const _resultsPeek = .24;
+  final _mapPanel = DraggableScrollableController();
+  bool _showSearch = false;
+  bool _routesTab = false;
   static const _sheetShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
   );
@@ -187,7 +189,6 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     ),
   );
 
-  final _routePanelKey = GlobalKey();
   ModuleRefreshRegistry? _refreshRegistry;
   final _service = SupabaseService();
   late final _locations =
@@ -417,7 +418,11 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
         }
         return;
       }
-      if (_position != null || _routeLoading) return;
+      if (_position != null) {
+        if (userRequested) _moveAbovePanel(_position!, 12);
+        return;
+      }
+      if (_routeLoading) return;
       if (!await Geolocator.isLocationServiceEnabled()) {
         if (userRequested) {
           _notice(
@@ -440,7 +445,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       }
       final point = LatLng(position.latitude, position.longitude);
       setState(() => _position = point);
-      _controller.move(point, 12);
+      _moveAbovePanel(point, 12);
     } catch (_) {
       if (userRequested) _notice('No se pudo obtener tu ubicación.');
     } finally {
@@ -530,7 +535,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _activeRoute != route || route.points.isEmpty) return;
         final viewport = _controller.camera.nonRotatedSize;
-        final panelHeight = _routePanelKey.currentContext?.size?.height ?? 150;
+        final panelHeight = viewport.y * AgroMapPanel.maximum;
         final sides = math.min(48.0, viewport.x * .15);
         _controller.fitCamera(
           CameraFit.coordinates(
@@ -539,7 +544,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
               sides,
               math.min(112.0, viewport.y * .24),
               sides,
-              math.min(panelHeight + 28, viewport.y * .56),
+              math.min(panelHeight + 56, viewport.y * .6),
             ),
             maxZoom: 15,
           ),
@@ -561,31 +566,6 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       _routeDestination = null;
       _routeLoading = false;
     });
-  }
-
-  Widget _buildRouteOverlay(double height) {
-    final route = _activeRoute;
-    return Positioned(
-      left: AgroUi.inset,
-      right: AgroUi.inset,
-      bottom: 12,
-      child: SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: height * .5),
-          child: route == null
-              ? const AgroPanel(
-                  child: AgroBrandLoading('Calculando ruta…', compact: true),
-                )
-              : MapRoutePanel(
-                  key: _routePanelKey,
-                  route: route,
-                  destination: _routeDestination ?? 'productor',
-                  onClose: _closeRoute,
-                ),
-        ),
-      ),
-    );
   }
 
   void _notice(String message, {String? actionLabel, VoidCallback? onAction}) {
@@ -990,101 +970,187 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           .where((item) => item.name == cantonName)
           .firstOrNull;
       if (canton != null) {
-        _controller.move(LatLng(canton.latitude, canton.longitude), 10.5);
+        _moveAbovePanel(LatLng(canton.latitude, canton.longitude), 10.5);
         return;
       }
     }
-    _controller.move(LatLng(province.latitude, province.longitude), 7.2);
+    _moveAbovePanel(LatLng(province.latitude, province.longitude), 7.2);
   }
 
-  Widget _buildResultsSheet(
-    List<ProducerMapEntry> visible,
-  ) => DraggableScrollableSheet(
-    initialChildSize: _resultsPeek,
-    minChildSize: 0.21,
-    maxChildSize: 0.62,
-    snap: true,
-    snapSizes: const [_resultsPeek, 0.42],
-    builder: (context, scrollController) {
-      final hasResults = visible.isNotEmpty;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Material(
-          color: AppColors.surface,
-          elevation: 3,
-          shadowColor: AppColors.primaryDark.withValues(alpha: .20),
-          clipBehavior: Clip.antiAlias,
-          shape: AgroUi.panelShape,
-          child: ListView.builder(
-            controller: scrollController,
-            padding: const EdgeInsets.fromLTRB(
-              AgroUi.inset,
-              10,
-              AgroUi.inset,
-              20,
+  void _moveAbovePanel(LatLng point, double zoom) {
+    _controller.move(
+      point,
+      zoom,
+      offset: Offset(
+        0,
+        -_controller.camera.nonRotatedSize.y * AgroMapPanel.maximum / 2,
+      ),
+    );
+  }
+
+  Widget _buildMapPanel(
+    List<ProducerMapEntry> visible, {
+    required bool canPlan,
+  }) {
+    final route = _activeRoute;
+    final routesTab = canPlan && _routesTab;
+    final status = _buildLoadStatus();
+    return AgroMapPanel(
+      controller: _mapPanel,
+      title: _routeLoading
+          ? 'Calculando ruta…'
+          : route != null
+          ? 'Detalles de la ruta'
+          : 'Explorar mapa',
+      slivers: [
+        if (route != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: MapRoutePanel(
+                route: route,
+                destination: _routeDestination ?? 'productor',
+                onClose: _closeRoute,
+              ),
             ),
-            itemCount: hasResults ? visible.length + 2 : 3,
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.divider,
-                      borderRadius: BorderRadius.circular(4),
+          )
+        else if (_routeLoading)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: AgroBrandLoading('Calculando ruta…', compact: true),
+            ),
+          )
+        else ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        backgroundColor: !routesTab
+                            ? AppColors.primarySurface
+                            : null,
+                      ),
+                      onPressed: () => setState(() => _routesTab = false),
+                      icon: const Icon(Icons.agriculture_outlined),
+                      label: const Text('Productores'),
                     ),
                   ),
-                );
-              }
-              if (index == 1) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: 12, bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _position == null
-                              ? 'Productores en el mapa'
-                              : 'Productores cerca de ti',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                  if (canPlan) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          backgroundColor: routesTab
+                              ? AppColors.primarySurface
+                              : null,
                         ),
+                        onPressed: () => setState(() => _routesTab = true),
+                        icon: const Icon(Icons.route_outlined),
+                        label: const Text('Recorridos'),
                       ),
-                      const SizedBox(width: 8),
-                      Semantics(
-                        label: visible.length == 1
-                            ? '1 resultado'
-                            : '${visible.length} resultados',
-                        excludeSemantics: true,
-                        child: AgroTag('${visible.length}'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (routesTab)
+            SliverList.list(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.add_location_alt_outlined),
+                  title: const Text('Guardar punto frecuente'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(
+                    AppRoutes.newFrequentPoint,
+                    extra: _mapCamera?.center,
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.route_outlined),
+                  title: const Text('Crear recorrido'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(
+                    AppRoutes.journeyPlanner,
+                    extra: _mapCamera?.center,
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.bookmarks_outlined),
+                  title: const Text('Mis recorridos'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push(AppRoutes.producerRoutes),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    'Tus puntos y planes son privados.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            )
+          else ...[
+            if (status != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: status,
+                ),
+              ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Text(
+                  '${visible.length} productores${_position == null ? '' : ' cerca de ti'}',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+            ),
+            if (visible.isEmpty && !_loading)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      Text(
+                        _entries.isEmpty
+                            ? 'Aún no hay productores con zona pública y productos disponibles.'
+                            : 'No encontramos resultados. Cambia la búsqueda o los filtros.',
                       ),
+                      if (_query.isNotEmpty || _filters != defaultMapFilters)
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _query = '';
+                            _searchController.clear();
+                            _filters = defaultMapFilters;
+                          }),
+                          child: const Text('Quitar búsqueda y filtros'),
+                        ),
                     ],
                   ),
-                );
-              }
-
-              if (hasResults) {
-                final entry = visible[index - 2];
-                final point = LatLng(
-                  entry.location.latitude,
-                  entry.location.longitude,
-                );
+                ),
+              ),
+            SliverList.builder(
+              itemCount: visible.length,
+              itemBuilder: (context, index) {
+                final entry = visible[index];
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: AgroPanel(
-                    color: AppColors.background,
                     padding: EdgeInsets.zero,
+                    color: AppColors.background,
                     child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                      ),
-                      leading: const CircleAvatar(
-                        backgroundColor: AppColors.primarySurface,
-                        child: Icon(
-                          Icons.agriculture_outlined,
-                          color: AppColors.primary,
-                        ),
+                      leading: const Icon(
+                        Icons.agriculture_outlined,
+                        color: AppColors.primary,
                       ),
                       title: Text(
                         entry.location.alias,
@@ -1092,62 +1158,22 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
-                        '${entry.location.placeName} · ${entry.products.length} '
-                        '${entry.products.length == 1 ? 'producto' : 'productos'}',
+                        '${entry.location.placeName} · ${entry.products.length} productos',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_position != null)
-                            AgroTag(
-                              '${_distanceKm(point).toStringAsFixed(1).replaceFirst('.', ',')} km',
-                            ),
-                          const Icon(Icons.chevron_right_rounded, size: 20),
-                        ],
-                      ),
+                      trailing: const Icon(Icons.chevron_right),
                       onTap: () => _showProducer(entry),
                     ),
                   ),
                 );
-              }
-
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.agriculture_outlined,
-                      size: 38,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _entries.isEmpty
-                          ? 'Aun no hay productores con zona publica y productos disponibles.'
-                          : 'No encontramos resultados. Prueba otra busqueda o cambia el radio.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    if (_query.isNotEmpty || _filters != defaultMapFilters)
-                      TextButton(
-                        onPressed: () => setState(() {
-                          _query = '';
-                          _searchController.clear();
-                          _filters = defaultMapFilters;
-                        }),
-                        child: const Text('Quitar busqueda y filtros'),
-                      ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      );
-    },
-  );
+              },
+            ),
+          ],
+        ],
+      ],
+    );
+  }
 
   @override
   void dispose() {
@@ -1158,6 +1184,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     _freshnessTimer?.cancel();
     _producerData.removeListener(_producersChanged);
     _producerData.dispose();
+    _mapPanel.dispose();
     _controller.dispose();
     _searchController.dispose();
     super.dispose();
@@ -1238,70 +1265,58 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
 
   Widget _buildMapControls() {
     final hasFilters = _filters != defaultMapFilters;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _searchController,
-                onChanged: (value) => setState(() => _query = value),
-                textInputAction: TextInputAction.search,
-                decoration: AgroUi.search(
-                  'Producto, productor o sector',
-                  action: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Limpiar búsqueda',
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.filledTonal(
-              tooltip: 'Filtrar productores',
-              onPressed: _showFilters,
-              style: IconButton.styleFrom(
-                minimumSize: const Size(52, 52),
-                backgroundColor: hasFilters
-                    ? AppColors.primaryDark
-                    : AppColors.primarySurface,
-                foregroundColor: hasFilters
-                    ? AppColors.surface
-                    : AppColors.primaryDark,
-                shape: AgroUi.panelShape,
-              ),
-              icon: const Icon(Icons.tune_rounded),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Link(
-          uri: Uri.https('www.openstreetmap.org', '/copyright'),
-          builder: (context, followLink) => Material(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: followLink,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                child: Text(
-                  '© OpenStreetMap',
-                  style: Theme.of(context).textTheme.labelSmall
-                      ?.copyWith(color: AppColors.textPrimary),
-                ),
+        if (_showSearch) ...[
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _query = v),
+              textInputAction: TextInputAction.search,
+              decoration: AgroUi.search(
+                'Producto, productor o sector',
+                action: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Limpiar búsqueda',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                        icon: const Icon(Icons.clear),
+                      ),
               ),
             ),
           ),
+          IconButton.filledTonal(
+            tooltip: 'Ocultar buscador',
+            onPressed: () {
+              FocusScope.of(context).unfocus();
+              setState(() => _showSearch = false);
+            },
+            icon: const Icon(Icons.close),
+          ),
+        ] else
+          IconButton.filledTonal(
+            tooltip: 'Buscar en el mapa',
+            onPressed: () => setState(() => _showSearch = true),
+            icon: Icon(_query.isEmpty ? Icons.search : Icons.search_rounded),
+          ),
+        const SizedBox(width: 8),
+        IconButton.filledTonal(
+          tooltip: 'Filtrar productores',
+          onPressed: _showFilters,
+          style: IconButton.styleFrom(
+            backgroundColor: hasFilters
+                ? AppColors.primaryDark
+                : AppColors.primarySurface,
+            foregroundColor: hasFilters
+                ? AppColors.surface
+                : AppColors.primaryDark,
+          ),
+          icon: const Icon(Icons.tune_rounded),
         ),
-        ?_buildLoadStatus(),
       ],
     );
   }
@@ -1441,12 +1456,21 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           right: AgroUi.inset,
           child: SafeArea(bottom: false, child: _buildMapControls()),
         ),
-        if (!widget.preview && _position == null)
-          Positioned(
-            right: 16,
-            bottom: 12 + (_routeLoading ? 72 : height * _resultsPeek),
-            child: SafeArea(
-              top: false,
+        AnimatedBuilder(
+          animation: _mapPanel,
+          builder: (context, _) => Positioned(
+            left: 8,
+            bottom: 8 + height * (_mapPanel.isAttached ? _mapPanel.size : .28),
+            child: const MapAttribution(),
+          ),
+        ),
+        if (!widget.preview)
+          AnimatedBuilder(
+            animation: _mapPanel,
+            builder: (context, _) => Positioned(
+              right: 12,
+              bottom:
+                  8 + height * (_mapPanel.isAttached ? _mapPanel.size : .28),
               child: FloatingActionButton.small(
                 heroTag: 'map-locate-button',
                 tooltip: _locationAllowed
@@ -1454,35 +1478,13 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                     : 'Buscar cerca de mí',
                 backgroundColor: AppColors.surface,
                 foregroundColor: AppColors.primary,
-                elevation: 2,
+                elevation: 1,
                 onPressed: () => _refreshNearby(userRequested: true),
                 child: const Icon(Icons.my_location_rounded),
               ),
             ),
           ),
-        if (canPlan && route == null && !_routeLoading)
-          Positioned(
-            left: 16,
-            bottom: 12 + height * _resultsPeek,
-            child: SafeArea(
-              top: false,
-              child: ProducerRouteActions(
-                onSavePoint: () => context.push(
-                  AppRoutes.newFrequentPoint,
-                  extra: _mapCamera?.center,
-                ),
-                onCreate: () => context.push(
-                  AppRoutes.journeyPlanner,
-                  extra: _mapCamera?.center,
-                ),
-                onList: () => context.push(AppRoutes.producerRoutes),
-              ),
-            ),
-          ),
-        if (route != null || _routeLoading)
-          _buildRouteOverlay(height)
-        else if (_entries.isNotEmpty || (!_loading && _error == null))
-          _buildResultsSheet(visible),
+        _buildMapPanel(visible, canPlan: canPlan),
       ],
     );
   }

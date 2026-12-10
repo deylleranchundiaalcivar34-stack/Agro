@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:proyecto_agro/core/constants/app_routes.dart';
 import 'package:proyecto_agro/core/widgets/agro_select_field.dart';
 import 'package:proyecto_agro/features/map/data/models/ecuador_administrative_catalog.dart';
+import 'package:proyecto_agro/features/map/data/services/administrative_area_resolver.dart';
 import 'package:proyecto_agro/core/router/app_router.dart';
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:proyecto_agro/features/producer_routes/data/models/frequent_point.dart';
@@ -50,6 +51,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     await EcuadorAdministrativeCatalog.load();
+    await AdministrativeAreaResolver().resolve(
+      latitude: -1.67,
+      longitude: -78.65,
+    );
   });
   test('recorridos y su subpágina requieren el rol productor', () {
     for (final path in [
@@ -88,6 +93,9 @@ void main() {
       const TapPosition(Offset.zero, Offset.zero),
       const LatLng(-1.54321, -78.12345),
     );
+    await tester.runAsync(() async {
+      await Future<void>.delayed(Duration.zero);
+    });
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byType(AgroSelectField<String>).first);
     await tester.tap(find.byType(AgroSelectField<String>).first);
@@ -99,8 +107,8 @@ void main() {
       find.byType(TextFormField).at(1),
       'Frente al parque',
     );
-    await tester.ensureVisible(find.byType(TextFormField).last);
-    await tester.enterText(find.byType(TextFormField).last, '15');
+    await tester.ensureVisible(find.text('15 min'));
+    await tester.tap(find.text('15 min'));
     tester.testTextInput.hide();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar punto'));

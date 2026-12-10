@@ -144,11 +144,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Límite de 12 puntos').hitTestable(), findsOneWidget);
+    expect(find.text('12 puntos').hitTestable(), findsOneWidget);
     expect(
       tester
           .widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, 'Límite de 12 puntos'),
+            find.widgetWithText(OutlinedButton, '12 puntos'),
           )
           .onPressed,
       isNull,
@@ -293,8 +293,8 @@ void main() {
     expect(find.byType(PolylineLayer), findsNothing);
     final markers = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
     expect(markers.markers.map((m) => m.point), [stopA.point, stopB.point]);
-    expect(find.text('Conservar en esta sesión'), findsOneWidget);
-    expect(find.textContaining('pendiente de habilitación'), findsOneWidget);
+    expect(find.text('Conservar en sesión'), findsOneWidget);
+    expect(find.textContaining('no disponible'), findsOneWidget);
     expect(find.text('Añadir parada'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
@@ -353,11 +353,7 @@ void main() {
       await tester.pump();
       expect(find.text('Escribe un nombre.'), findsOneWidget);
       await tester.enterText(fields.first, 'Mi finca');
-      await tester.enterText(fields.last, '-1');
-      await tester.tap(find.text('Usar parada'));
-      await tester.pump();
-      expect(find.text('Usa entre 0 y 1440 minutos.'), findsOneWidget);
-      await tester.enterText(fields.last, '15');
+      await tester.tap(find.text('15 min'));
       await tester.tap(find.text('Usar parada'));
       await tester.pumpAndSettle();
       final markers = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
@@ -398,7 +394,7 @@ void main() {
     );
     await tester.tap(find.text('Abrir plan'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Conservar en esta sesión'));
+    await tester.tap(find.text('Conservar en sesión'));
     await tester.pumpAndSettle();
     expect(result?.title, 'Mi plan');
     expect(result?.stops, [stopA, stopB]);

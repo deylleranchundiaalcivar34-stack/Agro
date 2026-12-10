@@ -174,6 +174,8 @@ void main() {
         .mapController!;
     controller.move(const LatLng(-2, -79), 10);
     await tester.pump();
+    await tester.tap(find.byTooltip('Buscar en el mapa'));
+    await tester.pump();
     await tester.enterText(find.byType(TextField), 'Mora');
     await tester.pump();
     active.value = false;

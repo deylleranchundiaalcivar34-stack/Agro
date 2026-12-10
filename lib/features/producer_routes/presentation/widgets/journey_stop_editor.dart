@@ -1,3 +1,5 @@
+import 'visit_duration_selector.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../data/models/producer_journey.dart';
@@ -11,14 +13,11 @@ class JourneyStopEditor extends StatefulWidget {
 
 class _JourneyStopEditorState extends State<JourneyStopEditor> {
   late final _name = TextEditingController(text: widget.stop.name);
-  late final _minutes = TextEditingController(
-    text: widget.stop.visitMinutes.toString(),
-  );
+  late int _minutes = widget.stop.visitMinutes;
   final _form = GlobalKey<FormState>();
   @override
   void dispose() {
     _name.dispose();
-    _minutes.dispose();
     super.dispose();
   }
 
@@ -39,18 +38,9 @@ class _JourneyStopEditorState extends State<JourneyStopEditor> {
                 (v?.trim().isEmpty ?? true) ? 'Escribe un nombre.' : null,
           ),
           const SizedBox(height: 12),
-          TextFormField(
-            controller: _minutes,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Visita estimada (minutos)',
-            ),
-            validator: (v) {
-              final n = int.tryParse(v ?? '');
-              return n == null || n < 0 || n > 1440
-                  ? 'Usa entre 0 y 1440 minutos.'
-                  : null;
-            },
+          VisitDurationSelector(
+            value: _minutes,
+            onChanged: (v) => setState(() => _minutes = v),
           ),
           const SizedBox(height: 12),
           Text(
@@ -72,7 +62,7 @@ class _JourneyStopEditorState extends State<JourneyStopEditor> {
               context,
               widget.stop.copyWith(
                 name: _name.text.trim(),
-                visitMinutes: int.parse(_minutes.text),
+                visitMinutes: _minutes,
               ),
             );
           }

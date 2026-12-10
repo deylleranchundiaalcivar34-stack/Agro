@@ -7,7 +7,8 @@ import '../../../../core/widgets/permission_notice.dart';
 import '../../data/repositories/producer_journeys_repository.dart';
 import '../widgets/frequent_point_location.dart';
 
-import 'package:url_launcher/url_launcher.dart';
+import '../../../map/presentation/widgets/agro_map_panel.dart';
+import '../../../map/presentation/widgets/map_attribution.dart';
 
 import '../widgets/journey_stop_editor.dart';
 
@@ -17,7 +18,6 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
-import '../../../../core/widgets/agro_ui.dart';
 import '../../data/models/producer_journey.dart';
 import '../../data/repositories/frequent_points_repository.dart';
 import '../viewmodels/journey_planner_viewmodel.dart';
@@ -83,9 +83,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
         14,
         offset: Offset(
           0,
-          -_map.camera.nonRotatedSize.y *
-              (_panel.isAttached ? _panel.size : .52) /
-              2,
+          -_map.camera.nonRotatedSize.y * AgroMapPanel.maximum / 2,
         ),
       );
       return;
@@ -97,11 +95,9 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
         ),
         padding: EdgeInsets.fromLTRB(
           48,
-          80,
+          24,
           48,
-          _map.camera.nonRotatedSize.y *
-                  (_panel.isAttached ? _panel.size : .52) +
-              16,
+          _map.camera.nonRotatedSize.y * AgroMapPanel.maximum + 56,
         ),
         maxZoom: 16,
       ),
@@ -158,13 +154,13 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
     });
     if (index != null) {
       _model.edit(index, _model.stops[index].copyWith(point: point));
-      _resizePanel(.52);
+      _resizePanel(.5);
       return;
     }
     final stop = await _editStop(JourneyStop(name: '', point: point));
     if (mounted && stop != null) {
       _model.add(stop);
-      _resizePanel(.52);
+      _resizePanel(.5);
     }
   }
 
@@ -289,7 +285,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
         _choosing = true;
         _editingLocation = null;
       });
-      _resizePanel(.28);
+      _resizePanel(AgroMapPanel.minimum(_map.camera.nonRotatedSize.y));
     } else if (choice == 'gps') {
       await _gps();
     }
@@ -334,7 +330,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
       );
       if (mounted && stop != null) {
         _model.add(stop);
-        _resizePanel(.52);
+        _resizePanel(.5);
       }
     } catch (_) {
       if (mounted) {
@@ -375,12 +371,70 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
         _choosing = true;
         _editingLocation = index;
       });
-      _resizePanel(.28);
+      _resizePanel(AgroMapPanel.minimum(_map.camera.nonRotatedSize.y));
       return;
     }
     final stop = await _editStop(_model.stops[index]);
     if (mounted && stop != null) _model.edit(index, stop);
   }
+
+  Widget _footer() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_model.error case final error?)
+          Text(
+            error,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _model.canAdd && !_reading && !_model.saving
+                    ? _addStop
+                    : null,
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(
+                  _reading
+                      ? 'Cargando…'
+                      : _model.canAdd
+                      ? 'Añadir parada'
+                      : '12 puntos',
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed:
+                    !_model.saving &&
+                        (_model.persistent
+                            ? _model.title.trim().isNotEmpty
+                            : _model.canKeep)
+                    ? _save
+                    : null,
+                child: Text(
+                  _model.saving
+                      ? 'Guardando…'
+                      : _model.persistent
+                      ? 'Guardar borrador'
+                      : 'Conservar en sesión',
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (!_model.persistent)
+          Text(
+            'Guardado permanente no disponible.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -395,67 +449,6 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
         onBack: () {
           if (!_model.saving) _exit();
         },
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Material(
-          color: AppColors.surface,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_model.error case final error?)
-                  Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                OutlinedButton.icon(
-                  onPressed: _model.canAdd && !_reading && !_model.saving
-                      ? _addStop
-                      : null,
-                  icon: const Icon(Icons.add),
-                  label: Text(
-                    _reading
-                        ? 'Obteniendo ubicación o puntos…'
-                        : _model.canAdd
-                        ? 'Añadir parada'
-                        : 'Límite de 12 puntos',
-                  ),
-                ),
-                const SizedBox(height: 4),
-                FilledButton(
-                  onPressed:
-                      !_model.saving &&
-                          (_model.persistent
-                              ? _model.title.trim().isNotEmpty
-                              : _model.canKeep)
-                      ? _save
-                      : null,
-                  child: Text(
-                    _model.saving
-                        ? 'Guardando…'
-                        : _model.persistent
-                        ? 'Guardar borrador'
-                        : 'Conservar en esta sesión',
-                  ),
-                ),
-                if (!_model.persistent)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      'Guardado permanente pendiente de habilitación.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
       ),
       body: SafeArea(
         top: false,
@@ -515,160 +508,115 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
                           ),
                       ],
                     ),
-                    Align(
-                      alignment: Alignment.topRight,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 64, right: 12),
-                        child: TextButton(
-                          onPressed: () => launchUrl(
-                            Uri.parse(
-                              'https://www.openstreetmap.org/copyright',
-                            ),
-                          ),
-                          style: TextButton.styleFrom(
-                            backgroundColor: AppColors.surface,
-                            minimumSize: const Size(48, 48),
-                          ),
-                          child: const Text('© OpenStreetMap'),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
-              Positioned(
-                top: 12,
-                left: 16,
-                right: 16,
-                child: AgroPanel(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.lock_outline,
-                        size: 18,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _choosing
-                              ? 'Toca el mapa para elegir la ubicación'
-                              : 'Plan privado · sin ruta calculada',
-                        ),
-                      ),
-                      if (_choosing)
-                        IconButton(
-                          tooltip: 'Cancelar selección',
-                          onPressed: () => setState(() => _choosing = false),
-                          icon: const Icon(Icons.close),
-                        ),
-                    ],
-                  ),
+              AnimatedBuilder(
+                animation: _panel,
+                builder: (context, _) => Positioned(
+                  left: 8,
+                  bottom:
+                      8 +
+                      bounds.maxHeight *
+                          (_panel.isAttached ? _panel.size : .28),
+                  child: const MapAttribution(),
                 ),
               ),
-              DraggableScrollableSheet(
+              AgroMapPanel(
                 controller: _panel,
-                initialChildSize: _choosing ? .25 : .52,
-                minChildSize: .25,
-                maxChildSize: .88,
-                builder: (context, scroll) => Material(
-                  color: AppColors.surface,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(24),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 10),
-                      Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppColors.textHint,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
+                title: _choosing
+                    ? 'Toca el mapa para elegir'
+                    : 'Paradas · plan privado',
+                footer: _footer(),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
                       ),
-                      Expanded(
-                        child: CustomScrollView(
-                          controller: scroll,
-                          slivers: [
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  16,
-                                  16,
-                                  8,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    TextFormField(
-                                      controller: _title,
-                                      maxLength: 120,
-                                      enabled: !_model.saving,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Nombre del recorrido',
-                                      ),
-                                      onChanged: (v) =>
-                                          setState(() => _model.title = v),
-                                    ),
-                                    Text(
-                                      'Orden de las paradas · ${_model.stops.length}/${JourneyPlannerViewModel.maxStops}',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
-                                    ),
-                                    const SizedBox(height: 4),
-                                    const Text(
-                                      'Arrastra el indicador o utiliza el menú para mover una parada.',
-                                    ),
-                                    if (_model.stops.isEmpty)
-                                      const Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          vertical: 24,
-                                        ),
-                                        child: Text(
-                                          'Empieza por el origen. La última ubicación será el destino.',
-                                          textAlign: TextAlign.center,
-                                        ),
-                                      ),
-                                  ],
-                                ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.lock_outline,
+                            size: 16,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Solo tú puedes ver este plan. Sin ruta calculada.',
+                            ),
+                          ),
+                          if (_choosing)
+                            IconButton(
+                              tooltip: 'Cancelar selección',
+                              onPressed: () =>
+                                  setState(() => _choosing = false),
+                              icon: const Icon(Icons.close),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            controller: _title,
+                            maxLength: 120,
+                            enabled: !_model.saving,
+                            decoration: const InputDecoration(
+                              labelText: 'Nombre del recorrido',
+                            ),
+                            onChanged: (v) => setState(() => _model.title = v),
+                          ),
+                          Text(
+                            'Orden de las paradas · ${_model.stops.length}/${JourneyPlannerViewModel.maxStops}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Arrastra el indicador o utiliza el menú para mover una parada.',
+                          ),
+                          if (_model.stops.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 24),
+                              child: Text(
+                                'Empieza por el origen. La última ubicación será el destino.',
+                                textAlign: TextAlign.center,
                               ),
                             ),
-                            SliverReorderableList(
-                              itemCount: _model.stops.length,
-                              onReorderItem: (oldIndex, newIndex) {
-                                if (!_model.saving) {
-                                  _model.move(oldIndex, newIndex - oldIndex);
-                                }
-                              },
-                              itemBuilder: (context, i) {
-                                final stop = _model.stops[i];
-                                return JourneyStopTile(
-                                  key: ValueKey(stop),
-                                  stop: stop,
-                                  index: i,
-                                  count: _model.stops.length,
-                                  label: _model.label(i),
-                                  role: _model.role(i),
-                                  enabled: !_model.saving && !_reading,
-                                  onAction: (action) => _action(i, action),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  SliverReorderableList(
+                    itemCount: _model.stops.length,
+                    onReorderItem: (oldIndex, newIndex) {
+                      if (!_model.saving) {
+                        _model.move(oldIndex, newIndex - oldIndex);
+                      }
+                    },
+                    itemBuilder: (context, i) {
+                      final stop = _model.stops[i];
+                      return JourneyStopTile(
+                        key: ValueKey(stop),
+                        stop: stop,
+                        index: i,
+                        count: _model.stops.length,
+                        label: _model.label(i),
+                        role: _model.role(i),
+                        enabled: !_model.saving && !_reading,
+                        onAction: (action) => _action(i, action),
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),

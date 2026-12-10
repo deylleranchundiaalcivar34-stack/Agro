@@ -285,6 +285,8 @@ void main() {
       expect(find.byType(FlutterMap), findsOneWidget);
       expect(find.text('Abrir permisos'), findsNothing);
 
+      await tester.tap(find.byTooltip('Buscar en el mapa'));
+      await tester.pump();
       final search = find.byType(TextField);
       await tester.enterText(search, 'sin coincidencias');
       await tester.pump();
