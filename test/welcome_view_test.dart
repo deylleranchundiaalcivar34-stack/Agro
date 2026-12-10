@@ -17,9 +17,9 @@ void main() {
         (tester.widget<CustomPaint>(circle).painter! as WelcomeCirclePainter)
             .motion;
     expect(motion().value, 0);
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 900));
     expect(motion().value, closeTo(.3, .01));
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 900));
     expect(motion().value, closeTo(.6, .01));
     await tester.pumpAndSettle();
     expect(motion().value, 1);

@@ -19,7 +19,7 @@ class _WelcomeViewState extends State<WelcomeView>
     with SingleTickerProviderStateMixin {
   late final _motion = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1500),
+    duration: const Duration(milliseconds: 3000),
   );
   bool _started = false;
   @override
