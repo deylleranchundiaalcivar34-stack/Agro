@@ -1,3 +1,5 @@
+import 'auth_transition.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -202,9 +204,9 @@ class AppRouter {
 
       GoRoute(
         path: AppRoutes.login,
-        pageBuilder: (context, state) => _fadeTransition(
+        pageBuilder: (context, state) => authTransitionPage(
           context: context,
-          state: state,
+          key: state.pageKey,
           child: LoginView(
             adminOnly: state.uri.queryParameters['mode'] == 'admin',
           ),
@@ -212,9 +214,9 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.register,
-        pageBuilder: (context, state) => _slideTransition(
+        pageBuilder: (context, state) => authTransitionPage(
           context: context,
-          state: state,
+          key: state.pageKey,
           child: const RegisterView(),
         ),
       ),
@@ -228,17 +230,17 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.forgotPassword,
-        pageBuilder: (context, state) => _slideTransition(
+        pageBuilder: (context, state) => authTransitionPage(
           context: context,
-          state: state,
+          key: state.pageKey,
           child: const ForgotPasswordView(),
         ),
       ),
       GoRoute(
         path: AppRoutes.resetPassword,
-        pageBuilder: (context, state) => _slideTransition(
+        pageBuilder: (context, state) => authTransitionPage(
           context: context,
-          state: state,
+          key: state.pageKey,
           child: const ResetPasswordView(),
         ),
       ),

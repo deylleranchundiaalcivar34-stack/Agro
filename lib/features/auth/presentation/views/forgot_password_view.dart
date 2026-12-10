@@ -66,7 +66,13 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
                           left: 8,
                           child: IconButton(
                             tooltip: 'Volver al inicio de sesion',
-                            onPressed: () => context.go(AppRoutes.login),
+                            onPressed: () {
+                              if (context.canPop()) {
+                                context.pop();
+                              } else {
+                                context.go(AppRoutes.login);
+                              }
+                            },
                             icon: const Icon(
                               Icons.arrow_back_ios_new_rounded,
                               color: AppColors.surface,
@@ -181,7 +187,13 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
         ),
         const SizedBox(height: 16),
         OutlinedButton(
-          onPressed: () => context.go(AppRoutes.login),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go(AppRoutes.login);
+            }
+          },
           child: const Text('Volver al inicio de sesion'),
         ),
       ],
