@@ -10,7 +10,12 @@ import 'package:image_picker/image_picker.dart';
 import '../../data/models/agricultural_category.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/product_unit.dart';
+import '../../data/models/product_inventory.dart';
+import '../../data/models/product_inventory_history.dart';
 import '../../data/models/direct_purchase.dart';
+import '../../data/services/product_inventory_service.dart';
+import 'product_inventory_viewmodel.dart';
+import 'product_inventory_history_viewmodel.dart';
 import 'direct_purchase_viewmodel.dart';
 import '../../data/repositories/products_repository.dart';
 import '../../data/services/product_storage_service.dart';
@@ -24,6 +29,15 @@ class ProductsViewModel extends ChangeNotifier {
   ProductsViewModel({required this._productsRepository});
 
   final ProductsRepository _productsRepository;
+
+  // Conserva los modelos activos y retira su acceso al cerrar sesión.
+  final _inventoryModels = <String, ProductInventoryViewModel>{};
+  String? _inventoryOwner;
+  StreamSubscription<void>? _inventorySignOuts;
+  int _inventoryGeneration = 0;
+
+  Future<ProductInventory> readInventory(String productId) =>
+      _productsRepository.readInventory(productId);
 
   // El detalle conserva el ámbito de cuenta al abrir y recuperar una solicitud.
   DirectPurchaseViewModel directPurchaseFor(
@@ -67,6 +81,101 @@ class ProductsViewModel extends ChangeNotifier {
     } catch (_) {
       return false;
     }
+  }
+
+  // Vincula la lectura de la pantalla a la cuenta que abrió Inventario.
+  ProductInventoryHistoryViewModel inventoryHistoryFor(String productId) {
+    final owner = _productsRepository.currentUserId;
+    return ProductInventoryHistoryViewModel(
+      readStock: () {
+        _checkInventorySession(owner);
+        return readInventory(productId);
+      },
+      readHistory: (filter, from, until, cursor) {
+        _checkInventorySession(owner);
+        return _productsRepository.readInventoryHistory(
+          productId,
+          filter,
+          from,
+          until,
+          cursor,
+        );
+      },
+    );
+  }
+
+  ProductInventoryViewModel inventoryFor(String productId, {String? phaseName}) {
+    final owner = _productsRepository.currentUserId;
+    if (owner == null) {
+      throw StateError('La sesión de inventario no está activa.');
+    }
+    _inventorySignOuts ??= _productsRepository.inventorySignOuts.listen(
+      (_) => _disposeInventoryModels(),
+    );
+    if (owner != _inventoryOwner) {
+      _disposeInventoryModels();
+      _inventoryOwner = owner;
+    }
+    final generation = _inventoryGeneration;
+    final model = _inventoryModels.putIfAbsent(
+      productId,
+      () => ProductInventoryViewModel(
+        productId: productId,
+        journal: _productsRepository.inventoryJournal(owner, productId),
+        externalEnabled: inventoryEnabled && externalSalesEnabled,
+        phaseName: phaseName,
+        checkHistoryV2: () async {
+          _checkInventorySession(owner);
+          await _productsRepository.readInventoryHistory(
+            productId, InventoryHistoryFilter.all, null, null, null,
+          );
+        },
+        readCorrectedHundredths: (originalId, active) =>
+            _productsRepository.readExternalCorrections(productId, originalId, active),
+        sessionActive: () =>
+            generation == _inventoryGeneration &&
+            owner == _productsRepository.currentUserId,
+        receipt: (id, movement) {
+          _checkInventorySession(owner);
+          return _productsRepository.verifyInventory(id, movement);
+        },
+        read: (id) {
+          _checkInventorySession(owner);
+          return readInventory(id);
+        },
+        move: (id, movement) {
+          _checkInventorySession(owner);
+          return _productsRepository.moveInventory(id, movement);
+        },
+      ),
+    );
+    model.phaseName = phaseName;
+    return model;
+  }
+
+  Future<void> refreshInventoryProducts() => _refreshLists();
+
+  void _checkInventorySession(String? owner) {
+    if (owner == null || owner != _productsRepository.currentUserId) {
+      throw const InventoryException(
+        'La sesión de inventario ya no está activa.',
+      );
+    }
+  }
+
+  void _disposeInventoryModels() {
+    _inventoryGeneration++;
+    for (final model in _inventoryModels.values) {
+      model.dispose();
+    }
+    _inventoryModels.clear();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_inventorySignOuts?.cancel());
+    _disposeInventoryModels();
+    super.dispose();
   }
 
   // Datos en memoria, mensajes y bloqueos utilizados por las pantallas del modulo.
@@ -497,7 +606,7 @@ class ProductsViewModel extends ChangeNotifier {
     required String name,
     String? description,
     required int categoryId,
-    required double quantity,
+    required double? quantity,
     required double price,
     ProductUnit? unit,
     required bool isPublished,

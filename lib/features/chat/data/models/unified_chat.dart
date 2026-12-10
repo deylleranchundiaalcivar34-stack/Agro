@@ -12,6 +12,9 @@ const comp01Enabled =
 const neg01Enabled =
     unifiedChatEnabled && bool.fromEnvironment('AGRO_NEG01_ENABLED');
 
+/// Activa la integración de pedidos en el cliente. El permiso vive en el servidor.
+const ped01Enabled = bool.fromEnvironment('AGRO_PED01_ENABLED');
+
 /// Identidad y resumen de la conversación, independientes del producto.
 class UnifiedChat {
   const UnifiedChat({

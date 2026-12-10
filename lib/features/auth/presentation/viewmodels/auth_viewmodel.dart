@@ -57,15 +57,23 @@ enum AuthStatus { initial, loading, authenticated, unauthenticated, error }
 class AuthViewModel extends ChangeNotifier {
   final SupabaseService _supabaseService;
   final ProfileRepository _profileRepository;
+  final bool _adminProfileEditingEnabled;
   late final StreamSubscription<AuthState> _authSubscription;
   late final Future<void> initialLoad;
 
   AuthViewModel({
     required SupabaseService supabaseService,
     required ProfileRepository profileRepository,
-  }) : this._(supabaseService, profileRepository);
+    bool adminProfileEditingEnabled = const bool.fromEnvironment(
+      'AGRO_ADMIN_PROFILE_EDITING',
+    ),
+  }) : this._(supabaseService, profileRepository, adminProfileEditingEnabled);
 
-  AuthViewModel._(this._supabaseService, this._profileRepository) {
+  AuthViewModel._(
+    this._supabaseService,
+    this._profileRepository,
+    this._adminProfileEditingEnabled,
+  ) {
     _authSubscription = _supabaseService.authStateChanges.listen(
       _onAuthStateChanged,
     );
@@ -86,6 +94,8 @@ class AuthViewModel extends ChangeNotifier {
   UserProfile? _profile;
   AdminNavigationMode _adminMode = AdminNavigationMode.administrator;
   int _profileRequest = 0;
+  int _sessionRevision = 0;
+  bool _changingRole = false;
   ({String userId, Future<void> future})? _pendingProfile;
 
   AuthStatus get status => _status;
@@ -104,7 +114,9 @@ class AuthViewModel extends ChangeNotifier {
       _profile?.id == _supabaseService.currentUser?.id;
   bool get canSwitchAdminMode => isAuthenticated && _hasAdminProfile;
 
-  bool get isAdminProfileReadOnly => _hasAdminProfile;
+  // La edición administrativa se activa cuando Supabase está validado.
+  bool get isAdminProfileReadOnly =>
+      _hasAdminProfile && !_adminProfileEditingEnabled;
 
   AdminNavigationMode get adminMode =>
       canSwitchAdminMode ? _adminMode : AdminNavigationMode.administrator;
@@ -127,25 +139,39 @@ class AuthViewModel extends ChangeNotifier {
 
   /// Actualiza el rol de la cuenta y rechaza la asignacion de administrador.
   Future<bool> updateUserRole(UserRole role) async {
-    if (_hasAdminProfile) return false;
+    final userId = _supabaseService.currentUser?.id;
+    final revision = _sessionRevision;
+    if (_hasAdminProfile ||
+        userId == null ||
+        !isAuthenticated ||
+        _changingRole) {
+      return false;
+    }
     if (role == UserRole.admin) {
-      _setError('El rol administrador solo puede ser asignado internamente.');
+      _errorMessage =
+          'El rol administrador solo puede ser asignado internamente.';
       return false;
     }
 
-    _setLoading();
+    _changingRole = true;
     try {
-      _profile = (await _profileRepository.updateCurrentRole(role.value))
-          .copyWith(avatarUrl: _profile?.avatarUrl);
-      _selectedRole = role;
+      final saved = await _profileRepository.updateCurrentRole(role.value);
+      if (!_isSameSession(userId, revision) || saved.id != userId) return false;
+      _profile = saved.copyWith(avatarUrl: _profile?.avatarUrl);
+      _selectedRole = UserRoleExtension.fromValue(saved.role);
+      _errorMessage = null;
       _setAuthenticated();
       return true;
-    } on AuthException catch (e) {
-      _setError(_mapAuthError(e.message));
+    } catch (error) {
+      if (_isSameSession(userId, revision)) {
+        _errorMessage = error is PostgrestException && error.code == '42501'
+            ? 'Tu cuenta no tiene permiso para cambiar el tipo de cuenta.'
+            : 'No se pudo actualizar el tipo de cuenta. Intenta de nuevo.';
+        notifyListeners();
+      }
       return false;
-    } catch (_) {
-      _setError('Error al actualizar el tipo de cuenta.');
-      return false;
+    } finally {
+      if (_isSameSession(userId, revision)) _changingRole = false;
     }
   }
 
@@ -297,18 +323,35 @@ class AuthViewModel extends ChangeNotifier {
     required String lastName,
     required String companyName,
   }) async {
-    if (isAdminProfileReadOnly) return false;
+    final userId = _supabaseService.currentUser?.id;
+    final revision = _sessionRevision;
+    if (userId == null ||
+        _profile?.id != userId ||
+        !isAuthenticated ||
+        isAdminProfileReadOnly) {
+      return false;
+    }
     try {
-      _profile = (await _profileRepository.updateCurrentData(
+      final saved = await _profileRepository.updateCurrentData(
         firstName: firstName,
         lastName: lastName,
         companyName: companyName,
-      )).copyWith(avatarUrl: _profile?.avatarUrl);
+      );
+      if (!_isSameSession(userId, revision) || saved.id != userId) return false;
+      // Solo se sincronizan los datos escritos por esta operación.
+      _profile = _profile?.copyWith(
+        firstName: saved.firstName,
+        lastName: saved.lastName,
+        companyName: saved.companyName,
+      );
       _errorMessage = null;
       notifyListeners();
       return true;
-    } catch (_) {
-      _errorMessage = 'No se pudieron guardar tus datos. Intenta de nuevo.';
+    } catch (error) {
+      if (!_isSameSession(userId, revision)) return false;
+      _errorMessage = error is PostgrestException && error.code == '42501'
+          ? 'Tu cuenta no tiene permiso para guardar estos datos.'
+          : 'No se pudieron guardar tus datos. Intenta de nuevo.';
       notifyListeners();
       return false;
     }
@@ -360,14 +403,23 @@ class AuthViewModel extends ChangeNotifier {
 
   void _invalidateProfileRequest() {
     _profileRequest++;
+    _sessionRevision++;
+    _changingRole = false;
     _pendingProfile = null;
   }
+
+  // Descarta escrituras tardías cuando cambia la sesión o se cierra el ViewModel.
+  bool _isSameSession(String userId, int revision) =>
+      _sessionRevision == revision &&
+      _supabaseService.currentUser?.id == userId;
 
   /// Carga el perfil correspondiente al usuario autenticado.
   Future<void> _loadAuthenticatedProfile(User user) async {
     final request = ++_profileRequest;
     final keepAdminSession = canSwitchAdminMode && _profile?.id == user.id;
     if (_profile?.id != user.id) {
+      _sessionRevision++;
+      _changingRole = false;
       _profile = null;
       _adminMode = AdminNavigationMode.administrator;
     }

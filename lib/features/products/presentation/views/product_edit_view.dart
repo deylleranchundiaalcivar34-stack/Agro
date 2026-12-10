@@ -15,6 +15,7 @@ import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/product_quantity.dart';
 import '../../data/models/product_unit.dart';
+import '../../data/models/product_inventory.dart';
 import '../widgets/product_quantity_fields.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
@@ -25,10 +26,12 @@ class ProductEditView extends StatefulWidget {
     super.key,
     required this.productId,
     this.quantityOnly = false,
+    this.inventoryAvailable = inventoryEnabled,
   });
   final String productId;
   // Permite reutilizar la pantalla para una actualizacion limitada a cantidad y unidad.
   final bool quantityOnly;
+  final bool inventoryAvailable;
   @override
   State<ProductEditView> createState() => _ProductEditViewState();
 }
@@ -42,6 +45,7 @@ class _ProductEditViewState extends State<ProductEditView> {
   final _price = TextEditingController();
   AgriculturalProduct? _product;
   String? _loadError;
+  bool _legacyInventoryEdit = false;
   bool _published = true;
   ProductUnit? _unit;
   int? _category;
@@ -69,7 +73,10 @@ class _ProductEditViewState extends State<ProductEditView> {
 
   /// Obtiene el producto, comprueba acceso y precarga los campos editables.
   Future<void> _load() async {
-    setState(() => _loadError = null);
+    setState(() {
+      _loadError = null;
+      _product = null;
+    });
     try {
       final vm = context.read<ProductsViewModel>();
       if (!widget.quantityOnly) await vm.loadCatalogue();
@@ -87,7 +94,19 @@ class _ProductEditViewState extends State<ProductEditView> {
           'No se pudieron cargar las categorias. Intenta de nuevo.',
         );
       }
+      // Solo una lectura confirmada de producto no incorporado habilita el PATCH legado.
+      var legacyInventoryEdit = !widget.inventoryAvailable;
+      if (widget.inventoryAvailable) {
+        try {
+          legacyInventoryEdit = !(await vm.readInventory(product.id))
+              .incorporated;
+        } catch (_) {
+          legacyInventoryEdit = false;
+        }
+        if (!mounted) return;
+      }
       setState(() {
+        _legacyInventoryEdit = legacyInventoryEdit;
         _product = product;
         _name.text = product.name;
         _description.text = product.description ?? '';
@@ -133,6 +152,7 @@ class _ProductEditViewState extends State<ProductEditView> {
     }
     // El modo reducido evita enviar nombre, precio, categoria, estado y fotografias.
     if (widget.quantityOnly) {
+      if (!_legacyInventoryEdit) return;
       if (!_key.currentState!.validate()) return;
       final vm = context.read<ProductsViewModel>();
       final ok = await vm.updateQuantity(
@@ -171,7 +191,9 @@ class _ProductEditViewState extends State<ProductEditView> {
       description: _description.text,
       image: _selectedImage,
       categoryId: _category!,
-      quantity: ProductQuantity.parse(_quantity.text),
+      quantity: _legacyInventoryEdit
+          ? ProductQuantity.parse(_quantity.text)
+          : null,
       unit: _unit,
       price: double.parse(_price.text.replaceAll(',', '.')),
       harvest: _harvest,
@@ -238,6 +260,16 @@ class _ProductEditViewState extends State<ProductEditView> {
                     ),
                   ],
                 ),
+        ),
+      );
+    }
+    if (widget.quantityOnly && !_legacyInventoryEdit) {
+      return ProductScaffold(
+        appBar: const AgroPageAppBar(title: 'Editar cantidad'),
+        body: const Center(
+          child: Text(
+            'Consulta Inventario para gestionar la cantidad y la unidad.',
+          ),
         ),
       );
     }
@@ -338,13 +370,18 @@ class _ProductEditViewState extends State<ProductEditView> {
                       const SizedBox(height: 16),
                       // Cantidad y unidad se validan juntas segun las reglas compartidas.
                       const ProductSectionHeading('Disponibilidad y precio'),
-                      ProductQuantityFields(
-                        controller: _quantity,
-                        unit: _unit,
-                        onUnitChanged: (unit) => setState(() => _unit = unit),
-                        enabled: !vm.isSubmitting,
-                        label: _product!.quantityLabel,
-                      ),
+                      if (_legacyInventoryEdit)
+                        ProductQuantityFields(
+                          controller: _quantity,
+                          unit: _unit,
+                          onUnitChanged: (unit) => setState(() => _unit = unit),
+                          enabled: !vm.isSubmitting,
+                          label: _product!.quantityLabel,
+                        )
+                      else
+                        const Text(
+                          'Cantidad y unidad se gestionan desde Inventario.',
+                        ),
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _price,

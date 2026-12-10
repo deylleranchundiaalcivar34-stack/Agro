@@ -1,12 +1,17 @@
 // Acceso a datos del catalogo y coordinacion del alta de preventas con fotografia.
 
 import '../models/product_initial_phase.dart';
-
+import '../models/product_inventory.dart';
+import '../models/product_inventory_history.dart';
+import '../services/product_inventory_service.dart';
 import '../services/direct_purchase_service.dart';
 import '../services/direct_purchase_slot.dart';
 import '../services/direct_purchase_pending_platform.dart'
     if (dart.library.io) '../services/direct_purchase_pending_native.dart';
 import '../../../profile/data/repositories/public_contact_profile_repository.dart';
+import '../services/inventory_pending_slot.dart';
+import '../services/inventory_pending_platform.dart'
+    if (dart.library.io) '../services/inventory_pending_native.dart';
 
 import 'dart:convert';
 
@@ -50,6 +55,9 @@ class ProductsRepository {
   final ProductStorageService _storageService;
   String? get currentUserId => _supabaseService.currentUser?.id;
 
+  // Las operaciones de inventario usan únicamente el contrato RPC.
+  late final _inventory = ProductInventoryService(_supabaseService);
+
   // La negociación solo reutiliza conversaciones autorizadas; su diario es independiente.
   late final directPurchases = DirectPurchaseService(_supabaseService);
 
@@ -66,6 +74,40 @@ class ProductsRepository {
       return null;
     }
   }
+
+  Future<ProductInventory> readInventory(String productId) =>
+      _inventory.read(productId);
+
+  // Consulta paginada del mismo libro que alimenta el saldo.
+  Future<InventoryHistoryPage> readInventoryHistory(
+    String productId,
+    InventoryHistoryFilter filter,
+    DateTime? from,
+    DateTime? until,
+    String? cursor,
+  ) => _inventory.history(productId, filter, from, until, cursor);
+
+  // Lee todas las páginas autorizadas de correcciones para comprobar el límite mostrado.
+  Future<int> readExternalCorrections(
+    String productId,
+    String originalId,
+    bool Function() active,
+  ) => _inventory.correctedHundredths(productId, originalId, active);
+
+  Future<void> moveInventory(String productId, InventoryMovement movement) =>
+      _inventory.move(productId, movement);
+
+  // Separar el diario de la sesión y usar la misma RPC de recibos en cada ruta.
+  InventoryPendingSlot inventoryJournal(String account, String productId) =>
+      inventoryPendingSlot(account, productId);
+
+  Future<InventoryReceipt> verifyInventory(
+    String productId,
+    InventoryMovement movement,
+  ) => _inventory.verify(productId, movement);
+
+  Stream<AuthState> get inventorySignOuts => _supabaseService.authStateChanges
+      .where((state) => state.event == AuthChangeEvent.signedOut);
 
   /// Delega la transicion en el mismo servicio, sin duplicar escrituras ni historial.
   Future<int> transitionToDirectSale(
@@ -357,7 +399,7 @@ class ProductsRepository {
     required String name,
     String? description,
     required int categoryId,
-    required double quantity,
+    required double? quantity,
     required double price,
     ProductUnit? unit,
     required bool isPublished,
@@ -369,7 +411,7 @@ class ProductsRepository {
     if (userId == null) {
       throw const ProductEditException('Inicia sesion como productor.');
     }
-    if (unit == null) {
+    if (quantity != null && unit == null) {
       throw const ProductEditException('Selecciona la unidad de medida.');
     }
     if (description != null && description.runes.length > 500) {
@@ -399,11 +441,15 @@ class ProductsRepository {
         clearHarvestDate: harvest == null,
       ),
       image: image,
+      updateInventoryFields: quantity != null,
     );
     // Confirma el texto devuelto para no anunciar un guardado que no se conservó.
     if (description != null &&
-        updated.descripcion != (description.trim().isEmpty ? null : description.trim())) {
-      throw const ProductEditException('No se pudo confirmar la descripción. Revisa la publicación.');
+        updated.descripcion !=
+            (description.trim().isEmpty ? null : description.trim())) {
+      throw const ProductEditException(
+        'No se pudo confirmar la descripción. Revisa la publicación.',
+      );
     }
   }
 
@@ -500,9 +546,16 @@ class ProductsRepository {
           .single();
 
       productId = product['id_producto'].toString();
-      final expectedDescription = description == null || description.trim().isEmpty ? null : description.trim();
-      if (expectedDescription != null && product['descripcion'] != expectedDescription) {
-        throw ProductPublicationException('El producto se guardó, pero no se pudo confirmar la descripción. Revisa la publicación.', productId: productId);
+      final expectedDescription =
+          description == null || description.trim().isEmpty
+          ? null
+          : description.trim();
+      if (expectedDescription != null &&
+          product['descripcion'] != expectedDescription) {
+        throw ProductPublicationException(
+          'El producto se guardó, pero no se pudo confirmar la descripción. Revisa la publicación.',
+          productId: productId,
+        );
       }
     } on ProductPublicationException {
       rethrow;

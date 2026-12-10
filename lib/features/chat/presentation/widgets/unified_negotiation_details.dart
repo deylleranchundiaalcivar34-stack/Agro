@@ -8,7 +8,9 @@ import '../../../products/data/models/direct_purchase.dart';
 import '../../../products/data/models/product_quantity.dart';
 import '../../../products/data/models/product_unit.dart';
 import '../../data/models/contact_request.dart';
+import '../../data/models/unified_chat.dart' show ped01Enabled;
 import '../../data/repositories/unified_negotiations_repository.dart';
+import 'chat_order_section.dart';
 import 'commercial_chat_panel.dart' show commercialActions;
 
 /// Agrega las propuestas dentro de la tarjeta que ya identifica el producto.
@@ -244,7 +246,7 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
             child: const Text('Proponer condiciones'),
           ),
         if (snapshot != null)
-          for (final deal in snapshot.negotiations)
+          for (final deal in snapshot.negotiations) ...[
             CommercialProposalHistory(
               deal: deal,
               account: widget.account,
@@ -252,6 +254,15 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
               writable: _canWrite && !_busy && retry == null,
               onAction: (action, proposal) => _act(action, deal, proposal),
             ),
+            if (ped01Enabled && deal.status == 'aceptada')
+              ChatOrderSection(
+                key: ValueKey((widget.account, deal.id)),
+                deal: deal,
+                account: widget.account,
+                name: widget.request.productName,
+                readOnly: !_canWrite,
+              ),
+          ],
       ],
     );
   }

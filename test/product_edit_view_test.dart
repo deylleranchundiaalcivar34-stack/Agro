@@ -200,9 +200,15 @@ void main() {
     late GoRouter router;
     late List<http.Request> requests;
     late Map<String, dynamic> row;
+    late bool inventoryAvailable;
+    late bool incorporated;
+    late bool inventoryError;
 
     setUp(() async {
       requests = [];
+      inventoryAvailable = false;
+      incorporated = false;
+      inventoryError = false;
       row = {
         'id_producto': 'product-1',
         'id_productor': 'owner',
@@ -240,6 +246,22 @@ void main() {
               request: r,
             );
           }
+          if (r.url.path.endsWith('/rpc/agro_consultar_inventario')) {
+            return http.Response(
+              jsonEncode(
+                inventoryError
+                    ? {'code': '42501', 'message': 'Sin acceso'}
+                    : {
+                        'id_producto': 'product-1',
+                        'unidad_medida': 'kg',
+                        'incorporado': incorporated,
+                        'cantidad_disponible': row['cantidad_disponible'],
+                      },
+              ),
+              inventoryError ? 403 : 200,
+              request: r,
+            );
+          }
           if (r.method == 'PATCH') {
             row.addAll(jsonDecode(r.body) as Map<String, dynamic>);
           }
@@ -271,8 +293,10 @@ void main() {
             routes: [
               GoRoute(
                 path: 'edit',
-                builder: (_, _) =>
-                    const ProductEditView(productId: 'product-1'),
+                builder: (_, _) => ProductEditView(
+                  productId: 'product-1',
+                  inventoryAvailable: inventoryAvailable,
+                ),
               ),
             ],
           ),
@@ -296,6 +320,45 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+    }
+
+    testWidgets('solo una consulta confirmada habilita la edición heredada', (
+      tester,
+    ) async {
+      inventoryAvailable = true;
+      await open(tester);
+      expect(
+        find.text('Cantidad y unidad se gestionan desde Inventario.'),
+        findsNothing,
+      );
+      expect(
+        requests.any(
+          (r) => r.url.path.endsWith('/rpc/agro_consultar_inventario'),
+        ),
+        isTrue,
+      );
+    });
+
+    for (final failed in [false, true]) {
+      testWidgets(
+        'el formulario protege stock cero con consulta fallida=$failed',
+        (tester) async {
+          inventoryAvailable = true;
+          incorporated = true;
+          inventoryError = failed;
+          row['cantidad_disponible'] = 0;
+          await open(tester);
+          await tester.tap(find.text('Guardar cambios'));
+          await tester.pumpAndSettle();
+          final patch = requests.singleWhere(
+            (request) => request.method == 'PATCH',
+          );
+          final sent = jsonDecode(patch.body) as Map<String, dynamic>;
+          expect(sent.containsKey('cantidad_disponible'), isFalse);
+          expect(sent.containsKey('unidad_medida'), isFalse);
+          expect(find.text('Detalle actualizado'), findsOneWidget);
+        },
+      );
     }
 
     testWidgets(

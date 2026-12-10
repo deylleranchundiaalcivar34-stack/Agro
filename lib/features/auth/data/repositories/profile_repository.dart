@@ -43,26 +43,18 @@ class ProfileRepository {
   }
 
   Future<UserProfile> updateCurrentRole(String role) async {
-    if (role == 'admin') {
-      throw StateError('El rol de administrador se asigna fuera de la app.');
+    if (role != 'buyer' && role != 'producer') {
+      throw ArgumentError.value(role, 'role', 'Tipo de cuenta inválido.');
     }
 
     final user = _supabaseService.currentUser;
     if (user == null) throw StateError('No hay una sesion activa.');
 
-    final roleData = await _supabaseService.client
-        .from('tipos_usuario')
-        .select('id_tipo_usuario')
-        .eq('nombre_tipo', role)
-        .single();
-
-    final data = await _supabaseService.client
-        .from('usuarios')
-        .update({'id_tipo_usuario': roleData['id_tipo_usuario']})
-        .eq('id_usuario', user.id)
-        .select(_profileSelect)
-        .single();
-
+    // La base de datos verifica la sesión y bloquea la fila del perfil propio.
+    final data = await _supabaseService.client.rpc<Map<String, dynamic>>(
+      'agro_cambiar_tipo_propio',
+      params: {'p_tipo': role},
+    );
     return UserProfile.fromMap(data);
   }
 

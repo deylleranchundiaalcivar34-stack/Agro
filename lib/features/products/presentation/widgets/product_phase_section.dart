@@ -16,9 +16,13 @@ class ProductPhaseSection extends StatelessWidget {
     super.key,
     required this.product,
     required this.onChanged,
+    this.inventoryNotice,
+    this.incorporated = false,
   });
   final AgriculturalProduct product;
   final ValueChanged<AgriculturalProduct> onChanged;
+  final String? inventoryNotice;
+  final bool incorporated;
 
   @override
   Widget build(BuildContext context) {
@@ -27,8 +31,11 @@ class ProductPhaseSection extends StatelessWidget {
     final owner =
         auth.selectedRole == UserRole.producer &&
         auth.currentUser?.id == product.producerId;
+    final depleted = !product.isPresale && product.availableQuantity <= 0;
     final canAdvance =
         owner &&
+        inventoryNotice == null &&
+        !depleted &&
         (product.isPresale ||
             product.isDirectSale ||
             product.isAlternativeChannels);
@@ -64,6 +71,13 @@ class ProductPhaseSection extends StatelessWidget {
                 ],
               ],
             ),
+            // El agotamiento conserva la fase y permite reponer el saldo.
+            if (owner && depleted && !product.isOrganic)
+              const Text('Repón saldo antes de avanzar de fase.'),
+            if (owner && inventoryNotice != null) ...[
+              const SizedBox(height: 12),
+              Text(inventoryNotice!),
+            ],
             if (canAdvance) ...[
               const SizedBox(height: 16),
               FilledButton.icon(
@@ -75,7 +89,10 @@ class ProductPhaseSection extends StatelessWidget {
                           barrierDismissible: false,
                           builder: (_) => product.isAlternativeChannels
                               ? _OrganicTransitionDialog(product: product)
-                              : _PhaseTransitionForm(product: product),
+                              : _PhaseTransitionForm(
+                                  product: product,
+                                  keepQuantity: incorporated,
+                                ),
                         );
                         if (updated != null && context.mounted) {
                           onChanged(updated);
@@ -94,8 +111,12 @@ class ProductPhaseSection extends StatelessWidget {
 
 /// Formulario local: conserva unidad y visibilidad y solicita doble confirmacion explicita.
 class _PhaseTransitionForm extends StatefulWidget {
-  const _PhaseTransitionForm({required this.product});
+  const _PhaseTransitionForm({
+    required this.product,
+    required this.keepQuantity,
+  });
   final AgriculturalProduct product;
+  final bool keepQuantity;
   @override
   State<_PhaseTransitionForm> createState() => _PhaseTransitionFormState();
 }
@@ -246,6 +267,7 @@ class _PhaseTransitionFormState extends State<_PhaseTransitionForm> {
           TextFormField(
             key: const ValueKey('direct-sale-quantity'),
             controller: _quantity,
+            readOnly: _alternative && widget.keepQuantity,
             enabled: !_working,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [ProductQuantityInputFormatter()],

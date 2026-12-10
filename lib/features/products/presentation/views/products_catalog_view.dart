@@ -14,6 +14,7 @@ import '../../../../core/widgets/skeleton_block.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_inventory.dart';
 import '../viewmodels/products_viewmodel.dart';
 import '../widgets/product_card.dart';
 import '../widgets/product_delete_button.dart';
@@ -425,7 +426,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                 mainAxisExtent:
                                     extent +
                                     (mine && !readOnly
-                                        ? 78 +
+                                        ? (inventoryEnabled ? 38 : 78) +
                                               MediaQuery.textScalerOf(context)
                                                   .scale(56)
                                         : 0),
@@ -447,7 +448,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                 const SizedBox(height: 6),
                                 SizedBox(
                                   height:
-                                      72 +
+                                      (inventoryEnabled ? 32 : 72) +
                                       MediaQuery.textScalerOf(context)
                                           .scale(56),
                                   width: double.infinity,
@@ -457,32 +458,34 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                         product: product,
                                         onDeleted: () {},
                                       ),
-                                      ProductPermanentDeleteButton(
-                                        product: product,
-                                        busy: vm.isSubmitting,
-                                        onConfirmed: (name) async {
-                                          final messenger =
-                                              ScaffoldMessenger.of(context);
-                                          final deleted = await vm
-                                              .permanentlyDeleteProduct(
-                                                product.id,
-                                                name,
-                                              );
-                                          // El refresco retira esta tarjeta antes de que vuelva el callback.
-                                          if (deleted && context.mounted) {
-                                            messenger.showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  'Producto eliminado definitivamente',
+                                      // El detalle consulta la incorporación antes de ofrecer el borrado.
+                                      if (!inventoryEnabled)
+                                        ProductPermanentDeleteButton(
+                                          product: product,
+                                          busy: vm.isSubmitting,
+                                          onConfirmed: (name) async {
+                                            final messenger =
+                                                ScaffoldMessenger.of(context);
+                                            final deleted = await vm
+                                                .permanentlyDeleteProduct(
+                                                  product.id,
+                                                  name,
+                                                );
+                                            // El refresco retira esta tarjeta antes de que vuelva el callback.
+                                            if (deleted && context.mounted) {
+                                              messenger.showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Producto eliminado definitivamente',
+                                                  ),
                                                 ),
-                                              ),
-                                            );
-                                          }
-                                          return deleted;
-                                        },
-                                        errorMessage: () => vm.errorMessage,
-                                        onDeleted: () {},
-                                      ),
+                                              );
+                                            }
+                                            return deleted;
+                                          },
+                                          errorMessage: () => vm.errorMessage,
+                                          onDeleted: () {},
+                                        ),
                                     ],
                                   ),
                                 ),

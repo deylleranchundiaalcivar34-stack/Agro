@@ -3,15 +3,19 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../chat/data/models/unified_chat.dart' show ped01Enabled;
 import '../../data/models/profile_order.dart';
 import '../../data/repositories/profile_orders_repository.dart';
 import '../widgets/profile_subpage.dart';
+import 'canonical_profile_orders_view.dart';
 
 import 'package:provider/provider.dart';
 
 /// Presenta los pedidos de la cuenta.
 class ProfileOrdersView extends StatefulWidget {
-  const ProfileOrdersView({super.key});
+  const ProfileOrdersView({super.key, this.repository});
+
+  final ProfileOrdersRepository? repository;
 
   @override
   State<ProfileOrdersView> createState() => _ProfileOrdersViewState();
@@ -19,9 +23,9 @@ class ProfileOrdersView extends StatefulWidget {
 
 /// Gestiona la carga de pedidos.
 class _ProfileOrdersViewState extends State<ProfileOrdersView> {
-  late final ProfileOrdersRepository _repository = ProfileOrdersRepository(
-    supabaseService: SupabaseService(),
-  );
+  late final ProfileOrdersRepository _repository =
+      widget.repository ??
+      ProfileOrdersRepository(supabaseService: SupabaseService());
   List<ProfileOrder> _orders = const [];
   bool _loading = true;
   String? _error;
@@ -29,7 +33,7 @@ class _ProfileOrdersViewState extends State<ProfileOrdersView> {
   @override
   void initState() {
     super.initState();
-    _load();
+    if (!ped01Enabled) _load();
   }
 
   Future<void> _load() async {
@@ -55,7 +59,24 @@ class _ProfileOrdersViewState extends State<ProfileOrdersView> {
 
   @override
   Widget build(BuildContext context) {
-    final userId = context.watch<AuthViewModel>().currentUser?.id;
+    final auth = context.watch<AuthViewModel>();
+    final userId = auth.currentUser?.id;
+    // El indicador conserva la pantalla histórica mientras el nuevo contrato está cerrado.
+    if (ped01Enabled && userId != null) {
+      final canSell = auth.selectedRole == UserRole.producer;
+      return CanonicalProfileOrdersView(
+        key: ValueKey((userId, canSell)),
+        account: userId,
+        canSell: canSell,
+        repository: _repository,
+      );
+    }
+    if (ped01Enabled) {
+      return const ProfileSubpage(
+        title: 'Mis pedidos',
+        child: Center(child: Text('Inicia sesión para consultar tus pedidos.')),
+      );
+    }
     return ProfileSubpage(
       title: 'Mis pedidos',
       actions: [

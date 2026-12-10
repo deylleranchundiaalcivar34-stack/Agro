@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../products/presentation/widgets/purchase_amount_format.dart';
 import '../../data/repositories/canonical_purchases_repository.dart';
+import '../../data/models/unified_chat.dart' show ped01Enabled;
 import '../../utils/chat_timestamp_formatter.dart';
+import 'chat_order_section.dart';
 
 /// Muestra el precio congelado y las acciones de compra, separadas del contacto.
 class CanonicalPurchaseCard extends StatelessWidget {
@@ -92,6 +94,14 @@ class CanonicalPurchaseCard extends StatelessWidget {
             if (accepted) ...[
               const SizedBox(height: 8),
               Text('Acuerdo comercial aceptado', style: theme.labelLarge),
+              if (ped01Enabled)
+                ChatOrderSection(
+                  key: ValueKey((account, purchase.deal.id)),
+                  deal: purchase.deal,
+                  account: account,
+                  name: purchase.name,
+                  readOnly: onAction == null,
+                ),
             ],
             if (onAction != null)
               Wrap(

@@ -16,7 +16,9 @@ import '../widgets/public_profile_avatar.dart';
 
 /// Presenta los datos de la cuenta para su edicion.
 class ProfileDataView extends StatefulWidget {
-  const ProfileDataView({super.key});
+  const ProfileDataView({super.key, this.supabaseService});
+
+  final SupabaseService? supabaseService;
 
   @override
   State<ProfileDataView> createState() => _ProfileDataViewState();
@@ -24,7 +26,7 @@ class ProfileDataView extends StatefulWidget {
 
 /// Gestiona la carga y el guardado de los datos de cuenta.
 class _ProfileDataViewState extends State<ProfileDataView> {
-  late final _supabase = SupabaseService();
+  late final _supabase = widget.supabaseService ?? SupabaseService();
   late final _publicContactRepository = PublicContactProfileRepository(
     supabaseService: _supabase,
   );
@@ -45,6 +47,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   bool _uploading = false;
   bool _sharePhone = false;
   String? _avatarUrl;
+  String? _contactOwner;
 
   @override
   void initState() {
@@ -62,6 +65,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   }
 
   Future<void> _loadContactData() async {
+    final owner = _supabase.currentUser?.id;
     setState(() {
       _loadingContact = true;
       _contactLoadFailed = false;
@@ -75,6 +79,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
       final privatePhone = results[1] as String?;
       if (!mounted) return;
       setState(() {
+        _contactOwner = owner;
         _avatarUrl =
             publicProfile?.avatarUrl ??
             context.read<AuthViewModel>().profile?.avatarUrl;
@@ -126,6 +131,9 @@ class _ProfileDataViewState extends State<ProfileDataView> {
   Future<void> _save() async {
     if (context.read<AuthViewModel>().isAdminProfileReadOnly || _saving) return;
     if (_contactLoadFailed || _loadingContact || _uploading) return;
+    // Cada paso debe seguir vinculado a la cuenta que cargó el formulario.
+    final owner = _contactOwner;
+    if (owner == null || _supabase.currentUser?.id != owner) return;
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
 
@@ -141,9 +149,11 @@ class _ProfileDataViewState extends State<ProfileDataView> {
       lastName: _lastName.text,
       companyName: companyName,
     );
-    if (!mounted) return;
+    if (!mounted || _supabase.currentUser?.id != owner) return;
     if (!accountSaved) {
-      _showMessage('No se pudieron guardar tus datos de cuenta.');
+      _showMessage(
+        auth.errorMessage ?? 'No se pudieron guardar tus datos de cuenta.',
+      );
       setState(() => _saving = false);
       return;
     }
@@ -159,6 +169,7 @@ class _ProfileDataViewState extends State<ProfileDataView> {
       return;
     }
 
+    if (!mounted || _supabase.currentUser?.id != owner) return;
     final displayName = '${_firstName.text.trim()} ${_lastName.text.trim()}'
         .trim();
     try {
@@ -168,8 +179,8 @@ class _ProfileDataViewState extends State<ProfileDataView> {
         whatsappVisible: _sharePhone,
         whatsappPhone: _sharePhone ? phone ?? '' : '',
       );
+      if (!mounted || _supabase.currentUser?.id != owner) return;
       auth.updateAvatarUrl(_avatarUrl);
-      if (!mounted) return;
       _showMessage('Tu perfil se actualizó en toda la aplicación.');
     } on ArgumentError catch (error) {
       if (mounted) _showMessage(error.message.toString());

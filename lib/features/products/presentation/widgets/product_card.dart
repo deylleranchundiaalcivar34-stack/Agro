@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_inventory.dart';
 import '../../../favorites/presentation/widgets/favorite_toggle_button.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 
@@ -31,6 +32,12 @@ class ProductCard extends StatelessWidget {
   // Elegir la portada por ancho disponible, tambien en Chrome con ventana estrecha.
   static double imageHeightFor(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= 600 ? 160 : 136;
+
+  // Un lote sin saldo sigue accesible desde la tarjeta y el detalle.
+  static String _availability(AgriculturalProduct product) =>
+      inventoryEnabled && product.availableQuantity == 0
+      ? 'Agotado'
+      : product.quantityWithUnit;
 
   // Compartir estilos entre la medicion y el dibujo evita reservar alturas arbitrarias.
   static TextStyle? _bodyStyle(TextTheme theme) =>
@@ -86,7 +93,7 @@ class ProductCard extends StatelessWidget {
           title?.copyWith(fontWeight: FontWeight.w700),
           2,
         ) +
-        textHeight(product.quantityWithUnit, body, 2) +
+        textHeight(_availability(product), body, 2) +
         textHeight(product.categoryName, body, 1) +
         textHeight(
           product.priceWithUnit,
@@ -202,7 +209,7 @@ class ProductCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      product.quantityWithUnit,
+                      _availability(product),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: bodyStyle?.copyWith(

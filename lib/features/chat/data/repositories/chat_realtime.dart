@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/network/supabase_service.dart';
-import '../models/unified_chat.dart' show comp01Enabled, neg01Enabled;
+import '../models/unified_chat.dart' show comp01Enabled, neg01Enabled, ped01Enabled;
 
 /// Comparte un canal por sesión; la RLS de las tablas filtra su entrega.
 class ChatRealtime {
@@ -44,7 +44,7 @@ class ChatRealtime {
       'chats_lecturas',
       'chat04_lecturas',
       'conversaciones_privadas',
-      if (neg01Enabled || comp01Enabled) 'neg01_actualizaciones',
+      if (neg01Enabled || comp01Enabled || ped01Enabled) 'neg01_actualizaciones',
     ]) {
       for (final event in [
         PostgresChangeEvent.insert,

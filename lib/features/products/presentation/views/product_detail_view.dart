@@ -26,6 +26,9 @@ import '../../../profile/data/repositories/public_contact_profile_repository.dar
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_inventory.dart';
+import 'product_inventory_view.dart';
+import 'product_inventory_history_view.dart';
 import '../widgets/direct_purchase_entry.dart';
 import '../viewmodels/products_viewmodel.dart';
 
@@ -95,6 +98,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
             );
           },
           onQuantity: () => _editQuantity(product.id),
+          onInventory: () => _openInventory(product),
           onEdit: () async {
             await context.push<bool>(
               '${AppRoutes.products}/${product.id}/edit',
@@ -110,6 +114,34 @@ class _ProductDetailViewState extends State<ProductDetailView> {
       },
     ),
   );
+
+  /// Abre el inventario desde la publicación propia y refresca el catálogo al volver.
+  Future<void> _openInventory(AgriculturalProduct product) async {
+    final vm = context.read<ProductsViewModel>();
+    final inventory = vm.inventoryFor(product.id, phaseName: product.phaseName);
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ProductInventoryView(
+          productName: product.name,
+          phaseName: product.phaseName,
+          ownerId: product.producerId,
+          model: inventory,
+          historyBuilder: (_) => ProductInventoryHistoryView(
+            productName: product.name,
+            phaseName: product.phaseName,
+            ownerId: product.producerId,
+            createModel: () => vm.inventoryHistoryFor(product.id),
+            inventory: inventory,
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (inventory.changed) await vm.refreshInventoryProducts();
+    if (mounted) {
+      setState(() => _product = vm.getProduct(widget.productId));
+    }
+  }
 
   /// Abre la edicion reducida y vuelve a consultar el producto al regresar.
   Future<void> _editQuantity(String productId) async {
@@ -132,12 +164,14 @@ class _Detail extends StatefulWidget {
     required this.onEdit,
     required this.onQuantity,
     required this.onPhaseChanged,
+    required this.onInventory,
     this.producerLocation,
     this.producerAvatar,
   });
   final Future<PublicProducerLocation?>? producerLocation;
   final Future<String?>? producerAvatar;
   final ValueChanged<AgriculturalProduct> onPhaseChanged;
+  final VoidCallback onInventory;
   final VoidCallback onEdit;
   final VoidCallback onQuantity;
   final AgriculturalProduct product;
@@ -148,6 +182,15 @@ class _Detail extends StatefulWidget {
 
 /// Compone la informacion y acciones disponibles para el producto.
 class _DetailState extends State<_Detail> {
+  Future<ProductInventory>? _inventory;
+
+  // Una fase o cantidad nueva puede cambiar la incorporación y sus acciones.
+  @override
+  void didUpdateWidget(covariant _Detail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.product != widget.product) _inventory = null;
+  }
+
   late final Future<PublicProducerLocation?> _producerLocation =
       widget.producerLocation ??
       PublicLocationRepository(supabaseService: SupabaseService())
@@ -172,6 +215,13 @@ class _DetailState extends State<_Detail> {
     final product = widget.product;
     // La interfaz distingue al propietario; el servicio y RLS siguen controlando las escrituras.
     final owner = userId == product.producerId;
+    final manageInventory =
+        inventoryEnabled && owner && role == UserRole.producer && !readOnly;
+    if (manageInventory) {
+      _inventory ??= context.read<ProductsViewModel>().readInventory(
+        product.id,
+      );
+    }
     final canContact =
         !owner &&
         (role == UserRole.buyer || role == UserRole.producer) &&
@@ -201,10 +251,23 @@ class _DetailState extends State<_Detail> {
                         key: ValueKey(product.id),
                         categoryId: product.categoryId,
                       ),
-                    ProductPhaseSection(
-                      product: product,
-                      onChanged: widget.onPhaseChanged,
-                    ),
+                    if (manageInventory)
+                      FutureBuilder<ProductInventory>(
+                        future: _inventory,
+                        builder: (context, snapshot) => ProductPhaseSection(
+                          product: product,
+                          onChanged: widget.onPhaseChanged,
+                          incorporated: snapshot.data?.incorporated == true,
+                          inventoryNotice: snapshot.data == null
+                              ? 'Consulta Inventario antes de cambiar la fase.'
+                              : null,
+                        ),
+                      )
+                    else
+                      ProductPhaseSection(
+                        product: product,
+                        onChanged: widget.onPhaseChanged,
+                      ),
                     const SizedBox(height: 18),
                     FutureBuilder<PublicProducerLocation?>(
                       future: _producerLocation,
@@ -233,6 +296,10 @@ class _DetailState extends State<_Detail> {
                         isSubmitting: isManaging,
                         onEdit: widget.onEdit,
                         onQuantity: widget.onQuantity,
+                        inventory: manageInventory ? _inventory : null,
+                        onInventory: manageInventory
+                            ? widget.onInventory
+                            : null,
                       ),
                     ] else if (readOnly) ...[
                       const SizedBox(height: 18),
@@ -641,11 +708,15 @@ class _OwnerActions extends StatelessWidget {
     required this.isSubmitting,
     required this.onEdit,
     required this.onQuantity,
+    required this.onInventory,
+    required this.inventory,
   });
   final AgriculturalProduct product;
   final bool isSubmitting;
   final VoidCallback onEdit;
-  final VoidCallback onQuantity;
+  final VoidCallback? onQuantity;
+  final VoidCallback? onInventory;
+  final Future<ProductInventory>? inventory;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -666,11 +737,27 @@ class _OwnerActions extends StatelessWidget {
         label: const Text('Editar publicación'),
       ),
       const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: isSubmitting ? null : onQuantity,
-        icon: const Icon(Icons.inventory_2_outlined),
-        label: const Text('Actualizar cantidad'),
-      ),
+      if (onInventory != null) ...[
+        OutlinedButton.icon(
+          onPressed: isSubmitting ? null : onInventory,
+          icon: const Icon(Icons.inventory_2_outlined),
+          label: const Text('Inventario'),
+        ),
+        FutureBuilder<ProductInventory>(
+          future: inventory,
+          builder: (context, snapshot) => snapshot.data?.incorporated == false
+              ? TextButton(
+                  onPressed: isSubmitting ? null : onQuantity,
+                  child: const Text('Actualizar cantidad'),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ] else
+        OutlinedButton.icon(
+          onPressed: isSubmitting ? null : onQuantity,
+          icon: const Icon(Icons.inventory_2_outlined),
+          label: const Text('Actualizar cantidad'),
+        ),
       const SizedBox(height: 8),
       ProductDeleteButton(
         product: product,
@@ -678,14 +765,27 @@ class _OwnerActions extends StatelessWidget {
       ),
       const SizedBox(height: 8),
       // La eliminacion definitiva exige confirmacion y validacion del servidor.
-      ProductPermanentDeleteButton(
-        product: product,
-        busy: isSubmitting,
-        onConfirmed: (name) => context
-            .read<ProductsViewModel>()
-            .permanentlyDeleteProduct(product.id, name),
-        errorMessage: () => context.read<ProductsViewModel>().errorMessage,
-        onDeleted: () => context.go(AppRoutes.products),
+      FutureBuilder<ProductInventory>(
+        future: inventory,
+        builder: (context, snapshot) {
+          if (snapshot.data?.incorporated == true) {
+            return const _Notice(
+              text: 'El historial de inventario protege esta publicación del borrado definitivo.',
+            );
+          }
+          if (inventory != null && snapshot.data == null) {
+            return const SizedBox.shrink();
+          }
+          return ProductPermanentDeleteButton(
+            product: product,
+            busy: isSubmitting,
+            onConfirmed: (name) => context
+                .read<ProductsViewModel>()
+                .permanentlyDeleteProduct(product.id, name),
+            errorMessage: () => context.read<ProductsViewModel>().errorMessage,
+            onDeleted: () => context.go(AppRoutes.products),
+          );
+        },
       ),
       const SizedBox(height: 8),
       const _Notice(

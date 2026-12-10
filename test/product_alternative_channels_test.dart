@@ -307,11 +307,14 @@ void main() {
         'foreign',
         'presale',
         'alternative',
+        'depleted',
+        'incorporated',
       ]) {
         auth.setRole(mode == 'buyer' ? UserRole.buyer : UserRole.producer);
         final data = {
           ...row,
           if (mode == 'foreign') 'id_productor': 'other',
+          if (mode == 'depleted') 'cantidad_disponible': 0,
           'fase': {
             'nombre_fase': mode == 'presale'
                 ? 'Preventa'
@@ -331,6 +334,7 @@ void main() {
                 body: ProductPhaseSection(
                   product: AgriculturalProduct.fromMap(data),
                   onChanged: (_) {},
+                  incorporated: mode == 'incorporated' || mode == 'depleted',
                 ),
               ),
             ),
@@ -339,12 +343,29 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.text('Pasar a Canales alternativos'),
-          mode == 'owner' ? findsOneWidget : findsNothing,
+          mode == 'owner' || mode == 'incorporated'
+              ? findsOneWidget
+              : findsNothing,
         );
         expect(
           find.text('Pasar a Venta directa'),
           mode == 'presale' ? findsOneWidget : findsNothing,
         );
+        if (mode == 'depleted') {
+          expect(
+            find.text('Repón saldo antes de avanzar de fase.'),
+            findsOneWidget,
+          );
+        }
+        if (mode == 'incorporated') {
+          await tester.tap(find.text('Pasar a Canales alternativos'));
+          await tester.pumpAndSettle();
+          final field = find.descendant(
+            of: find.byKey(const ValueKey('direct-sale-quantity')),
+            matching: find.byType(EditableText),
+          );
+          expect(tester.widget<EditableText>(field).readOnly, isTrue);
+        }
       }
     },
   );

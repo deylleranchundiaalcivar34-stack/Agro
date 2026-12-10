@@ -137,8 +137,16 @@ void main() {
         if (request.method == 'PATCH') {
           row.addAll(jsonDecode(request.body) as Map<String, dynamic>);
         }
-        if (request.method == 'POST' && request.url.path.endsWith('/productos')) {
-          return http.Response(jsonEncode({...row, 'descripcion': (jsonDecode(request.body) as Map)['descripcion']}), 200, request: request);
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/productos')) {
+          return http.Response(
+            jsonEncode({
+              ...row,
+              'descripcion': (jsonDecode(request.body) as Map)['descripcion'],
+            }),
+            200,
+            request: request,
+          );
         }
         return http.Response(jsonEncode(row), 200, request: request);
       }),
@@ -437,6 +445,23 @@ void main() {
       );
       expect(row['nombre_producto'], 'Tomates nuevos');
       expect(requests.any((r) => r.method == 'DELETE'), isFalse);
+    },
+  );
+  // El formulario de metadatos puede guardar un producto agotado sin enviar el libro.
+  test(
+    'la edición de metadatos omite cantidad y unidad con saldo cero',
+    () async {
+      row['cantidad_disponible'] = 0;
+      final product = ProductModel.fromJson(row)
+          .copyWith(nombreProducto: 'Tomates maduros');
+      await service.updateProduct(product, updateInventoryFields: false);
+      final patch = requests.singleWhere(
+        (request) => request.method == 'PATCH',
+      );
+      final sent = jsonDecode(patch.body) as Map<String, dynamic>;
+      expect(sent['nombre_producto'], 'Tomates maduros');
+      expect(sent.containsKey('cantidad_disponible'), isFalse);
+      expect(sent.containsKey('unidad_medida'), isFalse);
     },
   );
 }
