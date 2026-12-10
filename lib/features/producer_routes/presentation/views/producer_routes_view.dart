@@ -58,29 +58,42 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
           draft: draft,
           showTiles: widget.showTiles,
           initialPoint: widget.initialPoint,
+          journeysRepository: _model.repository,
         ),
       ),
     );
     if (mounted && result != null) {
-      _model.keep(result, index: index);
+      if (result.id != null) {
+        if (index != null) _model.drafts.removeAt(index);
+        await _model.load();
+        if (!mounted) return;
+      } else {
+        _model.keep(result, index: index);
+      }
       setState(() => _section = 1);
     }
   }
 
-  String _date(DateTime d) =>
-      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  String _date(DateTime? d) => d == null
+      ? 'Sin fecha de salida'
+      : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   Widget _empty(String title, String body) => AgroPanel(
-    child: Column(
+    padding: const EdgeInsets.all(12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.route_outlined, size: 44, color: AppColors.primary),
-        const SizedBox(height: 12),
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium,
-          textAlign: TextAlign.center,
+        const Icon(Icons.route_outlined, size: 28, color: AppColors.primary),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 4),
+              Text(body, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        Text(body, textAlign: TextAlign.center),
       ],
     ),
   );
@@ -137,10 +150,22 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _plan(
-              draft: JourneyDraft(title: 'Copia de ${j.title}', stops: j.stops),
+              draft: JourneyDraft(
+                id: j.status == 'borrador' ? j.id : null,
+                title: j.status == 'borrador' ? j.title : 'Copia de ${j.title}',
+                stops: j.stops,
+              ),
             ),
-            icon: const Icon(Icons.copy_outlined),
-            label: const Text('Abrir copia en planificador'),
+            icon: Icon(
+              j.status == 'borrador'
+                  ? Icons.edit_outlined
+                  : Icons.copy_outlined,
+            ),
+            label: Text(
+              j.status == 'borrador'
+                  ? 'Editar borrador'
+                  : 'Abrir copia en planificador',
+            ),
           ),
         ],
       ),
@@ -158,9 +183,9 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   ? j.status == 'borrador'
                   : _section == 2
                   ? j.status == 'cancelado' ||
-                        j.departure.isBefore(DateTime.now())
-                  : j.status != 'cancelado' &&
-                        !j.departure.isBefore(DateTime.now()),
+                        (j.departure?.isBefore(DateTime.now()) ?? false)
+                  : j.status == 'publicado' &&
+                        (j.departure?.isAfter(DateTime.now()) ?? false),
             )
             .toList();
         return RefreshIndicator(
@@ -170,14 +195,14 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
             children: [
               Text(
                 'Planifica tus visitas comerciales',
-                style: Theme.of(context).textTheme.headlineSmall
+                style: Theme.of(context).textTheme.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               const Text(
                 'Organiza tus lugares y el orden de tus paradas de forma privada.',
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 12),
               FilledButton.icon(
                 onPressed: () => _plan(),
                 icon: const Icon(Icons.add),
@@ -199,7 +224,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   trailing: Icon(Icons.chevron_right),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               Text(
                 'Próxima salida',
                 style: Theme.of(context).textTheme.titleLarge,
@@ -232,7 +257,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                     ),
                   ),
                 ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               Text('Tus planes', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
               Wrap(
@@ -260,6 +285,10 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: AgroPanel(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
                       onTap: () => _plan(draft: _model.drafts[i], index: i),
                       child: ListTile(
                         contentPadding: EdgeInsets.zero,

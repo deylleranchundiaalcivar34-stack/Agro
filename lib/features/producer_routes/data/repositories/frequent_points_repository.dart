@@ -13,7 +13,18 @@ class FrequentPointsRepository {
     : _service = service ?? SupabaseService();
 
   final SupabaseService _service;
-  static const _columns = 'id_punto,nombre,latitud,longitud';
+  static const _columns = '*';
+
+  Future<bool> supportsDetails() async {
+    try {
+      return await _service.client
+              .rpc('rec01_capacidades')
+              .timeout(const Duration(seconds: 8)) ==
+          true;
+    } on Object {
+      return false;
+    }
+  }
 
   String get _producerId {
     final user = _service.currentUser;
@@ -35,12 +46,14 @@ class FrequentPointsRepository {
     String? id,
     required String name,
     required LatLng coordinates,
+    FrequentPointDetails? details,
   }) async {
     final owner = _producerId;
     final values = {
       'nombre': name.trim(),
       'latitud': coordinates.latitude,
       'longitud': coordinates.longitude,
+      ...?details?.toMap(),
     };
     final write = id == null
         ? _table.insert({...values, 'id_productor': owner})

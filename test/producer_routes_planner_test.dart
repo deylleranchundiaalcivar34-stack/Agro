@@ -38,6 +38,8 @@ class _Journeys extends ProducerJourneysRepository {
   final pending = Completer<List<ProducerJourney>>();
   int reads = 0;
   @override
+  Future<bool> supportsDrafts() async => false;
+  @override
   Future<List<ProducerJourney>> listMine() {
     reads++;
     return pending.future;
@@ -51,7 +53,110 @@ const stopB = JourneyStop(
   visitMinutes: 15,
 );
 
+class _SavingJourneys extends ProducerJourneysRepository {
+  final writes = <JourneyDraft>[];
+  bool fail = true;
+  @override
+  Future<bool> supportsDrafts() async => true;
+  @override
+  Future<void> saveDraft(JourneyDraft draft) async {
+    writes.add(draft);
+    if (fail) throw StateError('Sin conexión');
+  }
+}
+
 void main() {
+  test('borrador sin fecha conserva orden y reintentos usan el mismo identificador', () async {
+    final parsed = ProducerJourney.fromMap({
+      'id_recorrido': 'r',
+      'titulo': 'Plan',
+      'estado': 'borrador',
+      'salida_at': null,
+    });
+    expect(parsed.departure, isNull);
+    final repo = _SavingJourneys();
+    final vm = JourneyPlannerViewModel(
+      draft: const JourneyDraft(title: 'Plan', stops: [stopA, stopB]),
+    );
+    addTearDown(vm.dispose);
+    await vm.checkPersistence(repo);
+    expect(vm.persistent, isTrue);
+    expect(await vm.save(repo), isNull);
+    expect(vm.error, isNotNull);
+    repo.fail = false;
+    final saved = await vm.save(repo);
+    expect(saved?.id, repo.writes.first.id);
+    expect(repo.writes.last.stops, [stopA, stopB]);
+    expect(vm.error, isNull);
+  });
+  test('repositorio guarda todas las paradas mediante una sola RPC', () async {
+    var calls = 0;
+    const id = '00000000-0000-0000-0000-000000000001';
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'fake',
+      httpClient: MockClient((r) async {
+        calls++;
+        expect(r.method, 'POST');
+        expect(r.url.path, endsWith('/rpc/rec01_guardar_borrador'));
+        final body = jsonDecode(r.body) as Map<String, dynamic>;
+        expect(body['p_id_recorrido'], id);
+        expect((body['p_paradas'] as List).map((s) => s['nombre']), [
+          'Mi finca',
+          'Mercado',
+        ]);
+        return http.Response(
+          jsonEncode(id),
+          200,
+          request: r,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(client.dispose);
+    await ProducerJourneysRepository(service: _Service(client)).saveDraft(
+      const JourneyDraft(id: id, title: 'Plan', stops: [stopA, stopB]),
+    );
+    expect(calls, 1);
+  });
+  testWidgets('añadir sigue accesible con doce paradas en pantalla pequeña', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: JourneyPlannerView(
+          showTiles: false,
+          draft: JourneyDraft(
+            title: 'Completo',
+            stops: List.generate(
+              12,
+              (i) => JourneyStop(
+                name: 'Lugar $i',
+                point: LatLng(-1.67 + i * .001, -78.65),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Límite de 12 puntos').hitTestable(), findsOneWidget);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Límite de 12 puntos'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
   test('reordena sin perder ubicaciones, limite y copia independiente', () {
     final vm = JourneyPlannerViewModel(
       draft: const JourneyDraft(title: 'Ruta', stops: [stopA, stopB]),
@@ -189,7 +294,8 @@ void main() {
     final markers = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
     expect(markers.markers.map((m) => m.point), [stopA.point, stopB.point]);
     expect(find.text('Conservar en esta sesión'), findsOneWidget);
-    expect(find.textContaining('no se sincroniza'), findsOneWidget);
+    expect(find.textContaining('pendiente de habilitación'), findsOneWidget);
+    expect(find.text('Añadir parada'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
@@ -229,13 +335,9 @@ void main() {
         const MaterialApp(home: JourneyPlannerView(showTiles: false)),
       );
       await tester.pumpAndSettle();
-      await tester.dragUntilVisible(
-        find.text('Elegir en mapa'),
-        find.byType(CustomScrollView),
-        const Offset(0, -180),
-      );
-      await tester.ensureVisible(find.text('Elegir en mapa'));
-      await tester.tap(find.text('Elegir en mapa'));
+      await tester.tap(find.text('Añadir parada'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Seleccionar en el mapa'));
       await tester.pumpAndSettle();
       final map = tester.widget<FlutterMap>(find.byType(FlutterMap));
       map.options.onTap!(

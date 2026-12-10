@@ -1,3 +1,7 @@
+import '../../../../core/widgets/agro_select_field.dart';
+import '../../../map/data/models/ecuador_administrative_catalog.dart';
+import '../widgets/frequent_point_location.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -34,6 +38,33 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   final _map = MapController();
   late final _name = TextEditingController(text: widget.point?.name);
   late LatLng? _point = widget.point?.coordinates ?? widget.initialCoordinates;
+  late final _reference = TextEditingController(
+    text: widget.point?.details.reference,
+  );
+  late final _minutes = TextEditingController(
+    text: (widget.point?.details.visitMinutes ?? 0).toString(),
+  );
+  late String _type = widget.point?.details.type ?? 'otro';
+  late String? _province = widget.point?.details.provinceCode;
+  late String? _canton = widget.point?.details.cantonCode;
+  List<EcuadorProvince> _catalog = [];
+  bool _checking = true;
+  @override
+  void initState() {
+    super.initState();
+    _loadDetails();
+  }
+
+  Future<void> _loadDetails() async {
+    final capabilities = widget.model.checkMetadata();
+    try {
+      final rows = await EcuadorAdministrativeCatalog.load();
+      if (mounted) _catalog = rows;
+    } catch (_) {}
+    await capabilities;
+    if (mounted) setState(() => _checking = false);
+  }
+
   bool _mapReady = false;
   bool _locating = false;
   bool _saving = false;
@@ -46,6 +77,8 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
     FocusScope.of(context).unfocus();
     setState(() {
       _point = point;
+      _province = null;
+      _canton = null;
       _mapError = null;
     });
   }
@@ -111,7 +144,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   }
 
   Future<void> _save() async {
-    if (_saving || _locating) return;
+    if (_saving || _locating || _checking) return;
     FocusScope.of(context).unfocus();
     final nameValid = _form.currentState!.validate();
     final point = _point;
@@ -124,10 +157,27 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
       _saving = true;
       _saveError = null;
     });
+    final details = FrequentPointDetails(
+      type: _type,
+      reference: _reference.text.trim().isEmpty ? null : _reference.text.trim(),
+      visitMinutes: int.parse(_minutes.text),
+      provinceCode: _province,
+      cantonCode: _canton,
+    );
+    final previous = widget.point?.details ?? const FrequentPointDetails();
+    final changed = details.toMap().toString() != previous.toMap().toString();
+    if (!widget.model.metadataReady && changed) {
+      setState(() {
+        _saving = false;
+        _saveError = 'Los campos ampliados requieren la migración pendiente de aprobación.';
+      });
+      return;
+    }
     final saved = await widget.model.save(
       id: widget.point?.id,
       name: _name.text,
       coordinates: point,
+      details: widget.model.metadataReady ? details : null,
     );
     if (!mounted) return;
     setState(() {
@@ -140,6 +190,8 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   @override
   void dispose() {
     _name.dispose();
+    _reference.dispose();
+    _minutes.dispose();
     _map.dispose();
     super.dispose();
   }
@@ -170,6 +222,38 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                         ? 'Escribe un nombre.'
                         : null,
                   ),
+                  const SizedBox(height: 12),
+                  if (!_checking && !widget.model.metadataReady)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Campos ampliados en vista previa: pendientes de habilitación para guardarlos.',
+                      ),
+                    ),
+                  AgroSelectField<String>(
+                    initialValue: _type,
+                    decoration: const InputDecoration(
+                      labelText: 'Tipo de lugar',
+                    ),
+                    options: [
+                      for (final e in placeTypes.entries)
+                        AgroSelectOption(e.key, e.value),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (v) => setState(() => _type = v ?? 'otro'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _reference,
+                    maxLength: 240,
+                    enabled: !_saving,
+                    decoration: const InputDecoration(
+                      labelText: 'Referencia (opcional)',
+                      hintText: 'Ej. Frente al parque central',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   const SizedBox(height: 8),
                   const Text(
                     'Toca el mapa para marcar el lugar. El punto es privado.',
@@ -201,9 +285,9 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                   else
                     const SizedBox.shrink(),
                   SizedBox(
-                    height: (MediaQuery.sizeOf(context).height * 0.4).clamp(
-                      224.0,
-                      420.0,
+                    height: (MediaQuery.sizeOf(context).height * 0.32).clamp(
+                      200.0,
+                      320.0,
                     ),
                     child: IgnorePointer(
                       ignoring: _saving,
@@ -217,6 +301,65 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                         showTiles: widget.showTiles,
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    _point == null
+                        ? 'Selecciona una ubicación'
+                        : 'Ubicación seleccionada',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 12),
+                  AgroSelectField<String>(
+                    initialValue: _province,
+                    decoration: const InputDecoration(
+                      labelText: 'Provincia (opcional)',
+                    ),
+                    options: [
+                      const AgroSelectOption(null, 'Sin especificar'),
+                      for (final p in _catalog)
+                        AgroSelectOption(p.code, p.name),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (v) => setState(() {
+                            _province = v;
+                            _canton = null;
+                          }),
+                  ),
+                  const SizedBox(height: 12),
+                  AgroSelectField<String>(
+                    initialValue: _canton,
+                    decoration: const InputDecoration(
+                      labelText: 'Cantón (opcional)',
+                    ),
+                    options: [
+                      const AgroSelectOption(null, 'Sin especificar'),
+                      for (final p in _catalog.where(
+                        (p) => p.code == _province,
+                      ))
+                        for (final c in p.cantons)
+                          AgroSelectOption(c.code, c.name),
+                    ],
+                    onChanged: _saving || _province == null
+                        ? null
+                        : (v) => setState(() => _canton = v),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _minutes,
+                    enabled: !_saving,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Duración habitual de visita',
+                      suffixText: 'min',
+                    ),
+                    validator: (v) {
+                      final n = int.tryParse(v ?? '');
+                      return n == null || n < 0 || n > 1440
+                          ? 'Usa entre 0 y 1440 minutos.'
+                          : null;
+                    },
                   ),
                 ],
               ),
@@ -234,7 +377,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               FilledButton(
-                onPressed: _saving || _locating ? null : _save,
+                onPressed: _saving || _locating || _checking ? null : _save,
                 child: _saving
                     ? const SizedBox.square(
                         dimension: 18,

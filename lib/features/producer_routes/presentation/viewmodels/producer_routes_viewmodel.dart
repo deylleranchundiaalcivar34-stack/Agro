@@ -36,10 +36,10 @@ class ProducerRoutesViewModel extends ChangeNotifier {
             .where(
               (j) =>
                   j.status == 'publicado' &&
-                  j.departure.isAfter(DateTime.now()),
+                  (j.departure?.isAfter(DateTime.now()) ?? false),
             )
             .toList()
-          ..sort((a, b) => a.departure.compareTo(b.departure));
+          ..sort((a, b) => a.departure!.compareTo(b.departure!));
     return candidates.firstOrNull;
   }
 

@@ -40,7 +40,7 @@ class ProducerJourney {
     this.durationSeconds,
   });
   final String id, title, status;
-  final DateTime departure;
+  final DateTime? departure;
   final List<JourneyStop> stops;
   final double? distanceMeters;
   final int? durationSeconds;
@@ -52,7 +52,8 @@ class ProducerJourney {
       id: row['id_recorrido'] as String,
       title: row['titulo'] as String,
       status: row['estado'] as String,
-      departure: DateTime.parse(row['salida_at'] as String).toLocal(),
+      departure: DateTime.tryParse(row['salida_at'] as String? ?? '')
+          ?.toLocal(),
       stops: List.unmodifiable(stops.map(JourneyStop.fromMap)),
       distanceMeters: (row['distancia_metros'] as num?)?.toDouble(),
       durationSeconds: (row['duracion_segundos'] as num?)?.toInt(),
@@ -61,7 +62,8 @@ class ProducerJourney {
 }
 
 class JourneyDraft {
-  const JourneyDraft({required this.title, required this.stops});
+  const JourneyDraft({required this.title, required this.stops, this.id});
+  final String? id;
   final String title;
   final List<JourneyStop> stops;
 }

@@ -3,6 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:proyecto_agro/core/constants/app_routes.dart';
+import 'package:proyecto_agro/core/widgets/agro_select_field.dart';
+import 'package:proyecto_agro/features/map/data/models/ecuador_administrative_catalog.dart';
 import 'package:proyecto_agro/core/router/app_router.dart';
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:proyecto_agro/features/producer_routes/data/models/frequent_point.dart';
@@ -10,6 +12,9 @@ import 'package:proyecto_agro/features/producer_routes/data/repositories/frequen
 import 'package:proyecto_agro/features/producer_routes/presentation/views/frequent_points_view.dart';
 
 class _MemoryPoints extends FrequentPointsRepository {
+  bool metadata = true;
+  @override
+  Future<bool> supportsDetails() async => metadata;
   final points = <FrequentPoint>[];
   bool blocksDelete = false;
 
@@ -21,11 +26,13 @@ class _MemoryPoints extends FrequentPointsRepository {
     String? id,
     required String name,
     required LatLng coordinates,
+    FrequentPointDetails? details,
   }) async {
     final point = FrequentPoint(
       id: id ?? 'p1',
       name: name,
       coordinates: coordinates,
+      details: details ?? const FrequentPointDetails(),
     );
     points.removeWhere((old) => old.id == point.id);
     points.add(point);
@@ -40,6 +47,10 @@ class _MemoryPoints extends FrequentPointsRepository {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await EcuadorAdministrativeCatalog.load();
+  });
   test('recorridos y su subpágina requieren el rol productor', () {
     for (final path in [
       AppRoutes.producerRoutes,
@@ -63,7 +74,11 @@ void main() {
     expect(find.text('Todavía no tienes puntos guardados.'), findsOneWidget);
     await tester.tap(find.text('Agregar punto'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), 'Finca');
+    await tester.runAsync(() async {
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Finca');
     await tester.tap(find.text('Guardar punto'));
     await tester.pumpAndSettle();
     expect(find.text('Selecciona un punto en el mapa.'), findsOneWidget);
@@ -74,21 +89,54 @@ void main() {
       const LatLng(-1.54321, -78.12345),
     );
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(AgroSelectField<String>).first);
+    await tester.tap(find.byType(AgroSelectField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tienda').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(TextFormField).at(1));
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'Frente al parque',
+    );
+    await tester.ensureVisible(find.byType(TextFormField).last);
+    await tester.enterText(find.byType(TextFormField).last, '15');
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar punto'));
     await tester.pumpAndSettle();
     expect(find.text('Finca'), findsOneWidget);
     expect(repo.points.single.coordinates, const LatLng(-1.54321, -78.12345));
-
-    await tester.tap(find.byTooltip('Editar punto'));
+    expect(repo.points.single.details.type, 'tienda');
+    expect(repo.points.single.details.visitMinutes, 15);
+    expect(find.text('Frente al parque'), findsOneWidget);
+    await tester.tap(find.text('Finca'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), 'Mercado');
+    expect(
+      tester.widget<FlutterMap>(find.byType(FlutterMap)).options.initialCenter,
+      repo.points.single.coordinates,
+    );
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editar punto'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Mercado');
     await tester.tap(find.text('Guardar punto'));
     await tester.pumpAndSettle();
     expect(find.text('Mercado'), findsOneWidget);
     expect(repo.points, hasLength(1));
 
     repo.blocksDelete = true;
-    await tester.tap(find.byTooltip('Eliminar punto'));
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Eliminar punto'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Eliminar'));
     await tester.pumpAndSettle();
@@ -96,11 +144,54 @@ void main() {
     expect(find.text('Mercado'), findsOneWidget);
 
     repo.blocksDelete = false;
-    await tester.tap(find.byTooltip('Eliminar punto'));
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Eliminar punto'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Eliminar'));
     await tester.pumpAndSettle();
     expect(repo.points, isEmpty);
     expect(find.text('Todavía no tienes puntos guardados.'), findsOneWidget);
   });
+
+  testWidgets(
+    'sin migración no descarta silenciosamente los campos ampliados',
+    (tester) async {
+      final repo = _MemoryPoints()..metadata = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FrequentPointsView(repository: repo, showTiles: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agregar punto'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Prueba');
+      tester.widget<FlutterMap>(find.byType(FlutterMap)).options.onTap!(
+        const TapPosition(Offset.zero, Offset.zero),
+        const LatLng(-1.67, -78.65),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(TextFormField).at(1));
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'Referencia que no se puede guardar todavía',
+      );
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar punto'));
+      await tester.pumpAndSettle();
+      expect(repo.points, isEmpty);
+      // The error stays visible in the fixed action area, even after scrolling.
+      expect(
+        find.textContaining('requieren la migración pendiente'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
