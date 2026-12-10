@@ -2,9 +2,9 @@
 
 ## Estado y límites
 
-Revisión de solo lectura del proyecto Agro (`tatxjpawpldvlfsxozxd`). No se ejecutó DDL, reparación del historial ni migración alguna en producción.
+La conciliación inicial fue de solo lectura del proyecto Agro (`tatxjpawpldvlfsxozxd`). Tras la aprobación expresa del usuario se aplicó únicamente la revocación de TRUNCATE, registrada como `20261210000100`. No se reparó ni reejecutó el historial anterior.
 
-Hay **37 versiones registradas remotamente y 40 archivos activos locales**: esas 37 versiones más tres propuestas pendientes. Los nombres y estados están en `historial_migraciones.json`.
+Hay **38 versiones registradas remotamente y 40 archivos activos locales**: esas 38 versiones más dos propuestas pendientes. Los nombres y estados están en `historial_migraciones.json`.
 
 ## Seis versiones sin SQL original
 
@@ -37,11 +37,12 @@ Se conservan los cambios comerciales y de inventario de Mirian; no se modificaro
 
 - `20261209174338_reintentos_push_por_dispositivo.sql`: pendiente, fuera de esta tarea.
 - `20261209185401_avisos_comerciales_y_navegacion.sql`: pendiente, fuera de esta tarea.
-- `20261209234159_revocar_truncate_roles_aplicacion.sql`: propuesta de esta tarea, pendiente de revisión y autorización.
+
+La revocación ya fue aplicada y verificada: `20261210000100_revocar_truncate_roles_aplicacion.sql`. Se renombró el archivo preparado inicialmente como `20261209234159` para coincidir con la versión asignada por Supabase, sin cambiar su contenido SQL. Su comentario inicial describe el estado de preparación anterior al despliegue.
 
 **No ejecutar un `db push` general**: también incluiría las dos propuestas de notificaciones no autorizadas.
 
-## Permisos propuestos
+## Permisos corregidos
 
 La nueva migración retira únicamente TRUNCATE a `anon` y `authenticated` sobre:
 
@@ -57,7 +58,7 @@ La revisión confirmó también concesiones amplias de REFERENCES/TRIGGER y DML 
 
 La transacción comprueba roles, tablas y RLS antes de actuar; después verifica que no subsista TRUNCATE heredado. Cualquier fallo revierte todos sus cambios. No modifica permisos por defecto de tablas futuras ni otros objetos.
 
-Recuperación: antes de COMMIT, cualquier error aborta la transacción. Tras una aplicación futura, una reversión deliberada podría restaurar exclusivamente las diez concesiones originales documentadas; no se incluye un script ejecutable que reabra automáticamente ese riesgo.
+Recuperación: antes de COMMIT, cualquier error aborta la transacción. Una reversión deliberada podría restaurar exclusivamente las diez concesiones originales documentadas; no se incluye un script ejecutable que reabra automáticamente ese riesgo.
 
 ## Validación local
 
@@ -68,9 +69,9 @@ node test/conciliacion_permisos_sql_test.mjs <ruta-al-index.js-de-PGlite>
 ```
 
 Pruebas satisfactorias:
-- Unicidad de versiones; 37 registradas y tres pendientes.
+- Unicidad de versiones; 38 registradas y dos pendientes.
 - Integridad SHA-256 de 13 scripts archivados, seis marcadores y captura de funciones.
-- Los seis marcadores rechazan una instalación sin historial.
+- Los seis marcadores rechazan una instalación sin historial y verifican, sin crear objetos, las versiones ya registradas. La diferencia local/remota solo incluye las dos migraciones comerciales pendientes.
 - Políticas y cinco helpers reales capturados, con datos ficticios exclusivamente locales.
 - Acceso de anon y sesiones authenticated de productor, comprador y administrador.
 - Lectura de fotos visibles/propias, aislamiento de perfiles y favoritos y acceso al chat según participantes.
@@ -79,6 +80,6 @@ Pruebas satisfactorias:
 - Resto de ACL y políticas idénticos; ejecución repetida idempotente.
 - Rechazo si falta RLS o existe TRUNCATE heredado; rollback transaccional.
 
-Estos tests no prueban todos los flujos Flutter ni sustituyen la futura validación autorizada en Supabase. No se compilaron aplicaciones ni se modificaron los módulos comerciales.
+Estos tests no prueban todos los flujos Flutter. La verificación real en Supabase está registrada en `verificacion_truncate.json`: diez concesiones retiradas, resto de ACL y RLS idénticos, y conteos y huellas de registros iguales antes/después en las cinco tablas afectadas y las cuatro de inventario. No se compilaron aplicaciones ni se modificaron los módulos comerciales.
 
 Los hashes verificables usan UTF-8 con saltos LF para funcionar tras checkout en Windows y Linux. El manifiesto conserva también el hash de los bytes originales archivados.

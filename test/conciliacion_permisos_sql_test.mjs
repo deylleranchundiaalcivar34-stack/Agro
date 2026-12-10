@@ -33,7 +33,10 @@ assert.equal(new Set(versions).size, versions.length, 'Versiones duplicadas');
 assert.equal(active.length, manifest.remote_versions.length + manifest.pending.length);
 assert.ok(manifest.remote_versions.every(m => versions.includes(m.version)));
 for (const p of manifest.pending) assert.ok(active.includes(p.file.split('/').at(-1)));
-console.log('OK conciliacion: 37 versiones remotas, 13 archivos historicos intactos, 6 marcadores explicitos y 3 pendientes.');
+const registered = new Set(manifest.remote_versions.map(m => m.version));
+assert.ok(manifest.recovered.every(m => registered.has(m.version)), 'Un marcador no debe quedar pendiente');
+assert.deepEqual(active.filter(f => !registered.has(f.split('_')[0])).sort(), manifest.pending.map(p => p.file.split('/').at(-1)).sort());
+console.log('OK conciliacion: 38 versiones remotas, 13 archivos historicos intactos, 6 marcadores explicitos y 2 pendientes.');
 
 const { PGlite } = await import(pathToFileURL(resolve(process.argv[2])).href);
 const db = new PGlite();
@@ -41,7 +44,7 @@ const fixture = JSON.parse(await read('test/fixtures/permisos_roles_produccion.j
 const tables = ['alternativas_aprovechamiento','chats_lecturas','fotografias_producto','perfiles_contacto_privados','productos_favoritos'];
 const uid = n => '00000000-0000-0000-0000-' + String(n).padStart(12,'0');
 const quote = s => '"' + s.replaceAll('"','""') + '"';
-const migration = await read('supabase/migrations/20261209234159_revocar_truncate_roles_aplicacion.sql');
+const migration = await read('supabase/migrations/20261210000100_revocar_truncate_roles_aplicacion.sql');
 async function as(role, user, action) {
   await db.exec('BEGIN; SET LOCAL ROLE ' + role + "; SELECT set_config('request.jwt.claim.sub','" + (user ? uid(user) : '') + "',true);");
   try { return await action(); } finally { await db.exec('ROLLBACK'); }
@@ -157,5 +160,12 @@ try {
     const marker = await read(f.file);
     await assert.rejects(()=>db.exec(marker),/Falta el historial original/);
   }
+  await db.exec('CREATE SCHEMA supabase_migrations; CREATE TABLE supabase_migrations.schema_migrations(version text PRIMARY KEY); CREATE TABLE public.movimientos_inventario(id integer);');
+  for (const m of manifest.remote_versions) await db.query('INSERT INTO supabase_migrations.schema_migrations VALUES ($1)',[m.version]);
+  const objectsBefore = await rows("SELECT oid,relname,relkind FROM pg_class ORDER BY oid");
+  for (const f of manifest.recovered) await db.exec(await read(f.file));
+  assert.deepEqual(await rows("SELECT oid,relname,relkind FROM pg_class ORDER BY oid"),objectsBefore);
+  assert.deepEqual(await data(),beforeData);
+  console.log('OK marcadores: registrados, fuera de la cola pendiente y sin reinstalar objetos.');
   console.log('OK permisos: anon, productor, comprador y administrador; 10 TRUNCATE denegados; CRUD/RLS/datos intactos; idempotencia y rollback.');
 } finally { await db.close(); }

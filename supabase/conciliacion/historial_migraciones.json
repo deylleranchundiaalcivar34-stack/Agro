@@ -2,7 +2,7 @@
   "project": "Agro",
   "project_ref": "tatxjpawpldvlfsxozxd",
   "date": "2026-12-09",
-  "production_modified": false,
+  "production_modified": true,
   "remote_versions": [
     {
       "version": "20261030210826",
@@ -151,6 +151,10 @@
     {
       "version": "20261209000000",
       "name": "compra_directa_canonica"
+    },
+    {
+      "version": "20261210000100",
+      "name": "revocar_truncate_roles_aplicacion"
     }
   ],
   "historical": [
@@ -304,11 +308,15 @@
     {
       "file": "supabase/migrations/20261209185401_avisos_comerciales_y_navegacion.sql",
       "status": "pendiente_no_autorizada_en_produccion"
-    },
-    {
-      "file": "supabase/migrations/20261209234159_revocar_truncate_roles_aplicacion.sql",
-      "status": "pendiente_no_autorizada_en_produccion"
     }
   ],
-  "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git"
+  "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
+  "applied": [
+    {
+      "version": "20261210000100",
+      "file": "supabase/migrations/20261210000100_revocar_truncate_roles_aplicacion.sql",
+      "status": "aplicada_y_verificada",
+      "previous_local_version": "20261209234159"
+    }
+  ]
 }
