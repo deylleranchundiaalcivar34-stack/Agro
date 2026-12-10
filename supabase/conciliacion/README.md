@@ -4,7 +4,7 @@
 
 La conciliación inicial fue de solo lectura del proyecto Agro (`tatxjpawpldvlfsxozxd`). Tras la aprobación expresa del usuario se aplicó la revocación de TRUNCATE (`20261210000100`) y posteriormente las dos migraciones de avisos (`20261210001317` y `20261210001320`). No se reparó ni reejecutó el historial anterior.
 
-Hay **41 versiones registradas remotamente y 42 archivos activos locales**: una migración de índices validada localmente y pendiente de revisión/aplicación. Los nombres y estados están en `historial_migraciones.json`.
+Hay **42 versiones registradas remotamente y 42 archivos activos locales**. Los nombres y estados están en `historial_migraciones.json`.
 
 ## Seis versiones sin SQL original
 
@@ -69,9 +69,9 @@ node test/conciliacion_permisos_sql_test.mjs <ruta-al-index.js-de-PGlite>
 ```
 
 Pruebas satisfactorias:
-- Unicidad de versiones; 41 registradas y una pendiente.
+- Unicidad de versiones; 42 registradas y ninguna pendiente.
 - Integridad SHA-256 de 13 scripts archivados, seis marcadores y captura de funciones.
-- Los seis marcadores rechazan una instalación sin historial y verifican, sin crear objetos, las versiones ya registradas. La única versión local pendiente corresponde a los dos índices propuestos, sin aplicar.
+- Los seis marcadores rechazan una instalación sin historial y verifican, sin crear objetos, las versiones ya registradas.
 - Políticas y cinco helpers reales capturados, con datos ficticios exclusivamente locales.
 - Acceso de anon y sesiones authenticated de productor, comprador y administrador.
 - Lectura de fotos visibles/propias, aislamiento de perfiles y favoritos y acceso al chat según participantes.
@@ -88,4 +88,4 @@ La verificación del despliegue comercial está en `verificacion_avisos_fcm.json
 
 Refuerzo ORS autorizado posteriormente: migracion 20261210002458 y calculate-route v9. Detalles en verificacion_calculate_route.json; recuperacion en ../reversion/calculate-route_v8/README.md.
 
-Optimización de consultas y caché: optimizacion_consultas.md. La migración 20261210032413 no se ha aplicado en Supabase.
+Optimización de consultas y caché: optimizacion_consultas.md. La migración de índices se aplicó como 20261210035127. Ambos índices están válidos y listos; solicitudes_contacto y productos_favoritos conservaron 12 y 9 filas, respectivamente. Reversión deliberada si se requiere: `DROP INDEX public.solicitudes_destinatario_reciente_idx; DROP INDEX public.favoritos_producto_idx;`, sin ejecutar de nuevo la migración.

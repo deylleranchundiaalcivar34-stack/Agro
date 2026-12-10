@@ -22,7 +22,7 @@ try{
  const fingerprint=async()=>(await db.query("SELECT 'solicitudes' AS table_name,count(*) AS rows,md5(string_agg(t::text,'' ORDER BY id_solicitud)) AS hash FROM public.solicitudes_contacto t UNION ALL SELECT 'favoritos',count(*),md5(string_agg(t::text,'' ORDER BY id_usuario,id_producto)) FROM public.productos_favoritos t")).rows;
  const policy=async()=>(await db.query('SELECT * FROM pg_policies ORDER BY tablename,policyname')).rows;
  const before=await plans(),data=await fingerprint(),policies=await policy();
- const migration=await readFile(new URL('../supabase/migrations/20261210032413_indices_consultas_frecuentes.sql',import.meta.url),'utf8');
+ const migration=await readFile(new URL('../supabase/migrations/20261210035127_indices_consultas_frecuentes.sql',import.meta.url),'utf8');
  assert.equal((migration.match(/CREATE INDEX/g)||[]).length,2);
  assert.ok(!/\b(DROP|DELETE|TRUNCATE|UPDATE|ALTER)\s/i.test(migration));
  await db.exec(migration);
@@ -30,7 +30,7 @@ try{
  const indices=(await db.query("SELECT indexname FROM pg_indexes WHERE schemaname='public'")).rows.map(x=>x.indexname);
  for(const index of ['solicitudes_contacto_pkey','productos_favoritos_pkey',...queries.map(q=>q[2])])assert.ok(indices.includes(index));
  const nodes=(plan)=>[plan,...(plan.Plans??[]).flatMap(nodes)];
- const report={scope:'Prueba local PGlite, datos sinteticos. No mide produccion.',fixture_rows_per_table:20000,migration_applied_to_production:false,records_and_policies_unchanged:true,
+ const report={scope:'Prueba local PGlite, datos sinteticos. No mide produccion.',fixture_rows_per_table:20000,migration_applied_to_local_fixture:true,records_and_policies_unchanged:true,
   queries:queries.map(([name,,index],i)=>{
    assert.ok(nodes(after[i].plan.Plan).some(n=>n['Index Name']===index));
    return {name,before:nodes(before[i].plan.Plan).map(n=>n['Node Type']),after:nodes(after[i].plan.Plan).map(n=>n['Node Type']),used_index:index};

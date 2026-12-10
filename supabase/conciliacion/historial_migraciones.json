@@ -167,6 +167,10 @@
     {
       "version": "20261210002458",
       "name": "limitar_consultas_openrouteservice"
+    },
+    {
+      "version": "20261210035127",
+      "name": "indices_consultas_frecuentes"
     }
   ],
   "historical": [
@@ -312,12 +316,7 @@
       "original_bytes_sha256": "1153a3826b8f6393b1febcb2a2ec84cd04db1ae9c498907e74371adbff563260"
     }
   ],
-  "pending": [
-    {
-      "file": "supabase/migrations/20261210032413_indices_consultas_frecuentes.sql",
-      "status": "validada_localmente_pendiente_revision_y_aplicacion"
-    }
-  ],
+  "pending": [],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {
@@ -343,6 +342,12 @@
       "file": "supabase/migrations/20261210002458_limitar_consultas_openrouteservice.sql",
       "status": "aplicada_y_verificada",
       "previous_local_version": "20261210002043"
+    },
+    {
+      "version": "20261210035127",
+      "file": "supabase/migrations/20261210035127_indices_consultas_frecuentes.sql",
+      "status": "aplicada_y_verificada",
+      "previous_local_version": "20261210032413"
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "scope": "Prueba local PGlite, datos sinteticos. No mide produccion.",
   "fixture_rows_per_table": 20000,
-  "migration_applied_to_production": false,
+  "migration_applied_to_local_fixture": true,
   "records_and_policies_unchanged": true,
   "queries": [
     {

@@ -1,4 +1,4 @@
--- PROPUESTA LOCAL: no aplicada en produccion.
+-- Aplicada en Agro como version 20261210035127. Reversion documentada en conciliacion.
 -- Consultas por destinatario con orden temporal y dependencias de favoritos.
 -- Conservar todos los indices existentes; no altera datos ni RLS.
 BEGIN;

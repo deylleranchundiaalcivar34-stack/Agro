@@ -39,7 +39,7 @@ Se reutilizó la evidencia de la auditoría. El listado estricto de 18 candidata
 | public.recorrido_paradas | id_recorrido,id_productor | CONSERVAR: modulo futuro; indice (id_recorrido,orden) ya reduce por recorrido. Sin filas que justifiquen duplicarlo. |
 | public.solicitudes_contacto | id_destinatario | PROPUESTO: filtro del destinatario y orden temporal; columna usada en aislamiento/lecturas de solicitudes. |
 
-Los 13 índices con contador de uso cero se conservan; no hay DROP ni sustituciones. La migración pendiente 20261210032413_indices_consultas_frecuentes.sql contiene solo los dos índices propuestos, con límites de espera. Antes de aplicarla remotamente deben revisarse los nombres/definiciones vigentes y la ventana de bloqueo; no se ha ejecutado contra Supabase.
+Los 13 índices con contador de uso cero se conservan; no hay DROP ni sustituciones. La migración 20261210035127_indices_consultas_frecuentes.sql contiene solo los dos índices propuestos, con límites de espera. Se verificó contra el esquema e índices de producción antes de aplicarla: ambos índices quedaron válidos y listos; las dos tablas conservaron 12 y 9 registros. No se midió mejora de latencia con estas tablas pequeñas. La reversión deliberada consiste en eliminar exclusivamente `solicitudes_destinatario_reciente_idx` y `favoritos_producto_idx` con `DROP INDEX`, sin tocar datos ni otros índices.
 
 ## Validación
 
