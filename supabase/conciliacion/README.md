@@ -2,9 +2,9 @@
 
 ## Estado y límites
 
-La conciliación inicial fue de solo lectura del proyecto Agro (`tatxjpawpldvlfsxozxd`). Tras la aprobación expresa del usuario se aplicó únicamente la revocación de TRUNCATE, registrada como `20261210000100`. No se reparó ni reejecutó el historial anterior.
+La conciliación inicial fue de solo lectura del proyecto Agro (`tatxjpawpldvlfsxozxd`). Tras la aprobación expresa del usuario se aplicó la revocación de TRUNCATE (`20261210000100`) y posteriormente las dos migraciones de avisos (`20261210001317` y `20261210001320`). No se reparó ni reejecutó el historial anterior.
 
-Hay **38 versiones registradas remotamente y 40 archivos activos locales**: esas 38 versiones más dos propuestas pendientes. Los nombres y estados están en `historial_migraciones.json`.
+Hay **40 versiones registradas remotamente y 40 archivos activos locales**, sin versiones pendientes en esta conciliación. Los nombres y estados están en `historial_migraciones.json`.
 
 ## Seis versiones sin SQL original
 
@@ -33,14 +33,14 @@ Doce scripts describen objetos ya representados por el esquema vigente; eso no s
 
 Se conservan los cambios comerciales y de inventario de Mirian; no se modificaron funciones, datos ni código Flutter.
 
-## Migraciones realmente pendientes
+## Migraciones comerciales aplicadas tras autorización
 
-- `20261209174338_reintentos_push_por_dispositivo.sql`: pendiente, fuera de esta tarea.
-- `20261209185401_avisos_comerciales_y_navegacion.sql`: pendiente, fuera de esta tarea.
+- `20261210001317_reintentos_push_por_dispositivo.sql`: aplicada y verificada (antes `20261209174338`).
+- `20261210001320_avisos_comerciales_y_navegacion.sql`: aplicada y verificada (antes `20261209185401`).
 
 La revocación ya fue aplicada y verificada: `20261210000100_revocar_truncate_roles_aplicacion.sql`. Se renombró el archivo preparado inicialmente como `20261209234159` para coincidir con la versión asignada por Supabase, sin cambiar su contenido SQL. Su comentario inicial describe el estado de preparación anterior al despliegue.
 
-**No ejecutar un `db push` general**: también incluiría las dos propuestas de notificaciones no autorizadas.
+Los archivos locales conservan el SQL aplicado y usan las versiones asignadas por Supabase. Los marcadores históricos no deben ejecutarse manualmente ni sustituirse por DDL inventado.
 
 ## Permisos corregidos
 
@@ -69,9 +69,9 @@ node test/conciliacion_permisos_sql_test.mjs <ruta-al-index.js-de-PGlite>
 ```
 
 Pruebas satisfactorias:
-- Unicidad de versiones; 38 registradas y dos pendientes.
+- Unicidad de versiones; 40 registradas y ninguna pendiente.
 - Integridad SHA-256 de 13 scripts archivados, seis marcadores y captura de funciones.
-- Los seis marcadores rechazan una instalación sin historial y verifican, sin crear objetos, las versiones ya registradas. La diferencia local/remota solo incluye las dos migraciones comerciales pendientes.
+- Los seis marcadores rechazan una instalación sin historial y verifican, sin crear objetos, las versiones ya registradas. No hay diferencias de versiones entre la cola local y el historial remoto.
 - Políticas y cinco helpers reales capturados, con datos ficticios exclusivamente locales.
 - Acceso de anon y sesiones authenticated de productor, comprador y administrador.
 - Lectura de fotos visibles/propias, aislamiento de perfiles y favoritos y acceso al chat según participantes.
@@ -83,3 +83,5 @@ Pruebas satisfactorias:
 Estos tests no prueban todos los flujos Flutter. La verificación real en Supabase está registrada en `verificacion_truncate.json`: diez concesiones retiradas, resto de ACL y RLS idénticos, y conteos y huellas de registros iguales antes/después en las cinco tablas afectadas y las cuatro de inventario. No se compilaron aplicaciones ni se modificaron los módulos comerciales.
 
 Los hashes verificables usan UTF-8 con saltos LF para funcionar tras checkout en Windows y Linux. El manifiesto conserva también el hash de los bytes originales archivados.
+
+La verificación del despliegue comercial está en `verificacion_avisos_fcm.json`. `send-push` v14 conserva JWT y el código desplegado coincide con el local. Recuperación y límites: `../reversion/README.md`.

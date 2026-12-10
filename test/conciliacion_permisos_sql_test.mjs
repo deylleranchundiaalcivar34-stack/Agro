@@ -36,7 +36,7 @@ for (const p of manifest.pending) assert.ok(active.includes(p.file.split('/').at
 const registered = new Set(manifest.remote_versions.map(m => m.version));
 assert.ok(manifest.recovered.every(m => registered.has(m.version)), 'Un marcador no debe quedar pendiente');
 assert.deepEqual(active.filter(f => !registered.has(f.split('_')[0])).sort(), manifest.pending.map(p => p.file.split('/').at(-1)).sort());
-console.log('OK conciliacion: 38 versiones remotas, 13 archivos historicos intactos, 6 marcadores explicitos y 2 pendientes.');
+console.log('OK conciliacion: 40 versiones remotas, 13 archivos historicos intactos, 6 marcadores explicitos y 0 pendientes.');
 
 const { PGlite } = await import(pathToFileURL(resolve(process.argv[2])).href);
 const db = new PGlite();

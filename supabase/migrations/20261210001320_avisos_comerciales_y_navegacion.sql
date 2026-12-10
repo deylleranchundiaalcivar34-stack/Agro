@@ -33,7 +33,7 @@ CREATE FUNCTION public.chat06_resolver_aviso(p_tipo text,p_referencia uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE negocio private.negociaciones_comerciales%ROWTYPE;
 BEGIN
-  IF auth.uid() IS NULL OR p_tipo NOT IN ('negotiation','purchase') THEN
+  IF auth.uid() IS NULL OR p_tipo IS NULL OR p_referencia IS NULL OR p_tipo NOT IN ('negotiation','purchase') THEN
     RAISE EXCEPTION 'Aviso no autorizado' USING ERRCODE='42501';
   END IF;
   SELECT * INTO negocio FROM private.negociaciones_comerciales

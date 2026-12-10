@@ -63,6 +63,7 @@ async function getGoogleAccessToken(serviceAccount: {
   );
   const assertion = `${unsigned}.${base64Url(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(15000),
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -90,6 +91,7 @@ async function getRows(
 ): Promise<RestRow[]> {
   const response = await fetch(`${supabaseUrl}/rest/v1/${resource}`, {
     headers: restHeaders(serviceKey),
+    signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error(`Consulta interna fallida: ${response.status}`);
   return await response.json() as RestRow[];
@@ -134,6 +136,7 @@ async function postRpc(
     method: "POST",
     headers: restHeaders(serviceKey),
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
   });
 }
 
@@ -158,6 +161,7 @@ Deno.serve(async (request: Request) => {
   const authorization = request.headers.get("Authorization");
   if (!authorization) return jsonResponse(401, { error: "Sesion requerida." });
   const authResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    signal: AbortSignal.timeout(15000),
     headers: { apikey: anonKey, Authorization: authorization },
   });
   if (!authResponse.ok) return jsonResponse(401, { error: "Sesion no valida." });
@@ -301,6 +305,7 @@ Deno.serve(async (request: Request) => {
         throw new Error("El envio esta siendo procesado.");
       }
       const attempt = reservationState.intento;
+      let retryAfterMs = 0;
       let accepted = false;
       try {
         for (let retry = 0; retry < 3; retry++) {
@@ -311,10 +316,17 @@ Deno.serve(async (request: Request) => {
               break;
             }
             if (response.status !== 429 && response.status < 500) break;
+            const retryAfter = response.headers.get("Retry-After");
+            retryAfterMs = retryAfter === null ? 0 : /^\d+$/.test(retryAfter)
+              ? Number(retryAfter) * 1000 : Math.max(0, Date.parse(retryAfter) - Date.now());
+            // No prolongar una invocacion mas alla de la reserva por dispositivo.
+            // Un Retry-After largo deja la entrega pendiente para otra invocacion.
+            if (retryAfterMs > 20000) break;
           } catch (_) {
             // Una desconexion se vuelve a intentar con la misma etiqueta de Android.
           }
-          if (retry < 2) await new Promise((resolve) => setTimeout(resolve, 1000 * (2 ** retry)));
+          if (retry < 2) await new Promise((resolve) => setTimeout(resolve,
+            Math.max(retryAfterMs || 0, 1000 * (2 ** retry)) + Math.random() * 250));
         }
       } finally {
         const confirmation = await postRpc(supabaseUrl, serviceKey, "chat05_finalizar_dispositivo_v2", {

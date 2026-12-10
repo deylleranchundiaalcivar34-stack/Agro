@@ -76,7 +76,7 @@ DECLARE
   llave uuid := gen_random_uuid();
   resultado uuid;
 BEGIN
-  IF p_evento NOT IN ('message','contact_request','contact_response','negotiation','purchase') OR
+  IF p_evento IS NULL OR p_hash IS NULL OR p_evento NOT IN ('message','contact_request','contact_response','negotiation','purchase') OR
      p_referencia IS NULL OR p_hash !~ '^[0-9a-f]{64}$' THEN
     RAISE EXCEPTION 'Parámetros de entrega inválidos' USING ERRCODE='22023';
   END IF;

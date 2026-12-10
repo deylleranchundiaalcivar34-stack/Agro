@@ -97,3 +97,44 @@ for (const kind of ['purchase','negotiation']) {
   }
 }
 console.log('PASS payloads de compra y negociación con identificadores de destino');
+// Fallos transitorios, limites y autenticacion, sin llamar a FCM real.
+const baseFetch = globalThis.fetch;
+const realTimer = globalThis.setTimeout;
+const waits = [];
+globalThis.setTimeout = (callback,delay) => { waits.push(delay); queueMicrotask(callback); return 0; };
+try {
+  for (const status of [503,429]) {
+    reservations.clear();
+    const counts = new Map();
+    globalThis.fetch = async (url,options) => {
+      if (String(url).includes('fcm.googleapis.com')) {
+        const token = JSON.parse(options.body).message.token;
+        const n = (counts.get(token) ?? 0) + 1; counts.set(token,n);
+        return new Response(JSON.stringify(n === 1 ? {error:'transitorio'} : {name:'aceptado'}),
+          {status:n === 1 ? status : 200,headers:{'Retry-After':'2'}});
+      }
+      return baseFetch(url,options);
+    };
+    assert.equal((await invoke()).status,200);
+    assert.deepEqual([...counts.values()],[2,2]);
+  }
+  assert.ok(waits.every(delay => delay >= 2000 && delay < 2250));
+  reservations.clear();
+  let sentCalls = 0;
+  globalThis.fetch = async (url,options) => {
+    if (String(url).includes('fcm.googleapis.com')) {
+      sentCalls++;
+      return new Response('{}',{status:429,headers:{'Retry-After':'120'}});
+    }
+    return baseFetch(url,options);
+  };
+  assert.equal((await invoke()).status,503);
+  assert.equal(sentCalls,2,'no ignorar Retry-After largo ni mantener reservas ocupadas');
+  assert.ok([...reservations.values()].every(r=>!r.locked && !r.accepted));
+  globalThis.fetch = async (url,options) => String(url).endsWith('/chat05_autorizar_push_v2')
+    ? new Response(JSON.stringify({code:'42501'}),{status:403}) : baseFetch(url,options);
+  assert.equal((await invoke()).status,403);
+  assert.equal((await handler(new Request('https://example.test',{method:'POST'}))).status,401);
+  assert.equal((await handler(new Request('https://example.test',{method:'POST',headers:{authorization:'Bearer test'},body:'{}'}))).status,400);
+  console.log('PASS reintentos 429/503, Retry-After, liberacion de reservas y autorizacion');
+} finally { globalThis.setTimeout=realTimer; globalThis.fetch=baseFetch; }

@@ -155,6 +155,14 @@
     {
       "version": "20261210000100",
       "name": "revocar_truncate_roles_aplicacion"
+    },
+    {
+      "version": "20261210001317",
+      "name": "reintentos_push_por_dispositivo"
+    },
+    {
+      "version": "20261210001320",
+      "name": "avisos_comerciales_y_navegacion"
     }
   ],
   "historical": [
@@ -300,16 +308,7 @@
       "original_bytes_sha256": "1153a3826b8f6393b1febcb2a2ec84cd04db1ae9c498907e74371adbff563260"
     }
   ],
-  "pending": [
-    {
-      "file": "supabase/migrations/20261209174338_reintentos_push_por_dispositivo.sql",
-      "status": "pendiente_no_autorizada_en_produccion"
-    },
-    {
-      "file": "supabase/migrations/20261209185401_avisos_comerciales_y_navegacion.sql",
-      "status": "pendiente_no_autorizada_en_produccion"
-    }
-  ],
+  "pending": [],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {
@@ -317,6 +316,18 @@
       "file": "supabase/migrations/20261210000100_revocar_truncate_roles_aplicacion.sql",
       "status": "aplicada_y_verificada",
       "previous_local_version": "20261209234159"
+    },
+    {
+      "version": "20261210001317",
+      "file": "supabase/migrations/20261210001317_reintentos_push_por_dispositivo.sql",
+      "status": "aplicada_y_verificada",
+      "previous_local_version": "20261209174338"
+    },
+    {
+      "version": "20261210001320",
+      "file": "supabase/migrations/20261210001320_avisos_comerciales_y_navegacion.sql",
+      "status": "aplicada_y_verificada",
+      "previous_local_version": "20261209185401"
     }
   ]
 }
