@@ -55,7 +55,6 @@ void main() {
   for (final entry in [
     ('Iniciar sesión', 'Destino login'),
     ('Crear cuenta', 'Destino registro'),
-    ('Acceso administrativo', 'Destino admin'),
   ]) {
     testWidgets('acceso inmediato a ${entry.$1} durante la entrada', (
       tester,
@@ -94,7 +93,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Acceso administrativo'));
+      await tester.ensureVisible(find.text('Crear cuenta'));
+      expect(find.text('Acceso administrativo'), findsNothing);
       expect(tester.takeException(), isNull);
       expect(find.text('Iniciar sesión'), findsOneWidget);
       expect(find.text('Crear cuenta'), findsOneWidget);

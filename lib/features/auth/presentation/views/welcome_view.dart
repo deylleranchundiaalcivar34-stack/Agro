@@ -176,21 +176,6 @@ class _WelcomeViewState extends State<WelcomeView>
                                   ),
                                   child: const Text('Crear cuenta'),
                                 ),
-                                const SizedBox(height: 8),
-                                TextButton.icon(
-                                  onPressed: () => context.push(
-                                    '${AppRoutes.login}?mode=admin',
-                                  ),
-                                  icon: const Icon(
-                                    Icons.admin_panel_settings_outlined,
-                                    size: 20,
-                                  ),
-                                  label: const Text('Acceso administrativo'),
-                                  style: TextButton.styleFrom(
-                                    minimumSize: const Size(0, 48),
-                                    foregroundColor: AppColors.textSecondary,
-                                  ),
-                                ),
                               ],
                             ),
                           ),

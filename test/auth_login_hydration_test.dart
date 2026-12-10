@@ -197,7 +197,7 @@ void main() {
     ) async {
       final (auth, service, profiles) = await submit(
         tester,
-        adminOnly: role == UserRole.admin,
+        adminOnly: false,
       );
       expect(profiles.requests, hasLength(1));
       final session = service.client.auth.currentSession!;
