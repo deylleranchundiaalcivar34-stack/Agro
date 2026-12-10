@@ -4,7 +4,7 @@
 
 La conciliación inicial fue de solo lectura del proyecto Agro (`tatxjpawpldvlfsxozxd`). Tras la aprobación expresa del usuario se aplicó la revocación de TRUNCATE (`20261210000100`) y posteriormente las dos migraciones de avisos (`20261210001317` y `20261210001320`). No se reparó ni reejecutó el historial anterior.
 
-Hay **40 versiones registradas remotamente y 40 archivos activos locales**, sin versiones pendientes en esta conciliación. Los nombres y estados están en `historial_migraciones.json`.
+Hay **41 versiones registradas remotamente y 41 archivos activos locales**, sin versiones pendientes en esta conciliación. Los nombres y estados están en `historial_migraciones.json`.
 
 ## Seis versiones sin SQL original
 
@@ -69,7 +69,7 @@ node test/conciliacion_permisos_sql_test.mjs <ruta-al-index.js-de-PGlite>
 ```
 
 Pruebas satisfactorias:
-- Unicidad de versiones; 40 registradas y ninguna pendiente.
+- Unicidad de versiones; 41 registradas y ninguna pendiente.
 - Integridad SHA-256 de 13 scripts archivados, seis marcadores y captura de funciones.
 - Los seis marcadores rechazan una instalación sin historial y verifican, sin crear objetos, las versiones ya registradas. No hay diferencias de versiones entre la cola local y el historial remoto.
 - Políticas y cinco helpers reales capturados, con datos ficticios exclusivamente locales.
@@ -85,3 +85,5 @@ Estos tests no prueban todos los flujos Flutter. La verificación real en Supaba
 Los hashes verificables usan UTF-8 con saltos LF para funcionar tras checkout en Windows y Linux. El manifiesto conserva también el hash de los bytes originales archivados.
 
 La verificación del despliegue comercial está en `verificacion_avisos_fcm.json`. `send-push` v14 conserva JWT y el código desplegado coincide con el local. Recuperación y límites: `../reversion/README.md`.
+
+Refuerzo ORS autorizado posteriormente: migracion 20261210002458 y calculate-route v9. Detalles en verificacion_calculate_route.json; recuperacion en ../reversion/calculate-route_v8/README.md.

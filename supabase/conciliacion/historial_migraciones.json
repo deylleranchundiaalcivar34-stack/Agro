@@ -163,6 +163,10 @@
     {
       "version": "20261210001320",
       "name": "avisos_comerciales_y_navegacion"
+    },
+    {
+      "version": "20261210002458",
+      "name": "limitar_consultas_openrouteservice"
     }
   ],
   "historical": [
@@ -328,6 +332,12 @@
       "file": "supabase/migrations/20261210001320_avisos_comerciales_y_navegacion.sql",
       "status": "aplicada_y_verificada",
       "previous_local_version": "20261209185401"
+    },
+    {
+      "version": "20261210002458",
+      "file": "supabase/migrations/20261210002458_limitar_consultas_openrouteservice.sql",
+      "status": "aplicada_y_verificada",
+      "previous_local_version": "20261210002043"
     }
   ]
 }

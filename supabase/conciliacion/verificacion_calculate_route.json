@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-09",
+  "project_ref": "tatxjpawpldvlfsxozxd",
+  "edge_function": "calculate-route",
+  "previous_version": 8,
+  "deployed_version": 9,
+  "verify_jwt": true,
+  "local_remote_sql_equal": true,
+  "local_remote_source_equal": true,
+  "rls": true,
+  "rows_after_deploy": 0,
+  "client_table_grants": 0,
+  "rpc_execute": {
+    "anon": false,
+    "authenticated": false,
+    "service_role": true
+  },
+  "per_user_limits": {
+    "per_minute": 10,
+    "per_day_utc": 100
+  },
+  "location_data_stored": false,
+  "ors_key_source": "Supabase Secrets",
+  "tests": [
+    "Edge: Auth, suplantacion, entrada, limites, Retry-After, contrato y errores ORS.",
+    "SQL: cuota, aislamiento por usuario, renovacion de ventanas, permisos y reversion.",
+    "Flutter: siete pruebas del repositorio de rutas y panel.",
+    "HTTP remoto sin sesion: 401."
+  ],
+  "real_ors_requests_during_validation": 0
+}
