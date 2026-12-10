@@ -23,7 +23,7 @@ try {
  INSERT INTO public.recorridos(id_recorrido,id_productor,titulo,salida_at,estado) VALUES('${id(20)}','${id(1)}','Programado','2026-12-25T12:00:00Z','publicado');`);
  const before=await rows('SELECT id_punto,id_productor,nombre,latitud,longitud,creado_at FROM puntos_frecuentes');
  const journeyBefore=await rows('SELECT * FROM recorridos');
- await db.exec(await read('supabase/migrations/20261210193737_ampliar_puntos_y_guardar_borradores_privados.sql'));
+ await db.exec(await read('supabase/migrations/20261210203228_ampliar_puntos_y_guardar_borradores_privados.sql'));
  assert.deepEqual(await rows('SELECT id_punto,id_productor,nombre,latitud,longitud,creado_at FROM puntos_frecuentes'),before);
  assert.deepEqual(await rows('SELECT * FROM recorridos'),journeyBefore);
  const policies=await rows("SELECT tablename,policyname FROM pg_policies WHERE tablename IN ('puntos_frecuentes','recorridos','recorrido_paradas')");assert.equal(policies.length,3);

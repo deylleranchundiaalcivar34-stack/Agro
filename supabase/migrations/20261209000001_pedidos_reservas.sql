@@ -1,0 +1,5 @@
+-- MARCADOR HISTORICO: 20261209000001 pedidos_reservas
+-- Esta version ya esta registrada en Supabase Agro. No volver a ejecutarla.
+-- El historial remoto no conserva sus sentencias SQL originales.
+-- No reconstruye el esquema desde cero: requiere una linea base verificada.
+-- Sin operaciones SQL ni cambios en los datos existentes.

@@ -1,7 +1,7 @@
 {
   "project": "Agro",
   "project_ref": "tatxjpawpldvlfsxozxd",
-  "date": "2026-12-09",
+  "date": "2026-12-10",
   "production_modified": true,
   "remote_versions": [
     {
@@ -153,6 +153,22 @@
       "name": "compra_directa_canonica"
     },
     {
+      "version": "20261209000001",
+      "name": "pedidos_reservas"
+    },
+    {
+      "version": "20261209000002",
+      "name": "resolucion_reservas"
+    },
+    {
+      "version": "20261209000003",
+      "name": "pedidos_lectura_chat"
+    },
+    {
+      "version": "20261209000004",
+      "name": "mis_pedidos"
+    },
+    {
       "version": "20261210000100",
       "name": "revocar_truncate_roles_aplicacion"
     },
@@ -171,6 +187,10 @@
     {
       "version": "20261210035127",
       "name": "indices_consultas_frecuentes"
+    },
+    {
+      "version": "20261210203228",
+      "name": "ampliar_puntos_y_guardar_borradores_privados"
     }
   ],
   "historical": [
@@ -314,15 +334,41 @@
       "status": "marcador_aplicado_no_reproducible_desde_cero",
       "sha256": "1153a3826b8f6393b1febcb2a2ec84cd04db1ae9c498907e74371adbff563260",
       "original_bytes_sha256": "1153a3826b8f6393b1febcb2a2ec84cd04db1ae9c498907e74371adbff563260"
-    }
-  ],
-  "pending": [
+    },
     {
-      "version": "20261210193737",
-      "file": "supabase/migrations/20261210193737_ampliar_puntos_y_guardar_borradores_privados.sql",
-      "status": "propuesta_local_no_aplicada"
+      "version": "20261209000001",
+      "name": "pedidos_reservas",
+      "file": "supabase/migrations/20261209000001_pedidos_reservas.sql",
+      "original_sql_available": false,
+      "sha256": "20ecd879e930b700d97834b97021f2004bd50f71bc295ff888d3232886d3ab83",
+      "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
+    },
+    {
+      "version": "20261209000002",
+      "name": "resolucion_reservas",
+      "file": "supabase/migrations/20261209000002_resolucion_reservas.sql",
+      "original_sql_available": false,
+      "sha256": "c7d86e47bd876683d1d7f8c440def10ee1638d4921220bb4633b5a2e40e8b340",
+      "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
+    },
+    {
+      "version": "20261209000003",
+      "name": "pedidos_lectura_chat",
+      "file": "supabase/migrations/20261209000003_pedidos_lectura_chat.sql",
+      "original_sql_available": false,
+      "sha256": "5294b0e5f3a03c8b76457fd464a6ebbf2fdc6fa0338acd317d1689e88d64d891",
+      "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
+    },
+    {
+      "version": "20261209000004",
+      "name": "mis_pedidos",
+      "file": "supabase/migrations/20261209000004_mis_pedidos.sql",
+      "original_sql_available": false,
+      "sha256": "bed5c0e228509892a4da41741edc3e7b8dfbc5bc0cb8dd7d52c9424cb65f98b3",
+      "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
     }
   ],
+  "pending": [],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {
@@ -354,6 +400,12 @@
       "file": "supabase/migrations/20261210035127_indices_consultas_frecuentes.sql",
       "status": "aplicada_y_verificada",
       "previous_local_version": "20261210032413"
+    },
+    {
+      "version": "20261210203228",
+      "file": "supabase/migrations/20261210203228_ampliar_puntos_y_guardar_borradores_privados.sql",
+      "status": "aplicada_y_verificada",
+      "previous_local_version": "20261210193737"
     }
   ]
 }
