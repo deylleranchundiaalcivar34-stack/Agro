@@ -1,130 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:proyecto_agro/core/constants/app_colors.dart';
-import 'package:proyecto_agro/core/widgets/agro_loading.dart';
 import 'package:proyecto_agro/features/auth/presentation/views/welcome_view.dart';
 
 void main() {
   late GoRouter router;
-
   setUp(() => router = _router());
   tearDown(() => router.dispose());
 
-  testWidgets('muestra ilustración, frase y tres acciones', (tester) async {
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(AgroSprout), findsOneWidget);
-    expect(find.text('Del campo a tu mano'), findsOneWidget);
-    expect(find.text('Iniciar sesión'), findsOneWidget);
-    expect(find.text('Crear cuenta'), findsOneWidget);
-    expect(find.text('Acceso administrativo'), findsOneWidget);
-  });
-
-  testWidgets('conserva la bienvenida verde con el logo de Agro+', (
+  testWidgets('entrada coordinada de 1300 ms que termina sin repetir', (
     tester,
   ) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-
+    final logo = find.byKey(const ValueKey('welcome-logo'));
+    final name = find.byKey(const ValueKey('welcome-name'));
+    final actions = find.byKey(const ValueKey('welcome-actions'));
+    expect(tester.widget<FadeTransition>(logo).opacity.value, 0);
+    expect(tester.widget<FadeTransition>(actions).opacity.value, .65);
+    await tester.pump(const Duration(milliseconds: 500));
     expect(
-      tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
-      AppColors.primary,
+      tester.widget<FadeTransition>(logo).opacity.value,
+      greaterThan(tester.widget<FadeTransition>(name).opacity.value),
     );
+    await tester.pumpAndSettle();
+    expect(tester.widget<FadeTransition>(logo).opacity.value, 1);
+    expect(tester.widget<FadeTransition>(actions).opacity.value, 1);
     expect(find.bySemanticsLabel('Logo de Agro+'), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('anima el motivo al entrar y al elegir otra frase', (
-    tester,
-  ) async {
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    final lift = find.byType(AgroLift);
-    expect(tester.widget<AgroLift>(lift).progress, lessThan(1));
-    await tester.pumpAndSettle();
-    expect(tester.widget<AgroLift>(lift).progress, 1);
-
-    await tester.tap(find.byTooltip('Frase 3 de 3'));
-    await tester.pump();
-    expect(tester.widget<AgroLift>(lift).progress, lessThan(1));
-    await tester.pumpAndSettle();
-    expect(tester.widget<AgroLift>(lift).progress, 1);
-    expect(
-      find.text('Descubre zonas públicas y conversa por chat.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('muestra los tres accesos en una pantalla vertical de celular', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-
-    for (final label in [
-      'Iniciar sesión',
-      'Crear cuenta',
-      'Acceso administrativo',
-    ]) {
-      expect(tester.getRect(find.text(label)).bottom, lessThan(800));
-    }
-    expect(
-      tester.getRect(find.text('Iniciar sesión')).top,
-      tester.getRect(find.text('Crear cuenta')).top,
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('permite recorrer las frases deslizando horizontalmente', (
-    tester,
-  ) async {
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Publica tus cosechas y conecta con compradores.'),
-      findsOneWidget,
-    );
-
-    await tester.drag(
-      find.byKey(const ValueKey('welcome-phrases')),
-      const Offset(-260, 0),
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.text('Explora productos de productores agrícolas.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('las frases permanecen quietas hasta una accion manual', (
-    tester,
-  ) async {
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 20));
-    expect(
-      find.text('Publica tus cosechas y conecta con compradores.'),
-      findsOneWidget,
-    );
-    await tester.drag(
-      find.byKey(const ValueKey('welcome-phrases')),
-      const Offset(-260, 0),
-    );
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 20));
-    expect(
-      find.text('Explora productos de productores agrícolas.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('respeta reducir movimiento y deja las frases manuales', (
+  testWidgets('movimiento reducido presenta el estado final inmediatamente', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -136,103 +41,78 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 12));
-
-    expect(tester.widget<AgroLift>(find.byType(AgroLift)).progress, 1);
+    await tester.pump();
     expect(
-      find.text('Publica tus cosechas y conecta con compradores.'),
-      findsOneWidget,
+      tester
+          .widget<FadeTransition>(find.byKey(const ValueKey('welcome-logo')))
+          .opacity
+          .value,
+      1,
     );
-    expect(
-      find.text('Explora productos de productores agrícolas.'),
-      findsNothing,
-    );
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  testWidgets('no desborda en movil angosto con texto ampliado', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  for (final entry in [
+    ('Iniciar sesión', 'Destino login'),
+    ('Crear cuenta', 'Destino registro'),
+    ('Acceso administrativo', 'Destino admin'),
+  ]) {
+    testWidgets('acceso inmediato a ${entry.$1} durante la entrada', (
+      tester,
+    ) async {
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.ensureVisible(find.text(entry.$1));
+      await tester.tap(find.text(entry.$1));
+      await tester.pumpAndSettle();
+      expect(find.text(entry.$2), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Bienvenido a Agro+'), findsOneWidget);
+    });
+  }
 
-    await tester.pumpWidget(
-      MaterialApp.router(
-        routerConfig: router,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: const TextScaler.linear(1.4)),
-          child: child!,
+  for (final size in [
+    const Size(320, 640),
+    const Size(390, 844),
+    const Size(800, 600),
+  ]) {
+    testWidgets('sin desbordamiento con texto ampliado en $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Iniciar sesión'), findsOneWidget);
-    expect(find.text('Crear cuenta'), findsOneWidget);
-    expect(find.text('Acceso administrativo'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('iniciar sesion abre login y Atras vuelve a la bienvenida', (
-    tester,
-  ) async {
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Iniciar sesión'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Destino login'), findsOneWidget);
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(find.text('Del campo a tu mano'), findsOneWidget);
-  });
-
-  testWidgets('crear cuenta abre el registro existente', (tester) async {
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Crear cuenta'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Destino registro'), findsOneWidget);
-
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(find.text('Del campo a tu mano'), findsOneWidget);
-  });
-
-  testWidgets('acceso administrativo conserva el modo admin', (tester) async {
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Acceso administrativo'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Destino admin'), findsOneWidget);
-
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(find.text('Del campo a tu mano'), findsOneWidget);
-  });
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Acceso administrativo'));
+      expect(tester.takeException(), isNull);
+      expect(find.text('Iniciar sesión'), findsOneWidget);
+      expect(find.text('Crear cuenta'), findsOneWidget);
+    });
+  }
 }
 
 GoRouter _router() => GoRouter(
   initialLocation: '/welcome',
   routes: [
-    GoRoute(path: '/welcome', builder: (context, state) => const WelcomeView()),
-    GoRoute(
-      path: '/home',
-      builder: (context, state) => const Scaffold(body: Text('Destino home')),
-    ),
+    GoRoute(path: '/welcome', builder: (_, _) => const WelcomeView()),
     GoRoute(
       path: '/auth/register',
-      builder: (context, state) =>
-          const Scaffold(body: Text('Destino registro')),
+      builder: (_, _) => const Scaffold(body: Text('Destino registro')),
     ),
     GoRoute(
       path: '/auth/login',
-      builder: (context, state) => Scaffold(
+      builder: (_, state) => Scaffold(
         body: Text(
           state.uri.queryParameters['mode'] == 'admin'
               ? 'Destino admin'

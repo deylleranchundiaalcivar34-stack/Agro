@@ -11,7 +11,7 @@ void main() {
     'la bienvenida conserva su ilustración y el arranque usa la marca',
     (tester) async {
       await tester.pumpWidget(const MaterialApp(home: WelcomeView()));
-      expect(find.byType(AgroSprout), findsOneWidget);
+      expect(find.bySemanticsLabel('Logo de Agro+'), findsOneWidget);
 
       await tester.pumpWidget(
         const MaterialApp(home: SplashView(autoNavigate: false)),
