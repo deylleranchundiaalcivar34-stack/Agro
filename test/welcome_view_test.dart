@@ -8,7 +8,7 @@ void main() {
   setUp(() => router = _router());
   tearDown(() => router.dispose());
 
-  testWidgets('entrada coordinada de 1300 ms que termina sin repetir', (
+  testWidgets('entrada coordinada de 1450 ms que termina sin repetir', (
     tester,
   ) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
@@ -67,7 +67,7 @@ void main() {
       expect(find.text(entry.$2), findsOneWidget);
       router.pop();
       await tester.pumpAndSettle();
-      expect(find.text('Bienvenido a Agro+'), findsOneWidget);
+      expect(find.text('Del campo a tu mano'), findsOneWidget);
     });
   }
 

@@ -19,7 +19,7 @@ import 'features/auth/data/repositories/profile_repository.dart';
 import 'features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'features/products/data/repositories/products_repository.dart';
 import 'features/products/presentation/viewmodels/products_viewmodel.dart';
-import 'features/splash/splash_view.dart';
+import 'features/splash/startup_loading_view.dart';
 import 'features/splash/startup_viewmodel.dart';
 import 'features/home/presentation/viewmodels/home_viewmodel.dart';
 import 'core/theme/app_theme.dart';
@@ -50,6 +50,7 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
   ProductsViewModel? _products;
   HomeViewModel? _home;
   Future<void>? _services;
+  bool _hasStoredSession = false;
   Future<void> _initializeServices() =>
       _services ??= _loadServices().catchError((Object error) {
         _services = null;
@@ -75,6 +76,12 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
       // ignore: deprecated_member_use
       anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
     );
+    if (mounted) {
+      setState(
+        () => _hasStoredSession =
+            Supabase.instance.client.auth.currentSession != null,
+      );
+    }
     await firebase;
   }
 
@@ -134,8 +141,8 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
-            home: SplashView(
-              autoNavigate: false,
+            home: StartupLoadingView(
+              sessionAvailable: _hasStoredSession,
               errorMessage: _startup.errorMessage,
               onRetry: () => _startup.start(),
             ),
@@ -178,7 +185,7 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
                 ChangeNotifierProvider<HomeViewModel>.value(value: _home!),
             ],
             child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
+              tween: Tween(begin: auth.isAuthenticated ? 0 : 1, end: 1),
               duration:
                   MediaQueryData.fromView(View.of(context)).disableAnimations
                   ? Duration.zero
