@@ -100,6 +100,7 @@ class ProfileNotificationsView extends StatelessWidget {
       }
     }
     if (!context.mounted) return;
+    if (item.referenceType == null || item.referenceId == null) return;
     if (!unifiedChatEnabled) {
       switch (item.referenceType) {
         case 'solicitud_contacto':

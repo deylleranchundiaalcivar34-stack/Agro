@@ -68,7 +68,7 @@ void main() {
       httpClient: MockClient((r) async {
         calls++;
         if (r.url.path.endsWith('/productos') &&
-            !r.url.queryParameters.containsKey('id_productor')) {
+            !(r.url.queryParameters['id_productor'] ?? '').startsWith('eq.')) {
           await pendingCatalogue?.future;
         }
         if (privateProductsError &&

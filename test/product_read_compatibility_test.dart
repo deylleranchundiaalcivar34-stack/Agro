@@ -218,7 +218,8 @@ void main() {
       addTearDown(vm.dispose);
       if (table == 'categorias_agricolas') {
         await vm.loadCatalogue();
-        expect(vm.catalogueStatus, ProductsStatus.error);
+        expect(vm.catalogueStatus, ProductsStatus.ready);
+        expect(vm.categoryError, isNotNull);
         // El fallo del filtro de categorias no impide cargar las publicaciones propias.
         await vm.loadMyPublications();
         expect(vm.myStatus, ProductsStatus.ready);

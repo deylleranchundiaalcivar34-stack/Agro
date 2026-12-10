@@ -22,10 +22,12 @@ class ChatListView extends StatefulWidget {
   const ChatListView({
     super.key,
     this.repository,
+    this.changes,
     this.showRequestsInitially = false,
     this.readOnly = false,
   });
   final ChatRepository? repository;
+  final Stream<void>? changes;
   final bool showRequestsInitially;
   final bool readOnly;
   @override
@@ -66,7 +68,7 @@ class _ChatListViewState extends State<ChatListView> {
     if (unifiedChatEnabled) {
       _live =
           liveChatSnapshots(
-            _repository.watchUnifiedChanges(),
+            widget.changes ?? _repository.watchUnifiedChanges(),
             _repository.listMine,
           ).listen(
             (chats) {

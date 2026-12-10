@@ -163,7 +163,9 @@ void main() {
         } else {
           body = r.url.queryParameters.containsKey('id_producto')
               ? row
-              : r.url.queryParameters.containsKey('id_productor') ||
+              : (r.url.queryParameters['id_productor'] ?? '').startsWith(
+                      'eq.',
+                    ) ||
                     row['estado_publicacion'] == true
               ? [row]
               : [];
@@ -443,13 +445,23 @@ void main() {
               ChangeNotifierProvider.value(value: vm),
               ChangeNotifierProvider.value(value: auth),
             ],
-            child: MaterialApp(home: ProductDetailView(productId: 'p1', producerLocation: Future.value(null), producerAvatar: Future.value(null))),
+            child: MaterialApp(
+              home: ProductDetailView(
+                productId: 'p1',
+                producerLocation: Future.value(null),
+                producerAvatar: Future.value(null),
+              ),
+            ),
           ),
         );
         await tester.pumpAndSettle();
         // El detalle de main construye las secciones conforme se desplazan.
         if (organic) {
-          await tester.scrollUntilVisible(find.byType(OrganicRecommendations), 200, scrollable: find.byType(Scrollable).first);
+          await tester.scrollUntilVisible(
+            find.byType(OrganicRecommendations),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.pumpAndSettle();
         }
         expect(

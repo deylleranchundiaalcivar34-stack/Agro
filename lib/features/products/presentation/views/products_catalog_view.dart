@@ -284,6 +284,10 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
           vm.myProducts,
           vm.myStatus,
           vm.myError,
+          _paging?.items,
+          _paging?.loading,
+          _paging?.error,
+          _paging?.hasMore,
         ),
         builder: (context, selected, child) {
           final vm = context.read<ProductsViewModel>();

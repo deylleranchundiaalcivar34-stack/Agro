@@ -1,16 +1,21 @@
 import 'chat_message.dart';
 import 'contact_request.dart';
 
-/// Activa el contrato nuevo únicamente en compilaciones preparadas para el corte.
-const unifiedChatEnabled = bool.fromEnvironment('AGRO_UNIFIED_CHAT_ENABLED');
+/// El esquema vigente ya admite el contrato nuevo; puede desactivarse para diagnostico.
+const unifiedChatEnabled = bool.fromEnvironment(
+  'AGRO_UNIFIED_CHAT_ENABLED',
+  defaultValue: true,
+);
 
 /// Activa la compra a precio publicado después de instalar COMP-01.
 const comp01Enabled =
-    unifiedChatEnabled && bool.fromEnvironment('AGRO_COMP01_ENABLED');
+    unifiedChatEnabled &&
+    bool.fromEnvironment('AGRO_COMP01_ENABLED', defaultValue: true);
 
 /// Activa únicamente las propuestas desde solicitudes aceptadas.
 const neg01Enabled =
-    unifiedChatEnabled && bool.fromEnvironment('AGRO_NEG01_ENABLED');
+    unifiedChatEnabled &&
+    bool.fromEnvironment('AGRO_NEG01_ENABLED', defaultValue: true);
 
 /// Identidad y resumen de la conversación, independientes del producto.
 class UnifiedChat {

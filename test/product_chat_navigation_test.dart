@@ -32,6 +32,17 @@ class _Requests extends ContactRequestsRepository {
       createdAt: null,
     );
   }
+
+  @override
+  Future<ContactRequest> createWithRetry({
+    required String productId,
+    required double quantity,
+    required String initialMessage,
+  }) => create(
+    productId: productId,
+    quantity: quantity,
+    initialMessage: initialMessage,
+  );
 }
 
 const product = AgriculturalProduct(

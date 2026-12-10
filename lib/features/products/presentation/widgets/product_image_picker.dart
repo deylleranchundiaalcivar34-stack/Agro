@@ -168,10 +168,14 @@ class _ProductImagePickerState extends State<ProductImagePicker> {
                   MediaQuery.devicePixelRatioOf(context),
                 ),
               ),
-              memCacheWidth: AgroImageSource.pixels(
-                110,
-                MediaQuery.devicePixelRatioOf(context),
-              ),
+              memCacheWidth:
+                  AgroImageSource.thumbnail(widget.initialImageUrl!, 110) ==
+                      widget.initialImageUrl
+                  ? null
+                  : AgroImageSource.pixels(
+                      110,
+                      MediaQuery.devicePixelRatioOf(context),
+                    ),
               fit: BoxFit.contain,
               placeholder: (_, _) => const Center(
                 child: CircularProgressIndicator(strokeWidth: 2),
@@ -281,10 +285,14 @@ class _ProductImagePickerState extends State<ProductImagePicker> {
                       MediaQuery.devicePixelRatioOf(context),
                     ),
                   ),
-                  memCacheWidth: AgroImageSource.pixels(
-                    MediaQuery.sizeOf(context).width - 32,
-                    MediaQuery.devicePixelRatioOf(context),
-                  ),
+                  memCacheWidth:
+                      AgroImageSource.detail(widget.initialImageUrl!, 320) ==
+                          widget.initialImageUrl
+                      ? null
+                      : AgroImageSource.pixels(
+                          MediaQuery.sizeOf(context).width - 32,
+                          MediaQuery.devicePixelRatioOf(context),
+                        ),
                   fit: BoxFit.contain,
                   placeholder: (_, _) => const SkeletonBlock(height: 190),
                   errorWidget: (_, _, _) => const SizedBox(

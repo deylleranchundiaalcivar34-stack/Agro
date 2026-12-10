@@ -526,7 +526,7 @@ class ProductsViewModel extends ChangeNotifier {
       }
     } catch (_) {
       if (!_disposed && owner == _productsRepository.currentUserId) {
-        _products = const [];
+        // Conservar el resultado confirmado localmente si falla solo la relectura.
         _catalogueAt = null;
         _catalogueStatus = ProductsStatus.error;
         _errorMessage =
