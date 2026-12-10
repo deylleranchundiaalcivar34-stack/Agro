@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../map/data/models/public_producer_location.dart';
 import '../../../map/data/repositories/public_location_repository.dart';
@@ -234,7 +235,17 @@ class _ProductTile extends StatelessWidget {
                     child: Icon(Icons.eco_outlined, color: AppColors.primary),
                   )
                 : CachedNetworkImage(
-                    imageUrl: image,
+                    imageUrl: AgroImageSource.thumbnail(
+                      image,
+                      AgroImageSource.pixels(
+                        56,
+                        MediaQuery.devicePixelRatioOf(context),
+                      ),
+                    ),
+                    memCacheWidth: AgroImageSource.pixels(
+                      56,
+                      MediaQuery.devicePixelRatioOf(context),
+                    ),
                     fit: BoxFit.cover,
                     errorWidget: (_, _, _) => const ColoredBox(
                       color: AppColors.primarySurface,

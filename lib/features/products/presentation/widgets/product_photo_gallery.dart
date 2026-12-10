@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 
 /// Galería de publicaciones con navegación horizontal y fotos sin recorte.
@@ -42,7 +43,17 @@ class ProductPhotoGallery extends StatelessWidget {
                           image: true,
                           label: 'Fotografía ${index + 1} de ${images.length}',
                           child: CachedNetworkImage(
-                            imageUrl: images[index],
+                            imageUrl: AgroImageSource.detail(
+                              images[index],
+                              AgroImageSource.pixels(
+                                constraints.maxWidth,
+                                MediaQuery.devicePixelRatioOf(context),
+                              ),
+                            ),
+                            memCacheWidth: AgroImageSource.pixels(
+                              constraints.maxWidth,
+                              MediaQuery.devicePixelRatioOf(context),
+                            ),
                             fit: BoxFit.contain,
                             placeholder: (_, _) => const SkeletonBlock(),
                             errorWidget: (_, _, _) => const Center(

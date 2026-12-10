@@ -12,6 +12,7 @@ import '../widgets/product_delete_button.dart';
 import '../widgets/product_permanent_delete_button.dart';
 import '../widgets/product_scaffold.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/agro_select_field.dart';
@@ -388,7 +389,17 @@ class _ProductEditViewState extends State<ProductEditView> {
                                 width: 96,
                                 height: 72,
                                 child: CachedNetworkImage(
-                                  imageUrl: url,
+                                  imageUrl: AgroImageSource.thumbnail(
+                                    url,
+                                    AgroImageSource.pixels(
+                                      96,
+                                      MediaQuery.devicePixelRatioOf(context),
+                                    ),
+                                  ),
+                                  memCacheWidth: AgroImageSource.pixels(
+                                    96,
+                                    MediaQuery.devicePixelRatioOf(context),
+                                  ),
                                   fit: BoxFit.cover,
                                   errorWidget: (_, _, _) =>
                                       const Icon(Icons.broken_image_outlined),

@@ -1,6 +1,8 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/direct_purchase.dart';
 import '../../data/models/product_quantity.dart';
@@ -69,12 +71,22 @@ class _CanonicalPurchaseDialogState extends State<CanonicalPurchaseDialog> {
                   borderRadius: BorderRadius.circular(8),
                   child: photo == null || photo.isEmpty
                       ? placeholder
-                      : Image.network(
-                          photo,
+                      : CachedNetworkImage(
+                          imageUrl: AgroImageSource.thumbnail(
+                            photo,
+                            AgroImageSource.pixels(
+                              60,
+                              MediaQuery.devicePixelRatioOf(context),
+                            ),
+                          ),
                           width: 60,
                           height: 60,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => placeholder,
+                          memCacheWidth: AgroImageSource.pixels(
+                            60,
+                            MediaQuery.devicePixelRatioOf(context),
+                          ),
+                          errorWidget: (_, _, _) => placeholder,
                         ),
                 ),
                 const SizedBox(width: 12),

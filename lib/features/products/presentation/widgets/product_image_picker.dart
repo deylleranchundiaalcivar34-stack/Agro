@@ -9,6 +9,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/permission_notice.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 
@@ -81,7 +82,7 @@ class _ProductImagePickerState extends State<ProductImagePicker> {
       ProductStorageService.validateImageBytes(bytes);
       // Una firma valida no basta: rechazar imagenes corruptas antes de aceptar la vista previa.
       try {
-        final codec = await ui.instantiateImageCodec(bytes);
+        final codec = await ui.instantiateImageCodec(bytes, targetWidth: 1024);
         try {
           final frame = await codec.getNextFrame();
           frame.image.dispose();
@@ -150,10 +151,27 @@ class _ProductImagePickerState extends State<ProductImagePicker> {
         border: Border.all(color: AppColors.divider),
       ),
       child: _imageBytes != null
-          ? Image.memory(_imageBytes!, fit: BoxFit.contain)
+          ? Image.memory(
+              _imageBytes!,
+              fit: BoxFit.contain,
+              cacheWidth: AgroImageSource.pixels(
+                110,
+                MediaQuery.devicePixelRatioOf(context),
+              ),
+            )
           : widget.initialImageUrl != null && widget.initialImageUrl!.isNotEmpty
           ? CachedNetworkImage(
-              imageUrl: widget.initialImageUrl!,
+              imageUrl: AgroImageSource.thumbnail(
+                widget.initialImageUrl!,
+                AgroImageSource.pixels(
+                  110,
+                  MediaQuery.devicePixelRatioOf(context),
+                ),
+              ),
+              memCacheWidth: AgroImageSource.pixels(
+                110,
+                MediaQuery.devicePixelRatioOf(context),
+              ),
               fit: BoxFit.contain,
               placeholder: (_, _) => const Center(
                 child: CircularProgressIndicator(strokeWidth: 2),
@@ -246,10 +264,27 @@ class _ProductImagePickerState extends State<ProductImagePicker> {
             border: Border.all(color: AppColors.divider),
           ),
           child: _imageBytes != null
-              ? Image.memory(_imageBytes!, fit: BoxFit.contain)
+              ? Image.memory(
+                  _imageBytes!,
+                  fit: BoxFit.contain,
+                  cacheWidth: AgroImageSource.pixels(
+                    MediaQuery.sizeOf(context).width - 32,
+                    MediaQuery.devicePixelRatioOf(context),
+                  ),
+                )
               : widget.initialImageUrl != null
               ? CachedNetworkImage(
-                  imageUrl: widget.initialImageUrl!,
+                  imageUrl: AgroImageSource.detail(
+                    widget.initialImageUrl!,
+                    AgroImageSource.pixels(
+                      MediaQuery.sizeOf(context).width - 32,
+                      MediaQuery.devicePixelRatioOf(context),
+                    ),
+                  ),
+                  memCacheWidth: AgroImageSource.pixels(
+                    MediaQuery.sizeOf(context).width - 32,
+                    MediaQuery.devicePixelRatioOf(context),
+                  ),
                   fit: BoxFit.contain,
                   placeholder: (_, _) => const SkeletonBlock(height: 190),
                   errorWidget: (_, _, _) => const SizedBox(

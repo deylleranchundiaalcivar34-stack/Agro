@@ -1,6 +1,8 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../data/models/contact_request.dart';
 import '../../utils/chat_timestamp_formatter.dart';
 
@@ -45,12 +47,22 @@ class ConversationRequestCard extends StatelessWidget {
                 if (photo != null) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.network(
-                      photo,
+                    child: CachedNetworkImage(
+                      imageUrl: AgroImageSource.thumbnail(
+                        photo,
+                        AgroImageSource.pixels(
+                          48,
+                          MediaQuery.devicePixelRatioOf(context),
+                        ),
+                      ),
                       width: 48,
                       height: 48,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox(
+                      memCacheWidth: AgroImageSource.pixels(
+                        48,
+                        MediaQuery.devicePixelRatioOf(context),
+                      ),
+                      errorWidget: (_, _, _) => const SizedBox(
                         width: 48,
                         height: 48,
                         child: Icon(Icons.image_not_supported_outlined),

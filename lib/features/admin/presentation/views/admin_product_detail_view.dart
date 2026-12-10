@@ -1,6 +1,8 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../products/presentation/widgets/product_photo_gallery.dart';
@@ -36,12 +38,18 @@ class AdminProductImage extends StatelessWidget {
     if (uri == null) {
       return fallback;
     }
-    return Image.network(
-      uri.toString(),
+    final pixels = AgroImageSource.pixels(
+      width,
+      MediaQuery.devicePixelRatioOf(context),
+    );
+    return CachedNetworkImage(
+      imageUrl: AgroImageSource.thumbnail(uri.toString(), pixels),
       width: width,
       height: height,
       fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => fallback,
+      memCacheWidth: pixels,
+      placeholder: (_, _) => fallback,
+      errorWidget: (_, _, _) => fallback,
     );
   }
 }

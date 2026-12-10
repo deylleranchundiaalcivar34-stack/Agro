@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/agro_image_source.dart';
 
 /// Presenta la fotografia publica o una inicial alternativa.
 class PublicProfileAvatar extends StatelessWidget {
@@ -27,9 +28,17 @@ class PublicProfileAvatar extends StatelessWidget {
       return _fallback();
     }
     return CachedNetworkImage(
-      imageUrl: url,
-      memCacheWidth: (radius * 2 * MediaQuery.devicePixelRatioOf(context))
-          .ceil(),
+      imageUrl: AgroImageSource.thumbnail(
+        url,
+        AgroImageSource.pixels(
+          radius * 2,
+          MediaQuery.devicePixelRatioOf(context),
+        ),
+      ),
+      memCacheWidth: AgroImageSource.pixels(
+        radius * 2,
+        MediaQuery.devicePixelRatioOf(context),
+      ),
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
       imageBuilder: (context, imageProvider) => CircleAvatar(

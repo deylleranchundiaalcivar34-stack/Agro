@@ -1,7 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../chat/data/models/contact_request.dart';
@@ -217,12 +219,22 @@ class _DirectPurchaseViewState extends State<DirectPurchaseView> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (photo != null && photo.isNotEmpty)
-          Image.network(
-            photo,
+          CachedNetworkImage(
+            imageUrl: AgroImageSource.thumbnail(
+              photo,
+              AgroImageSource.pixels(
+                120,
+                MediaQuery.devicePixelRatioOf(context),
+              ),
+            ),
             height: 96,
             width: 120,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => const Icon(Icons.eco_outlined),
+            memCacheWidth: AgroImageSource.pixels(
+              120,
+              MediaQuery.devicePixelRatioOf(context),
+            ),
+            errorWidget: (_, _, _) => const Icon(Icons.eco_outlined),
           )
         else
           const Icon(Icons.eco_outlined, size: 40),

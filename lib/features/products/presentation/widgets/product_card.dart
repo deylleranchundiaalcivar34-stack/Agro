@@ -8,6 +8,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
@@ -264,22 +265,24 @@ Widget imagenProducto(String? imagenUrl, {double height = 100}) {
     );
   }
   return LayoutBuilder(
-    builder: (context, constraints) => CachedNetworkImage(
-      imageUrl: imagenUrl,
-      width: double.infinity,
-      height: height,
-      fit: BoxFit.cover,
-      memCacheWidth:
-          ((constraints.hasBoundedWidth ? constraints.maxWidth : 360) *
-                  MediaQuery.devicePixelRatioOf(context))
-              .round()
-              .clamp(1, 1024),
-      fadeInDuration: Duration.zero,
-      fadeOutDuration: Duration.zero,
-      placeholder: (_, _) => const SkeletonBlock(),
-      errorWidget: (context, url, error) => const Center(
-        child: Icon(Icons.broken_image, color: AppColors.textSecondary),
-      ),
-    ),
+    builder: (context, constraints) {
+      final pixels = AgroImageSource.pixels(
+        constraints.hasBoundedWidth ? constraints.maxWidth : 360,
+        MediaQuery.devicePixelRatioOf(context),
+      );
+      return CachedNetworkImage(
+        imageUrl: AgroImageSource.thumbnail(imagenUrl, pixels),
+        width: double.infinity,
+        height: height,
+        fit: BoxFit.cover,
+        memCacheWidth: pixels.clamp(1, 1024),
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
+        placeholder: (_, _) => const SkeletonBlock(),
+        errorWidget: (context, url, error) => const Center(
+          child: Icon(Icons.broken_image, color: AppColors.textSecondary),
+        ),
+      );
+    },
   );
 }

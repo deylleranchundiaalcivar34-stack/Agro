@@ -9,6 +9,7 @@ import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/permission_notice.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/network/agro_image_source.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../profile/data/models/public_contact_profile.dart';
@@ -1277,6 +1278,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
               child: CachedNetworkImage(
                 imageUrl: url,
                 fit: BoxFit.contain,
+                memCacheWidth: 2048,
                 placeholder: (_, _) => const Center(
                   child: CircularProgressIndicator(color: AppColors.surface),
                 ),
@@ -1381,7 +1383,17 @@ class _MessageImage extends StatelessWidget {
                   ),
                 )
               : CachedNetworkImage(
-                  imageUrl: imageUrl!,
+                  imageUrl: AgroImageSource.thumbnail(
+                    imageUrl!,
+                    AgroImageSource.pixels(
+                      width,
+                      MediaQuery.devicePixelRatioOf(context),
+                    ),
+                  ),
+                  memCacheWidth: AgroImageSource.pixels(
+                    width,
+                    MediaQuery.devicePixelRatioOf(context),
+                  ),
                   fit: BoxFit.cover,
                   placeholder: (_, _) => const ColoredBox(
                     color: AppColors.surfaceVariant,
