@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import '../../../producer_routes/presentation/widgets/producer_route_actions.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -1165,7 +1168,8 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: LayoutBuilder(
-        builder: (_, constraints) => _buildMap(constraints.maxHeight),
+        builder: (mapContext, constraints) =>
+            _buildMap(mapContext, constraints.maxHeight),
       ),
     );
   }
@@ -1324,9 +1328,16 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     ),
   );
 
-  Widget _buildMap(double height) {
+  Widget _buildMap(BuildContext context, double height) {
     final visible = _visible;
     final route = _activeRoute;
+    final canPlan =
+        !widget.preview &&
+        context.select<AuthViewModel?, bool>(
+          (auth) =>
+              auth?.selectedRole == UserRole.producer &&
+              auth?.isVerifiedAdministrator != true,
+        );
     return Stack(
       children: [
         FlutterMap(
@@ -1446,6 +1457,25 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                 elevation: 2,
                 onPressed: () => _refreshNearby(userRequested: true),
                 child: const Icon(Icons.my_location_rounded),
+              ),
+            ),
+          ),
+        if (canPlan && route == null && !_routeLoading)
+          Positioned(
+            left: 16,
+            bottom: 12 + height * _resultsPeek,
+            child: SafeArea(
+              top: false,
+              child: ProducerRouteActions(
+                onSavePoint: () => context.push(
+                  AppRoutes.newFrequentPoint,
+                  extra: _mapCamera?.center,
+                ),
+                onCreate: () => context.push(
+                  AppRoutes.journeyPlanner,
+                  extra: _mapCamera?.center,
+                ),
+                onList: () => context.push(AppRoutes.producerRoutes),
               ),
             ),
           ),

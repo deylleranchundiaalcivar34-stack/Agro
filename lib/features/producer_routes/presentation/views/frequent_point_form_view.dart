@@ -17,10 +17,12 @@ class FrequentPointFormView extends StatefulWidget {
     required this.model,
     required this.showTiles,
     this.point,
+    this.initialCoordinates,
   });
 
   final FrequentPointsViewModel model;
   final FrequentPoint? point;
+  final LatLng? initialCoordinates;
   final bool showTiles;
 
   @override
@@ -31,7 +33,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   final _form = GlobalKey<FormState>();
   final _map = MapController();
   late final _name = TextEditingController(text: widget.point?.name);
-  late LatLng? _point = widget.point?.coordinates;
+  late LatLng? _point = widget.point?.coordinates ?? widget.initialCoordinates;
   bool _mapReady = false;
   bool _locating = false;
   bool _saving = false;
@@ -208,7 +210,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                       child: MapPointPicker(
                         controller: _map,
                         initialCenter: _point ?? const LatLng(-1.67, -78.65),
-                        initialZoom: widget.point == null ? 8.5 : 15,
+                        initialZoom: _point == null ? 8.5 : 15,
                         onMapReady: () => _mapReady = true,
                         onSelect: _select,
                         selectedPoint: _point,

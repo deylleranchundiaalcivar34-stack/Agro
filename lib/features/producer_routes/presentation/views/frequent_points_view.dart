@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_brand_loading.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../../profile/presentation/widgets/profile_subpage.dart';
 import '../../data/models/frequent_point.dart';
 import '../../data/repositories/frequent_points_repository.dart';
@@ -18,6 +20,7 @@ class FrequentPointsView extends StatefulWidget {
 }
 
 class _FrequentPointsViewState extends State<FrequentPointsView> {
+  final _search = TextEditingController();
   late final _model = FrequentPointsViewModel(
     widget.repository ?? FrequentPointsRepository(),
   );
@@ -30,6 +33,7 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
 
   @override
   void dispose() {
+    _search.dispose();
     _model.dispose();
     super.dispose();
   }
@@ -81,7 +85,12 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
       listenable: _model,
       builder: (context, _) {
         if (_model.loading) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: AgroBrandLoading('Cargando tus puntos…'),
+            ),
+          );
         }
         if (_model.loadError case final error?) {
           return Center(
@@ -103,18 +112,70 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            AgroPanel(
+              color: AppColors.primarySurface,
+              child: Row(
+                children: [
+                  const Icon(Icons.lock_outline, color: AppColors.primary),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Tus lugares, solo para ti',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: _model.writing ? null : () => _openForm(),
               icon: const Icon(Icons.add_location_alt_outlined),
               label: const Text('Agregar punto'),
             ),
             const SizedBox(height: 16),
+            TextField(
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+              decoration: AgroUi.search('Buscar un lugar guardado'),
+            ),
+            const SizedBox(height: 16),
             if (_model.points.isEmpty)
-              const Text(
-                'Todavía no tienes puntos guardados.',
-                textAlign: TextAlign.center,
+              const AgroPanel(
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.add_location_alt_outlined,
+                      size: 48,
+                      color: AppColors.primary,
+                    ),
+                    SizedBox(height: 12),
+                    Text(
+                      'Todavía no tienes puntos guardados.',
+                      textAlign: TextAlign.center,
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Añade tu finca, un mercado o un lugar de visita desde el mapa.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
               ),
-            for (final point in _model.points)
+            if (_model.points.isNotEmpty &&
+                !_model.points.any(
+                  (p) => p.name.toLowerCase().contains(
+                    _search.text.trim().toLowerCase(),
+                  ),
+                ))
+              const AgroPanel(
+                child: Text('No hay lugares que coincidan con tu búsqueda.'),
+              ),
+            for (final point in _model.points.where(
+              (p) => p.name.toLowerCase().contains(
+                _search.text.trim().toLowerCase(),
+              ),
+            ))
               Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
@@ -123,6 +184,7 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
                     color: AppColors.primary,
                   ),
                   title: Text(point.name),
+                  onTap: () => _openForm(point),
                   subtitle: Text(
                     '${point.coordinates.latitude.toStringAsFixed(5)}, '
                     '${point.coordinates.longitude.toStringAsFixed(5)}',

@@ -1,5 +1,9 @@
 import 'auth_transition.dart';
 
+import 'package:latlong2/latlong.dart';
+
+import '../../features/producer_routes/presentation/views/frequent_point_create_view.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -279,7 +283,10 @@ class AppRouter {
         pageBuilder: (context, state) => _accountTransition(
           context: context,
           state: state,
-          child: const ProducerRoutesView(),
+          child: ProducerRoutesView(
+            openPlanner: state.uri.queryParameters['crear'] == '1',
+            initialPoint: state.extra is LatLng ? state.extra as LatLng : null,
+          ),
         ),
         routes: [
           GoRoute(
@@ -288,6 +295,16 @@ class AppRouter {
               context: context,
               state: state,
               child: const FrequentPointsView(),
+            ),
+          ),
+          GoRoute(
+            path: 'crear',
+            redirect: (_, state) => '${AppRoutes.producerRoutes}?crear=1',
+          ),
+          GoRoute(
+            path: 'nuevo-punto',
+            builder: (_, state) => FrequentPointCreateView(
+              coordinates: state.extra is LatLng ? state.extra as LatLng : null,
             ),
           ),
         ],

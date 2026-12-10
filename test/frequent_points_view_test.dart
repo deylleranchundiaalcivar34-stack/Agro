@@ -41,7 +41,12 @@ class _MemoryPoints extends FrequentPointsRepository {
 
 void main() {
   test('recorridos y su subpágina requieren el rol productor', () {
-    for (final path in [AppRoutes.producerRoutes, AppRoutes.frequentPoints]) {
+    for (final path in [
+      AppRoutes.producerRoutes,
+      AppRoutes.frequentPoints,
+      AppRoutes.journeyPlanner,
+      AppRoutes.newFrequentPoint,
+    ]) {
       final uri = Uri.parse(path);
       expect(AppRouter.roleRedirect(UserRole.producer, uri), isNull);
       expect(AppRouter.roleRedirect(UserRole.buyer, uri), AppRoutes.products);

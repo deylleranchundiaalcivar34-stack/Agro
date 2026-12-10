@@ -36,6 +36,8 @@ abstract class AppRoutes {
   static const String publicLocation = '/profile/public-location';
   static const String producerRoutes = '/profile/recorridos';
   static const String frequentPoints = '$producerRoutes/puntos-frecuentes';
+  static const String journeyPlanner = '$producerRoutes/crear';
+  static const String newFrequentPoint = '$producerRoutes/nuevo-punto';
   static const String profileOrders = '/profile/orders';
   static const String profileFavorites = '/profile/favorites';
   static const String profileData = '/profile/data';
