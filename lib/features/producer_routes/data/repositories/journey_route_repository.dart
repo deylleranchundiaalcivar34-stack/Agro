@@ -42,12 +42,39 @@ class JourneyRouteRepository {
         'El servicio tardó demasiado. Reintenta cuando tengas conexión.',
       );
     } on FunctionException catch (e) {
+      final detail = e.details;
+      final code = detail is Map ? detail['code'] : null;
+      final index = detail is Map ? detail['waypointIndex'] : null;
+      if (code == 'WAYPOINT_NOT_ROUTABLE') {
+        final label = index is int && index >= 0 && index < points.length
+            ? ' ${String.fromCharCode(65 + index)}'
+            : '';
+        throw StateError(
+          'La parada$label no está cerca de una vía transitable. Usa «Cambiar ubicación en mapa».',
+        );
+      }
+      if (code == 'NO_ROUTE') {
+        throw StateError(
+          'No hay conexión por carretera entre las paradas. Revisa accesos y restricciones.',
+        );
+      }
+      if (code == 'MISSING_SEGMENTS') {
+        throw StateError(
+          'El servicio no devolvió los tramos completos. Reintenta.',
+        );
+      }
+      if (code == 'PROVIDER_AUTH') {
+        throw StateError(
+          'El servicio de rutas requiere revisar su configuración.',
+        );
+      }
       throw StateError(switch (e.status) {
         401 || 403 => 'Inicia sesión para calcular el recorrido.',
         429 => 'Límite de consultas alcanzado. Intenta más tarde.',
         400 =>
           'Revisa las paradas. El servicio no pudo calcular este recorrido.',
-        _ => 'No se encontró una ruta por carretera. Revisa las paradas o reintenta.',
+        503 => 'El servicio de rutas no está disponible en este momento.',
+        _ => 'No se pudo obtener el recorrido del proveedor. Reintenta.',
       });
     } on FormatException {
       throw const FormatException(

@@ -102,7 +102,7 @@ Deno.serve(async (request: Request) => {
         headers: { Authorization: apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
           coordinates: waypoints.map(point => [point.longitude, point.latitude]),
-          instructions: false,
+          instructions: multi,
         }),
       },
     );
@@ -110,7 +110,17 @@ Deno.serve(async (request: Request) => {
       return respond(429, { error: "Se alcanzó el límite de consultas de rutas." });
     }
     if (!response.ok) {
-      console.error("OpenRouteService respondió con estado", response.status);
+      const failure = await response.json().catch(() => ({}));
+      const providerCode = Number(failure?.error?.code);
+      console.error(JSON.stringify({event:"ors_failure",status:response.status,providerCode:Number.isFinite(providerCode)?providerCode:null,pointCount:waypoints.length}));
+      if ([401,403].includes(response.status)) return respond(503,{code:"PROVIDER_AUTH",error:"El proveedor de rutas rechazó la configuración del servicio."});
+      if (providerCode === 2010) {
+        const match = String(failure?.error?.message ?? "").match(/(?:point|coordinate)\s+(\d+)/i);
+        const index = match ? Number(match[1]) : null;
+        return respond(422, {code:"WAYPOINT_NOT_ROUTABLE",waypointIndex:index!==null && index>=0 && index<waypoints.length?index:null,error:"Una parada no está cerca de una vía transitable. Corrige su ubicación en el mapa."});
+      }
+      if (providerCode === 2009) return respond(422,{code:"NO_ROUTE",error:"No hay una conexión transitable entre estas paradas. Revisa accesos y restricciones."});
+
       return respond(502, { error: "El proveedor de rutas no pudo calcular el recorrido." });
     }
 
@@ -130,7 +140,8 @@ Deno.serve(async (request: Request) => {
     if (multi && (!Array.isArray(segments) || segments.length !== waypoints.length-1 || segments.some((s: any) =>
       typeof s?.distance !== "number" || !Number.isFinite(s.distance) || s.distance < 0 ||
       typeof s?.duration !== "number" || !Number.isFinite(s.duration) || s.duration < 0))) {
-      return respond(502, {error: "El proveedor no devolvió todos los tramos."});
+      console.error(JSON.stringify({event:"ors_segments_missing",status:response.status,pointCount:waypoints.length}));
+      return respond(502, {code:"MISSING_SEGMENTS",error: "El proveedor no devolvió todos los tramos."});
     }
     const points = rawCoordinates.map((pair: unknown) => {
       if (!Array.isArray(pair) || typeof pair[0] !== "number" || typeof pair[1] !== "number") {
@@ -141,13 +152,25 @@ Deno.serve(async (request: Request) => {
     if (points.length < 2 || points.some((point: Coordinates) => !validCoordinates(point))) {
       return respond(502, { error: "El proveedor devolvió una ruta incompleta." });
     }
+    const indices = feature?.properties?.way_points;
+    let snappedDistancesMeters: number[] | undefined;
+    if (multi && Array.isArray(indices) && indices.length === waypoints.length && indices.every((i: unknown) => Number.isInteger(i) && Number(i)>=0 && Number(i)<points.length)) {
+      snappedDistancesMeters = indices.map((index: number,i: number) => {
+        const a=waypoints[i], b=points[index];
+        const rad=Math.PI/180, dLat=(b.latitude-a.latitude)*rad,dLon=(b.longitude-a.longitude)*rad;
+        const h=Math.sin(dLat/2)**2+Math.cos(a.latitude*rad)*Math.cos(b.latitude*rad)*Math.sin(dLon/2)**2;
+        return Math.round(6371000*2*Math.asin(Math.sqrt(Math.min(1,h))));
+      });
+    }
     return respond(200, {
       points,
       distanceMeters: summary.distance,
       durationSeconds: summary.duration,
+      ...(snappedDistancesMeters ? {snappedDistancesMeters} : {}),
       ...(multi ? {segments: segments.map((s: any) => ({distanceMeters: s.distance, durationSeconds:s.duration}))} : {}),
     });
-  } catch (_) {
+  } catch (error) {
+    console.error(JSON.stringify({event:"ors_connection_failure",kind:error instanceof Error?error.name:"UnknownError"}));
     // No registrar coordenadas, tokens ni respuestas del proveedor.
     return respond(502, { error: "No se pudo conectar con el proveedor de rutas." });
   }

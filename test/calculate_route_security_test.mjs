@@ -73,3 +73,10 @@ responseBody.features[0].properties.segments=[];assert.equal((await call(multiBo
 responseBody={features:[{geometry:{coordinates:Array.from({length:3001},(_,i)=>[-78.6,-1.2-i*.00001])},properties:{summary:{distance:1100,duration:110},segments:[{distance:1100,duration:110}]}}]};
 r=await call({waypoints:multiPoints.slice(0,2)});assert.equal(r.status,200);multiResult=await r.json();assert.equal(multiResult.points.length,3001,'No truncar destino ni geometría');
 console.log('PASS multiparada: 2–12 puntos ordenados, límites, una reserva, tramos completos y geometría sin recortes.');
+assert.equal(providerBody.instructions,true,'Multiparada debe solicitar segmentos reales de ORS');
+providerStatus=404;responseBody={error:{code:2010,message:'Could not find routable point at coordinate 1'}};
+r=await call(multiBody);assert.equal(r.status,422);assert.deepEqual((await r.json()).waypointIndex,1);
+responseBody={error:{code:2009,message:'Route could not be found'}};
+r=await call(multiBody);assert.equal(r.status,422);assert.equal((await r.json()).code,'NO_ROUTE');
+providerStatus=403;r=await call(multiBody);assert.equal(r.status,503);assert.equal((await r.json()).code,'PROVIDER_AUTH');
+console.log('PASS diagnóstico: instrucciones activas, código ORS 2010 con parada, 2009 sin conexión y credenciales del proveedor diferenciadas.');

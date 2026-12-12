@@ -11,6 +11,8 @@ import 'package:proyecto_agro/features/producer_routes/data/repositories/journey
 import 'package:proyecto_agro/features/producer_routes/presentation/viewmodels/journey_planner_viewmodel.dart';
 import 'package:proyecto_agro/features/producer_routes/data/repositories/producer_journeys_repository.dart';
 import 'package:proyecto_agro/features/producer_routes/presentation/views/journey_planner_view.dart';
+import 'package:proyecto_agro/features/map/presentation/widgets/agro_map_panel.dart';
+import 'package:proyecto_agro/features/producer_routes/presentation/widgets/journey_stop_tile.dart';
 
 final stops = [
   const JourneyStop(name: 'A', point: LatLng(-1.67, -78.65), visitMinutes: 20),
@@ -54,6 +56,62 @@ class _SavedPlans extends ProducerJourneysRepository {
 }
 
 void main() {
+  testWidgets(
+    'arrastre real conserva Material, actualiza letras e invalida la ruta',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.binding.setSurfaceSize(const Size(420, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final repository = _SavedPlans();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyPlannerView(
+            showTiles: false,
+            journeysRepository: repository,
+            draft: JourneyDraft(
+              title: 'Orden',
+              stops: stops,
+              calculation: calculation(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      tester
+          .widget<AgroMapPanel>(find.byType(AgroMapPanel))
+          .controller
+          .jumpTo(.5);
+      await tester.pumpAndSettle();
+      final from = tester.getCenter(find.byTooltip('Arrastrar parada A'));
+      final to = tester.getCenter(find.byTooltip('Arrastrar parada B'));
+      final gesture = await tester.startGesture(from);
+      await tester.pump(const Duration(milliseconds: 150));
+      await gesture.moveBy(const Offset(0, 10));
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.moveTo(to + const Offset(0, 90));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.takeException(), isNull);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      final rows = tester
+          .widgetList<JourneyStopTile>(find.byType(JourneyStopTile))
+          .toList();
+      rows.sort((a, b) => a.index.compareTo(b.index));
+      expect(rows.first.stop.name, 'B');
+      expect(rows.first.label, 'A');
+      expect(rows[1].stop.name, 'C');
+      expect(rows[2].stop.name, 'A');
+      expect(rows[2].label, 'C');
+      expect(rows[1].label, 'B');
+      expect(find.byType(PolylineLayer), findsNothing);
+      await tester.tap(find.text('Guardar borrador'));
+      await tester.pumpAndSettle();
+      expect(repository.saved!.stops.map((s) => s.name), ['B', 'C', 'A']);
+    },
+  );
   testWidgets(
     'reabre una ruta calculada con polilínea completa y permite guardarla',
     (tester) async {

@@ -16,11 +16,13 @@ class JourneyCalculation {
     required this.route,
     required List<JourneyLeg> legs,
     required List<LatLng> waypoints,
+    this.snappedDistancesMeters,
   }) : legs = List.unmodifiable(legs),
        waypoints = List.unmodifiable(waypoints);
   final RoutePreview route;
   final List<JourneyLeg> legs;
   final List<LatLng> waypoints;
+  final List<double>? snappedDistancesMeters;
   factory JourneyCalculation.fromMap(
     Map<String, dynamic> data,
     List<LatLng> waypoints,
@@ -60,9 +62,23 @@ class JourneyCalculation {
         'Los totales del recorrido son inconsistentes.',
       );
     }
-    return JourneyCalculation(route: route, legs: legs, waypoints: waypoints);
+    final rawSnap = data['snappedDistancesMeters'];
+    final snap =
+        rawSnap is List &&
+            rawSnap.length == waypoints.length &&
+            rawSnap.every((v) => v is num && v.isFinite && v >= 0)
+        ? List<double>.unmodifiable(rawSnap.map((v) => (v as num).toDouble()))
+        : null;
+    return JourneyCalculation(
+      route: route,
+      legs: legs,
+      waypoints: waypoints,
+      snappedDistancesMeters: snap,
+    );
   }
   Map<String, dynamic> toGeometry() => {
+    if (snappedDistancesMeters != null)
+      'snappedDistancesMeters': snappedDistancesMeters,
     'type': 'LineString',
     'coordinates': [
       for (final p in route.points) [p.longitude, p.latitude],

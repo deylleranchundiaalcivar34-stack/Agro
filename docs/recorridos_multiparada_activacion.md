@@ -35,3 +35,28 @@ sin consultar ORS; editar paradas invalida el cálculo y requiere otro clic.
 
 No se ejecutó emulador ni compilación Android. Revisión visual desde dispositivo
 pendiente del usuario. No se realizó push.
+
+## Correcciones posteriores a la prueba física
+
+Preparadas localmente, pendientes de autorización para desplegar calculate-route:
+- v10 devuelve dos HTTP 502 en los registros consultados. No registraba cuerpo
+  de ORS ni coordenadas: no es posible atribuir esas peticiones a una parada
+  específica o afirmar su distancia a la carretera con los registros históricos.
+- Se verificó el orden de coordenadas: Flutter latitude/longitude, ORS
+  [longitude,latitude]. No se detectó inversión.
+- Incompatibilidad confirmada de contrato: instructions:false puede omitir
+  segments, pero v10 los exigía para multiparada. Ahora solicita instrucciones
+  para recibir tramos reales y devuelve únicamente sus métricas al cliente.
+- Se distinguen errores ORS 2010 (punto no conectable), 2009 (sin conexión),
+  configuración, cuota y respuesta incompleta. Se registra solo estado/código
+  y cantidad de puntos, sin coordenadas ni claves. Si ORS devuelve way_points,
+  se calcula la distancia original–acceso vial; el usuario puede corregir el punto.
+- El arrastre dispone de Material propio y proxy Material; la prueba de gesto
+  comprueba letras, orden, invalidación y guardado posterior.
+- UI: paradas primero, campos compactos, error desplazable, GPS puntual con
+  consentimiento, centrado y retorno a ubicación, favoritos por cercanía.
+  No incorpora seguimiento GPS ni datos simulados como resultados reales.
+
+La revisión automática rechazó el despliegue por falta de autorización explícita
+para reemplazar la función activa. Producción conserva calculate-route v10.
+Referencia de la omisión de segmentos: https://github.com/GIScience/openrouteservice/issues/2223
