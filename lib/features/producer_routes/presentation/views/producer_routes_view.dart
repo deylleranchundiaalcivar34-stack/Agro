@@ -2,6 +2,8 @@ import '../../data/models/journey_schedule.dart';
 import '../../data/repositories/journey_schedule_repository.dart';
 import '../viewmodels/journey_schedules_viewmodel.dart';
 import 'journey_schedule_form.dart';
+import 'journey_execution_view.dart';
+import '../viewmodels/journey_execution_viewmodel.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -42,12 +44,14 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   late final _schedules = JourneySchedulesViewModel(
     widget.scheduleRepository ?? JourneyScheduleRepository(),
   );
+  late final _execution = JourneyExecutionViewModel(_schedules.repository);
   int _section = 0;
   @override
   void initState() {
     super.initState();
     _model.load();
     _schedules.load();
+    _execution.load();
     if (widget.openPlanner) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _plan();
@@ -58,6 +62,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   @override
   void dispose() {
     _schedules.dispose();
+    _execution.dispose();
     _model.dispose();
     super.dispose();
   }
@@ -88,6 +93,80 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
 
   String _date(DateTime? d) =>
       d == null ? 'Sin fecha de salida' : EcuadorClock.format(d);
+  Future<void> _openExecution({String? id, String? journeyId}) async {
+    if (_execution.loading || _execution.saving || _execution.uncertain) return;
+    if (journeyId != null) {
+      await _execution.start(journeyId: journeyId);
+    } else if (id != null) {
+      await _execution.load(id: id);
+      if (_execution.execution?.id == id &&
+          _execution.execution?.state == 'programada') {
+        await _execution.start(executionId: id);
+      }
+    }
+    if (!mounted) return;
+    if (_execution.execution != null &&
+        !_execution.uncertain &&
+        (id == null || _execution.execution!.id == id)) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => JourneyExecutionView(
+            model: _execution,
+            showTiles: widget.showTiles,
+          ),
+        ),
+      );
+      if (mounted) await Future.wait([_execution.load(), _schedules.load()]);
+    }
+  }
+
+  Widget _executionStatus() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (_execution.loading) const Text('Recuperando recorrido activo…'),
+      if (_execution.execution?.active == true)
+        FilledButton.icon(
+          onPressed: _execution.saving || _execution.loading
+              ? null
+              : () => _openExecution(),
+          icon: const Icon(Icons.route),
+          label: Text('Continuar: ${_execution.execution!.plan.title}'),
+        ),
+      if (_execution.error case final error?)
+        Text(
+          error,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      if (_execution.uncertain)
+        TextButton(
+          onPressed: _execution.saving
+              ? null
+              : () async {
+                  await _execution.retry();
+                  if (mounted &&
+                      !_execution.uncertain &&
+                      _execution.execution?.active == true) {
+                    await _openExecution();
+                  }
+                },
+          child: const Text('Reintentar inicio sin duplicarlo'),
+        ),
+      if (_execution.error != null && !_execution.uncertain)
+        TextButton(
+          onPressed: _execution.loading || _execution.saving
+              ? null
+              : () => _execution.load(),
+          child: const Text('Actualizar ejecución'),
+        ),
+    ],
+  );
+  bool _canStartScheduled(JourneyExecution e) => _schedules.schedules.any(
+    (s) =>
+        s.id == e.scheduleId &&
+        s.version == e.scheduleVersion &&
+        s.state == 'activa',
+  );
   Future<void> _schedule(
     ProducerJourney journey, {
     JourneySchedule? existing,
@@ -135,6 +214,33 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
           Wrap(
             spacing: 8,
             children: [
+              if (s.state == 'activa')
+                TextButton.icon(
+                  onPressed:
+                      _execution.loading ||
+                          _execution.saving ||
+                          _execution.uncertain ||
+                          _execution.unavailable ||
+                          _execution.execution?.active == true
+                      ? null
+                      : () async {
+                          await _schedules.load();
+                          final rows = _schedules.executions
+                              .where(
+                                (e) =>
+                                    e.state == 'programada' &&
+                                    e.scheduleId == s.id &&
+                                    e.scheduleVersion == s.version &&
+                                    (s.next == null || e.departure == s.next),
+                              )
+                              .toList();
+                          if (rows.isNotEmpty) {
+                            await _openExecution(id: rows.first.id);
+                          }
+                        },
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Iniciar salida'),
+                ),
               if (s.state != 'cancelada')
                 TextButton(
                   onPressed: _schedules.saving
@@ -220,7 +326,10 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   ];
   List<Widget> _executionCards() => [
     for (final e in _schedules.executions.where(
-      (e) => e.departure.isBefore(DateTime.now()) || e.state == 'cancelada',
+      (e) =>
+          e.startedAt != null ||
+          e.departure.isBefore(DateTime.now()) ||
+          e.state == 'cancelada',
     ))
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -231,12 +340,26 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
               Text(e.plan.title, style: Theme.of(context).textTheme.titleSmall),
               Text(EcuadorClock.format(e.departure)),
               Text(
-                e.state == 'cancelada'
-                    ? 'Salida cancelada'
-                    : 'Salida pasada · sin seguimiento',
+                e.state == 'programada'
+                    ? 'Salida pasada · sin ejecución'
+                    : executionStateLabel(e.state),
               ),
               Text(
                 '${e.plan.stops.length} paradas · ${((e.plan.distanceMeters ?? 0) / 1000).toStringAsFixed(1)} km',
+              ),
+              TextButton(
+                onPressed:
+                    (e.startedAt == null && e.state != 'programada') ||
+                        (e.state == 'programada' && !_canStartScheduled(e)) ||
+                        _execution.loading ||
+                        _execution.saving
+                    ? null
+                    : () => _openExecution(id: e.id),
+                child: Text(
+                  e.state == 'programada'
+                      ? 'Iniciar esta salida'
+                      : 'Ver ejecución y tiempos reales',
+                ),
               ),
               TextButton(
                 onPressed: () => _plan(
@@ -325,6 +448,20 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
             '${j.durationSeconds == null ? '' : ' · ${(j.durationSeconds! / 60).round()} min'}',
           ),
           const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed:
+                j.calculation == null ||
+                    j.status == 'cancelado' ||
+                    _execution.loading ||
+                    _execution.saving ||
+                    _execution.uncertain ||
+                    _execution.unavailable ||
+                    _execution.execution?.active == true
+                ? null
+                : () => _openExecution(journeyId: j.id),
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Iniciar recorrido'),
+          ),
           TextButton.icon(
             onPressed: _schedules.saving || j.calculation == null
                 ? null
@@ -363,7 +500,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   Widget build(BuildContext context) => ProfileSubpage(
     title: 'Mis recorridos',
     child: ListenableBuilder(
-      listenable: Listenable.merge([_model, _schedules]),
+      listenable: Listenable.merge([_model, _schedules, _execution]),
       builder: (context, _) {
         final journeys = _model.journeys
             .where(
@@ -380,7 +517,11 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
             .toList();
         return RefreshIndicator(
           onRefresh: () async {
-            await Future.wait([_model.load(), _schedules.load()]);
+            await Future.wait([
+              _model.load(),
+              _schedules.load(),
+              _execution.load(),
+            ]);
           },
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -395,6 +536,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                 'Organiza tus lugares y el orden de tus paradas de forma privada.',
               ),
               const SizedBox(height: 12),
+              _executionStatus(),
               FilledButton.icon(
                 onPressed: () => _plan(),
                 icon: const Icon(Icons.add),
@@ -517,6 +659,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   (_section != 2 ||
                       _schedules.executions.every(
                         (e) =>
+                            e.startedAt == null &&
                             e.state != 'cancelada' &&
                             e.departure.isAfter(DateTime.now()),
                       )) &&

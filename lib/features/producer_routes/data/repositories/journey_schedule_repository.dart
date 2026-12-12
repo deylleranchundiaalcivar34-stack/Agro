@@ -67,4 +67,24 @@ class JourneyScheduleRepository {
     'rec03_estado_programacion',
     {'p_id': value.id, 'p_estado': state, 'p_version': value.version},
   );
+
+  Future<ExecutionReading> execution({String? id}) async =>
+      ExecutionReading.fromMap(
+        Map<String, dynamic>.from(
+          await _rpc('rec04_consultar_ejecucion', {'p_id': id}),
+        ),
+      );
+
+  Future<ExecutionReading> startExecution(Map<String, dynamic> params) async =>
+      ExecutionReading.fromMap(
+        Map<String, dynamic>.from(
+          await _rpc('rec04_iniciar_ejecucion', params),
+        ),
+      );
+
+  Future<ExecutionReading> operateExecution(
+    Map<String, dynamic> params,
+  ) async => ExecutionReading.fromMap(
+    Map<String, dynamic>.from(await _rpc('rec04_operar_ejecucion', params)),
+  );
 }

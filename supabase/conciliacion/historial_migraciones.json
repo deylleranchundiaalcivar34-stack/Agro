@@ -376,7 +376,13 @@
       "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
     }
   ],
-  "pending": [],
+  "pending": [
+    {
+      "version": "20261212175710",
+      "file": "supabase/migrations/20261212175710_ejecutar_recorridos_privados.sql",
+      "status": "propuesta_local_pendiente_autorizacion"
+    }
+  ],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {
