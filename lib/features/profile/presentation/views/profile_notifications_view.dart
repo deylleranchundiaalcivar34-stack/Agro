@@ -101,6 +101,14 @@ class ProfileNotificationsView extends StatelessWidget {
     }
     if (!context.mounted) return;
     if (item.referenceType == null || item.referenceId == null) return;
+    if (item.referenceType == 'visita_comercial') {
+      final route = await chatNotificationRoute(
+        kind: 'visit_request',
+        visitRequestId: item.referenceId,
+      );
+      if (context.mounted && route != null) context.go(route);
+      return;
+    }
     if (!unifiedChatEnabled) {
       switch (item.referenceType) {
         case 'solicitud_contacto':

@@ -126,7 +126,9 @@ class _Repo extends JourneySharingRepository {
   }
 
   @override
-  Stream<JourneySharingSignal> changes() => events.stream;
+  Stream<JourneySharingSignal> changes({
+    String topic = 'agro-recorridos-compartidos',
+  }) => events.stream;
 }
 
 class _Gps extends JourneyTrackingViewModel {

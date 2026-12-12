@@ -9,6 +9,8 @@ import '../../data/models/shared_journey.dart';
 import '../../data/repositories/journey_sharing_repository.dart';
 import '../viewmodels/journey_sharing_viewmodel.dart';
 import 'journey_execution_view.dart' show executionStateLabel, stopStateLabel;
+import 'visit_request_form.dart';
+import 'visit_requests_view.dart';
 
 class SharedJourneysView extends StatefulWidget {
   const SharedJourneysView({super.key, this.repository, this.showTiles = true});
@@ -180,6 +182,17 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
           },
           actions: [
             IconButton(
+              tooltip: 'Mis solicitudes de visita',
+              icon: const Icon(Icons.event_available_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      VisitRequestsView(showTiles: widget.showTiles),
+                ),
+              ),
+            ),
+            IconButton(
               tooltip: 'Actualizar visitas',
               onPressed: model.loading ? null : model.load,
               icon: const Icon(Icons.refresh),
@@ -228,6 +241,25 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                                 ),
                               ),
                               points(r),
+                              if (r.state == 'programada' ||
+                                  r.state == 'en_curso')
+                                TextButton.icon(
+                                  onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => VisitRequestForm(
+                                        journey: r,
+                                        showTiles: widget.showTiles,
+                                      ),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.add_location_alt_outlined,
+                                  ),
+                                  label: const Text(
+                                    'Solicitar visita comercial',
+                                  ),
+                                ),
                               locationStatus(r),
                               TextButton(
                                 onPressed: () =>

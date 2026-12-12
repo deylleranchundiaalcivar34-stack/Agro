@@ -595,6 +595,12 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   trailing: Icon(Icons.chevron_right),
                 ),
               ),
+              ListTile(
+                leading: const Icon(Icons.event_available_outlined),
+                title: const Text('Solicitudes de visita'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push(AppRoutes.visitRequests),
+              ),
               const SizedBox(height: 16),
               Text(
                 'Próxima salida',

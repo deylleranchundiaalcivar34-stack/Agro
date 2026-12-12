@@ -41,6 +41,8 @@ class ProducerJourneysRepository {
                   'latitud': s.point.latitude,
                   'longitud': s.point.longitude,
                   'id_punto_frecuente': s.frequentPointId,
+                  if (s.visitRequestId != null)
+                    'id_solicitud_visita': s.visitRequestId,
                   'duracion_visita_minutos': s.visitMinutes,
                 },
             ],
@@ -59,7 +61,7 @@ class ProducerJourneysRepository {
         .from('recorridos')
         .select(
           'id_recorrido,titulo,estado,salida_at,geometria,distancia_metros,duracion_segundos,'
-          'recorrido_paradas(nombre,latitud,longitud,orden,id_punto_frecuente,duracion_visita_minutos)',
+          'recorrido_paradas(*)',
         )
         .eq('id_productor', owner)
         .order('salida_at', ascending: false);

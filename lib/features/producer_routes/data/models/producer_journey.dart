@@ -7,17 +7,20 @@ class JourneyStop {
     required this.name,
     required this.point,
     this.frequentPointId,
+    this.visitRequestId,
     this.visitMinutes = 0,
   });
   final String name;
   final LatLng point;
   final String? frequentPointId;
+  final String? visitRequestId;
   final int visitMinutes;
   JourneyStop copyWith({String? name, LatLng? point, int? visitMinutes}) =>
       JourneyStop(
         name: name ?? this.name,
         point: point ?? this.point,
         frequentPointId: frequentPointId,
+        visitRequestId: visitRequestId,
         visitMinutes: visitMinutes ?? this.visitMinutes,
       );
   factory JourneyStop.fromMap(Map<String, dynamic> row) => JourneyStop(
@@ -27,6 +30,7 @@ class JourneyStop {
       (row['longitud'] as num).toDouble(),
     ),
     frequentPointId: row['id_punto_frecuente'] as String?,
+    visitRequestId: row['id_solicitud_visita'] as String?,
     visitMinutes: (row['duracion_visita_minutos'] as num?)?.toInt() ?? 0,
   );
 }

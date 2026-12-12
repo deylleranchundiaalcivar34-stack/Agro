@@ -86,7 +86,8 @@ class _AgroAppState extends State<AgroApp> {
             kind == 'contact_response' ||
             kind == 'message' ||
             kind == 'negotiation' ||
-            kind == 'purchase')) {
+            kind == 'purchase' ||
+            kind == 'visit_request')) {
       _scaffoldMessengerKey.currentState
         ?..hideCurrentSnackBar()
         ..showSnackBar(
@@ -115,6 +116,7 @@ class _AgroAppState extends State<AgroApp> {
       requestId: data['request_id']?.toString(),
       purchaseId: data['purchase_id']?.toString(),
       negotiationId: data['negotiation_id']?.toString(),
+      visitRequestId: data['visit_request_id']?.toString(),
       resolveRequest: unifiedChatEnabled
           ? ContactRequestsRepository(supabaseService: service)
                 .conversationForRequest

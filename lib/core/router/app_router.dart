@@ -27,6 +27,7 @@ import '../../features/map/presentation/views/map_view.dart';
 import '../../features/map/presentation/views/public_location_edit_view.dart';
 import '../../features/producer_routes/presentation/views/frequent_points_view.dart';
 import '../../features/producer_routes/presentation/views/producer_routes_view.dart';
+import '../../features/producer_routes/presentation/views/visit_requests_view.dart';
 import '../../features/chat/presentation/views/chat_list_view.dart';
 import '../../features/chat/presentation/views/chat_room_view.dart';
 import '../../features/profile/presentation/views/profile_orders_view.dart';
@@ -61,6 +62,7 @@ class AppRouter {
       '/producer',
       AppRoutes.publicLocation,
       AppRoutes.producerRoutes,
+      AppRoutes.visitRequests,
       AppRoutes.profileOrders,
       AppRoutes.profileFavorites,
     ].any((path) => location == path || location.startsWith('$path/'));
@@ -276,6 +278,12 @@ class AppRouter {
           context: context,
           state: state,
           child: const PublicLocationEditView(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.visitRequests,
+        builder: (_, state) => VisitRequestsView(
+          requestId: state.uri.queryParameters['solicitud'],
         ),
       ),
       GoRoute(

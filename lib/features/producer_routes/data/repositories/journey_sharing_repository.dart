@@ -90,14 +90,16 @@ class JourneySharingRepository {
       true;
   Future<Map<String, dynamic>> list() async =>
       Map<String, dynamic>.from(await _rpc('rec05_listar', {}));
-  Stream<JourneySharingSignal> changes() {
+  Stream<JourneySharingSignal> changes({
+    String topic = 'agro-recorridos-compartidos',
+  }) {
     late StreamController<JourneySharingSignal> events;
     RealtimeChannel? channel;
     events = StreamController(
       onListen: () {
         try {
           channel = _service.client.channel(
-            'agro-recorridos-compartidos',
+            topic,
             opts: const RealtimeChannelConfig(private: true),
           );
           channel!

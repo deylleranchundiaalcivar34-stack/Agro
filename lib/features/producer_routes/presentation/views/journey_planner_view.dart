@@ -36,6 +36,7 @@ class JourneyPlannerView extends StatefulWidget {
     this.pointsRepository,
     this.journeysRepository,
     this.routeRepository,
+    this.recalculateOnOpen = false,
   });
   final JourneyDraft? draft;
   final LatLng? initialPoint;
@@ -43,6 +44,7 @@ class JourneyPlannerView extends StatefulWidget {
   final FrequentPointsRepository? pointsRepository;
   final ProducerJourneysRepository? journeysRepository;
   final JourneyRouteRepository? routeRepository;
+  final bool recalculateOnOpen;
   @override
   State<JourneyPlannerView> createState() => _JourneyPlannerViewState();
 }
@@ -74,6 +76,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     DeviceFeatures.instance.addListener(_locationPreferenceChanged);
     _model.addListener(_changed);
     _model.checkPersistence(_repository);
+    if (widget.recalculateOnOpen) _model.calculate(_routeRepository);
   }
 
   void _changed() {
