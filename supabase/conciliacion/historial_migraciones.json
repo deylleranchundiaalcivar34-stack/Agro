@@ -1,7 +1,7 @@
 {
   "project": "Agro",
   "project_ref": "tatxjpawpldvlfsxozxd",
-  "date": "2026-12-10",
+  "date": "2026-12-12",
   "production_modified": true,
   "remote_versions": [
     {
@@ -191,6 +191,10 @@
     {
       "version": "20261210203228",
       "name": "ampliar_puntos_y_guardar_borradores_privados"
+    },
+    {
+      "version": "20261212150327",
+      "name": "guardar_calculo_recorridos_privados"
     }
   ],
   "historical": [
@@ -368,11 +372,7 @@
       "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
     }
   ],
-  "pending": [{
-    "version": "20261212144941",
-    "file": "supabase/migrations/20261212144941_guardar_calculo_recorridos_privados.sql",
-    "status": "validada_localmente_pendiente_aprobacion"
-  }],
+  "pending": [],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {
@@ -410,6 +410,12 @@
       "file": "supabase/migrations/20261210203228_ampliar_puntos_y_guardar_borradores_privados.sql",
       "status": "aplicada_y_verificada",
       "previous_local_version": "20261210193737"
+    },
+    {
+      "version": "20261212150327",
+      "file": "supabase/migrations/20261212150327_guardar_calculo_recorridos_privados.sql",
+      "status": "aplicada_y_verificada",
+      "previous_local_version": "20261212144941"
     }
   ]
 }

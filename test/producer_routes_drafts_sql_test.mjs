@@ -65,7 +65,7 @@ try {
  await save(30,'Con referencia',[stop('A',{id_punto_frecuente:id(10)})]);
  await assert.rejects(()=>db.exec(`DELETE FROM puntos_frecuentes WHERE id_punto='${id(10)}'`),e=>e.code==='23503');
  await db.exec('RESET ROLE');
- await db.exec(await read('supabase/migrations/20261212144941_guardar_calculo_recorridos_privados.sql'));
+ await db.exec(await read('supabase/migrations/20261212150327_guardar_calculo_recorridos_privados.sql'));
  const planStops=[stop('Origen'),stop('Destino',{latitud:-1.68,duracion_visita_minutos:20})];
  const geometry={type:'LineString',coordinates:[[-78.65,-1.67],[-78.65,-1.68]],waypoints:[[-78.65,-1.67],[-78.65,-1.68]],segments:[{distanceMeters:1000,durationSeconds:600}],distanceMeters:1000,durationSeconds:600};
  const savePlan=(n,g=geometry,departure='2026-12-14T08:00:00Z')=>db.query('SELECT public.rec02_guardar_plan($1,$2,$3::jsonb,$4,$5::jsonb)',[id(n),'Calculado',JSON.stringify(planStops),departure,g==null?null:JSON.stringify(g)]);

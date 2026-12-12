@@ -1,37 +1,37 @@
-# Recorridos multiparada: propuesta de activación
+# Activación del cálculo multiparada
 
-Implementado localmente: 2–12 paradas ordenadas, una llamada explícita a
-calculate-route, geometría completa sin truncar el destino, tramos y totales,
-polilínea OSM verde, horarios y guardado atómico. No usa Directions de Mapbox,
-seguimiento GPS ni cambios de visibilidad pública.
+Activado en Agro el 12/12/2026:
+- Migración remota 20261212150327_guardar_calculo_recorridos_privados,
+  conciliada con el archivo local (antes 20261212144941). No se reaplicó rec01.
+- calculate-route versión 10 ACTIVE, verify_jwt=true. Mantiene verificación
+  de usuario con Auth, cuotas por usuario y ORS_API_KEY exclusivamente servidor.
 
-Se comprobó en lectura el esquema de producción: existen geometria jsonb,
-salida_at, distancia_metros, duracion_segundos y llegada_estimada_at; solo están
-las RPC rec01. No se modificó producción.
+Verificaciones realizadas:
+- rec02 SECURITY INVOKER, search_path vacío, anon sin EXECUTE, authenticated
+  con acceso sujeto al rol productor y RLS del propietario.
+- Prueba de guardado, tramos, horario, reintento, atomicidad y aislamiento
+  con otro usuario en una transacción revertida. No quedaron registros QA.
+- Conteos antes/después: 4 puntos frecuentes, 7 recorridos y 20 paradas.
+  RLS y políticas de las tres tablas conservadas. Migración DDL sin cambios
+  a datos anteriores. Historial: 48 versiones remotas, ninguna pendiente.
+- Peticiones HTTP reales de ambos contratos sin sesión: 401, como corresponde.
 
-Pendiente de aprobación:
-1. Aplicar 20261212144941_guardar_calculo_recorridos_privados.sql. Añade únicamente
-   rec02_guardar_plan, SECURITY INVOKER, restringida a productores autenticados.
-   Reutiliza rec01 y las RLS existentes; guarda padre, paradas y cálculo en la
-   misma transacción. Geometría GeoJSON con tramos y puntos originales en sus
-   miembros adicionales, sin columnas nuevas. El historial la marca pendiente.
-2. Desplegar calculate-route actualizado: acepta waypoints además del contrato
-   origen/destino anterior; mantiene Auth, cuotas por usuario y ORS_API_KEY servidor.
-3. Probar una ruta real y reapertura en Android. Hasta desplegar la función, la
-   versión remota rechazará waypoints; hasta aplicar la RPC, no podrá confirmarse
-   el guardado de salida/cálculo. Los borradores sencillos siguen usando rec01.
+Pendiente: las dos consultas reales a ORS con sesión autenticada (multiparada
+con tres puntos y contrato anterior de origen/destino). No existe un token de
+usuario disponible en el entorno local; no se extrajeron sesiones del dispositivo
+ni se crearon cuentas o sesiones para suplirlo. Puede facilitarse temporalmente
+ORS_TEST_ACCESS_TOKEN en el .env ignorado por Git; nunca pegarlo en el chat.
+Hasta realizar estas consultas no se afirma validado el resultado real de ORS.
+Las pruebas simuladas de ambos contratos y las pruebas SQL/Flutter ya pasaron.
 
-Reversión: revocar rec02 mediante supabase/reversion/deshabilitar_calculo_recorridos.sql
-y volver a desplegar la versión previa de calculate-route disponible en Git.
-No se elimina ningún dato, tabla ni política. No reaplicar rec01.
+Reversión: revocar rec02 con supabase/reversion/deshabilitar_calculo_recorridos.sql
+y desplegar la versión anterior de calculate-route conservada en origin/main.
+No eliminar tablas, datos ni políticas.
 
-Semántica: salida es el instante de abandonar A; no incluye permanencia previa
-en origen. Se suman las visitas desde B, incluida la visita final. Cada llegada
-se muestra antes de su estancia; el fin estimado incluye la última visita. No
-se utiliza tráfico en vivo. Cambiar fecha/hora recalcula horarios sin consultar
-ORS; editar cualquier parada invalida el cálculo y requiere otro clic.
+Semántica: salida significa abandonar A. La duración total incluye conducción
+más visitas desde B, incluida la visita final; las llegadas se muestran antes
+de la estancia. No utiliza tráfico en vivo. Cambiar la hora recalcula horarios
+sin consultar ORS; editar paradas invalida el cálculo y requiere otro clic.
 
-Pruebas: Flutter para orden, concurrencia, invalidación, horarios, recuperación y
-contrato anterior; Edge Function con Auth/cuotas/errores y límites multiparada;
-PostgreSQL local para guardado, datos previos, RLS, atomicidad y reintentos.
-Referencia del contrato ORS: https://giscience.github.io/openrouteservice/v9.10.0/api-reference/endpoints/directions/requests-and-return-types
+No se ejecutó emulador ni compilación Android. Revisión visual desde dispositivo
+pendiente del usuario. No se realizó push.
