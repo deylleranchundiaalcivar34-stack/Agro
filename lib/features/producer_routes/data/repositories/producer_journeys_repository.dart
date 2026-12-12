@@ -24,10 +24,16 @@ class ProducerJourneysRepository {
     }
     final result = await _service.client
         .rpc(
-          'rec01_guardar_borrador',
+          (draft.calculation != null || draft.departure != null)
+              ? 'rec02_guardar_plan'
+              : 'rec01_guardar_borrador',
           params: {
             'p_id_recorrido': draft.id,
             'p_titulo': draft.title,
+            if (draft.calculation != null || draft.departure != null) ...{
+              'p_salida': draft.departure?.toUtc().toIso8601String(),
+              'p_calculo': draft.calculation?.toGeometry(),
+            },
             'p_paradas': [
               for (final s in draft.stops)
                 {
@@ -52,7 +58,7 @@ class ProducerJourneysRepository {
     final rows = await _service.client
         .from('recorridos')
         .select(
-          'id_recorrido,titulo,estado,salida_at,distancia_metros,duracion_segundos,'
+          'id_recorrido,titulo,estado,salida_at,geometria,distancia_metros,duracion_segundos,'
           'recorrido_paradas(nombre,latitud,longitud,orden,id_punto_frecuente,duracion_visita_minutos)',
         )
         .eq('id_productor', owner)

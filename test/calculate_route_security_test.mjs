@@ -58,3 +58,18 @@ for(const data of [{}, {features:[{geometry:{coordinates:[[0,0],[0,0]]},properti
 }
 responseBody=route();throwProvider=true;assert.equal((await call()).status,502);
 console.log('PASS calculate-route: Auth, suplantacion, entrada, cuota, Retry-After, contrato Flutter y errores ORS.');
+
+// Contrato multiparada: una petición ordenada, una reserva y geometría completa.
+throwProvider=false;
+const multiPoints=Array.from({length:12},(_,i)=>({latitude:-1.2-i*.01,longitude:-78.6}));
+const multiBody={waypoints:multiPoints};
+responseBody={features:[{geometry:{coordinates:multiPoints.map(p=>[p.longitude,p.latitude])},properties:{summary:{distance:1100,duration:110},segments:Array.from({length:11},()=>({distance:100,duration:10}))}}]};
+const beforeProvider=providerCalls,beforeQuota=quotaCalls;
+r=await call(multiBody);assert.equal(r.status,200);let multiResult=await r.json();
+assert.equal(multiResult.segments.length,11);assert.equal(providerCalls,beforeProvider+1);assert.equal(quotaCalls,beforeQuota+1);
+assert.deepEqual(providerBody.coordinates,multiPoints.map(p=>[p.longitude,p.latitude]));
+for(const points of [[],[multiPoints[0]],Array(13).fill(multiPoints[0]),[multiPoints[0],multiPoints[0]],[{latitude:91,longitude:0},multiPoints[1]]]) assert.equal((await call({waypoints:points})).status,400);
+responseBody.features[0].properties.segments=[];assert.equal((await call(multiBody)).status,502);
+responseBody={features:[{geometry:{coordinates:Array.from({length:3001},(_,i)=>[-78.6,-1.2-i*.00001])},properties:{summary:{distance:1100,duration:110},segments:[{distance:1100,duration:110}]}}]};
+r=await call({waypoints:multiPoints.slice(0,2)});assert.equal(r.status,200);multiResult=await r.json();assert.equal(multiResult.points.length,3001,'No truncar destino ni geometría');
+console.log('PASS multiparada: 2–12 puntos ordenados, límites, una reserva, tramos completos y geometría sin recortes.');

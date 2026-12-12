@@ -154,6 +154,8 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                 id: j.status == 'borrador' ? j.id : null,
                 title: j.status == 'borrador' ? j.title : 'Copia de ${j.title}',
                 stops: j.stops,
+                departure: j.departure,
+                calculation: j.calculation,
               ),
             ),
             icon: Icon(

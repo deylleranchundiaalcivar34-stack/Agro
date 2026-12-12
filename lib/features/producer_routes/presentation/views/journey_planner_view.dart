@@ -1,3 +1,5 @@
+import '../widgets/journey_calculation_summary.dart';
+import '../../data/repositories/journey_route_repository.dart';
 import '../widgets/journey_stop_tile.dart';
 
 import 'package:geolocator/geolocator.dart';
@@ -30,12 +32,14 @@ class JourneyPlannerView extends StatefulWidget {
     this.showTiles = true,
     this.pointsRepository,
     this.journeysRepository,
+    this.routeRepository,
   });
   final JourneyDraft? draft;
   final LatLng? initialPoint;
   final bool showTiles;
   final FrequentPointsRepository? pointsRepository;
   final ProducerJourneysRepository? journeysRepository;
+  final JourneyRouteRepository? routeRepository;
   @override
   State<JourneyPlannerView> createState() => _JourneyPlannerViewState();
 }
@@ -44,6 +48,8 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
   late final _model = JourneyPlannerViewModel(draft: widget.draft);
   late final _repository =
       widget.journeysRepository ?? ProducerJourneysRepository();
+  late final _routeRepository =
+      widget.routeRepository ?? JourneyRouteRepository();
   late final _title = TextEditingController(text: _model.title);
   final _map = MapController();
   final _panel = DraggableScrollableController();
@@ -68,13 +74,15 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
 
   void _fit() {
     if (!_ready || _model.stops.isEmpty) return;
+    final routePoints = _model.calculation?.route.points;
     final locations =
         _model.stops
             .map((s) => '${s.point.latitude},${s.point.longitude}')
             .toSet()
             .toList()
           ..sort();
-    final signature = locations.join(';');
+    final signature =
+        locations.join(';') + (routePoints?.hashCode.toString() ?? '');
     if (_fittedLocations == signature) return;
     _fittedLocations = signature;
     if (_model.stops.length == 1) {
@@ -91,7 +99,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
     _map.fitCamera(
       CameraFit.bounds(
         bounds: LatLngBounds.fromPoints(
-          _model.stops.map((s) => s.point).toList(),
+          routePoints ?? _model.stops.map((s) => s.point).toList(),
         ),
         padding: EdgeInsets.fromLTRB(
           48,
@@ -378,6 +386,37 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
     if (mounted && stop != null) _model.edit(index, stop);
   }
 
+  Future<void> _departure() async {
+    final initial = _model.departure ?? DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time != null && mounted) {
+      _model.setDeparture(
+        DateTime(date.year, date.month, date.day, time.hour, time.minute),
+      );
+    }
+  }
+
+  String? _stopInfo(int i) {
+    final c = _model.calculation;
+    if (c == null) return null;
+    return [
+      if (i > 0)
+        '${(c.legs[i - 1].distanceMeters / 1000).toStringAsFixed(1)} km · ${journeyDuration(c.legs[i - 1].durationSeconds)} desde ${_model.label(i - 1)}',
+      if (_model.departure != null)
+        '${i == 0 ? 'Salida' : 'Llegada'}: ${journeyTime(_model.arrivalAt(i))}',
+    ].join('\n');
+  }
+
   Widget _footer() => Padding(
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
     child: Column(
@@ -411,6 +450,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
               child: FilledButton(
                 onPressed:
                     !_model.saving &&
+                        !_model.calculating &&
                         (_model.persistent
                             ? _model.title.trim().isNotEmpty
                             : _model.canKeep)
@@ -420,7 +460,9 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
                   _model.saving
                       ? 'Guardando…'
                       : _model.persistent
-                      ? 'Guardar borrador'
+                      ? (_model.calculation == null
+                            ? 'Guardar borrador'
+                            : 'Guardar calculado')
                       : 'Conservar en sesión',
                 ),
               ),
@@ -479,6 +521,18 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName: 'com.agro.app.proyecto_agro',
                         tileDisplay: const TileDisplay.instantaneous(),
+                      ),
+                    if (_model.calculation case final calculation?)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: calculation.route.points,
+                            strokeWidth: 4.5,
+                            color: AppColors.primary,
+                            borderStrokeWidth: 2,
+                            borderColor: AppColors.surface,
+                          ),
+                        ],
                       ),
                     MarkerLayer(
                       markers: [
@@ -545,7 +599,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
                           const SizedBox(width: 8),
                           const Expanded(
                             child: Text(
-                              'Solo tú puedes ver este plan. Sin ruta calculada.',
+                              'Recorrido privado · solo tú puedes verlo.',
                             ),
                           ),
                           if (_choosing)
@@ -575,6 +629,29 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
                             ),
                             onChanged: (v) => setState(() => _model.title = v),
                           ),
+                          JourneyCalculationSummary(
+                            model: _model,
+                            onDeparture: _departure,
+                          ),
+                          const SizedBox(height: 8),
+                          FilledButton.icon(
+                            onPressed:
+                                _model.stops.length >= 2 &&
+                                    !_model.calculating &&
+                                    !_model.saving &&
+                                    _model.calculation == null
+                                ? () => _model.calculate(_routeRepository)
+                                : null,
+                            icon: const Icon(Icons.route_outlined),
+                            label: Text(
+                              _model.calculating
+                                  ? 'Calculando…'
+                                  : _model.calculation == null
+                                  ? 'Calcular recorrido'
+                                  : 'Recorrido calculado',
+                            ),
+                          ),
+                          const SizedBox(height: 12),
                           Text(
                             'Orden de las paradas · ${_model.stops.length}/${JourneyPlannerViewModel.maxStops}',
                             style: Theme.of(context).textTheme.titleMedium,
@@ -607,6 +684,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView> {
                       return JourneyStopTile(
                         key: ValueKey(stop),
                         stop: stop,
+                        extraInfo: _stopInfo(i),
                         index: i,
                         count: _model.stops.length,
                         label: _model.label(i),

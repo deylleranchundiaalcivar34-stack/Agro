@@ -1,3 +1,5 @@
+import 'journey_calculation.dart';
+
 import 'package:latlong2/latlong.dart';
 
 class JourneyStop {
@@ -38,7 +40,9 @@ class ProducerJourney {
     required this.stops,
     this.distanceMeters,
     this.durationSeconds,
+    this.calculation,
   });
+  final JourneyCalculation? calculation;
   final String id, title, status;
   final DateTime? departure;
   final List<JourneyStop> stops;
@@ -55,6 +59,10 @@ class ProducerJourney {
       departure: DateTime.tryParse(row['salida_at'] as String? ?? '')
           ?.toLocal(),
       stops: List.unmodifiable(stops.map(JourneyStop.fromMap)),
+      calculation: JourneyCalculation.fromGeometry(
+        row['geometria'],
+        stops.map(JourneyStop.fromMap).map((s) => s.point).toList(),
+      ),
       distanceMeters: (row['distancia_metros'] as num?)?.toDouble(),
       durationSeconds: (row['duracion_segundos'] as num?)?.toInt(),
     );
@@ -62,8 +70,16 @@ class ProducerJourney {
 }
 
 class JourneyDraft {
-  const JourneyDraft({required this.title, required this.stops, this.id});
+  const JourneyDraft({
+    required this.title,
+    required this.stops,
+    this.id,
+    this.departure,
+    this.calculation,
+  });
   final String? id;
+  final DateTime? departure;
+  final JourneyCalculation? calculation;
   final String title;
   final List<JourneyStop> stops;
 }

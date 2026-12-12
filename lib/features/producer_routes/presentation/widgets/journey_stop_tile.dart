@@ -13,8 +13,10 @@ class JourneyStopTile extends StatelessWidget {
     required this.role,
     required this.enabled,
     required this.onAction,
+    this.extraInfo,
   });
   final JourneyStop stop;
+  final String? extraInfo;
   final int index, count;
   final String label, role;
   final bool enabled;
@@ -93,6 +95,11 @@ class JourneyStopTile extends StatelessWidget {
                       '$role · ${stop.visitMinutes} min de visita',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (extraInfo != null)
+                      Text(
+                        extraInfo!,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                   ],
                 ),
               ),

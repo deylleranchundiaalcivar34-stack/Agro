@@ -59,14 +59,21 @@ Deno.serve(async (request: Request) => {
   } catch {
     return respond(400, { error: "La solicitud no contiene JSON válido." });
   }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload) || !validCoordinates(payload.origin) || !validCoordinates(payload.destination)) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return respond(400, { error: "Las coordenadas de origen o destino no son válidas." });
   }
 
+  const multi = Object.hasOwn(payload, "waypoints");
+  const waypoints: Coordinates[] = multi ? payload.waypoints as Coordinates[] : [payload.origin, payload.destination] as Coordinates[];
+  if (!Array.isArray(waypoints) || waypoints.length < 2 || waypoints.length > 12 ||
+      waypoints.some(point => !validCoordinates(point)) ||
+      waypoints.some((point, i) => i > 0 && point.latitude === waypoints[i-1].latitude && point.longitude === waypoints[i-1].longitude)) {
+    return respond(400, {error: "Selecciona entre 2 y 12 puntos válidos; las paradas consecutivas deben ser distintas."});
+  }
   const apiKey = Deno.env.get("ORS_API_KEY");
   if (!apiKey) return respond(503, { error: "El servicio de rutas no está configurado." });
 
-  // El contrato sigue siendo origen/destino; las futuras paradas no se aceptan aun.
+  // Un recorrido consume una reserva, conservando el contrato origen/destino anterior.
   // La cuota usa Auth, nunca identificadores suministrados por el cliente.
   try {
     const reservation = await fetch(supabaseUrl + "/rest/v1/rpc/ors01_reservar_consulta", {
@@ -94,10 +101,7 @@ Deno.serve(async (request: Request) => {
         signal: AbortSignal.timeout(15000),
         headers: { Authorization: apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
-          coordinates: [
-            [payload.origin.longitude, payload.origin.latitude],
-            [payload.destination.longitude, payload.destination.latitude],
-          ],
+          coordinates: waypoints.map(point => [point.longitude, point.latitude]),
           instructions: false,
         }),
       },
@@ -120,7 +124,15 @@ Deno.serve(async (request: Request) => {
       return respond(502, { error: "El proveedor devolvió una ruta incompleta." });
     }
 
-    const points = rawCoordinates.slice(0, 2500).map((pair: unknown) => {
+    // Nunca recortar la cola: conserva destino y trazado completo con límite explícito.
+    if (rawCoordinates.length > 100000) return respond(502, {error: "El recorrido es demasiado extenso. Divide el plan."});
+    const segments = feature?.properties?.segments;
+    if (multi && (!Array.isArray(segments) || segments.length !== waypoints.length-1 || segments.some((s: any) =>
+      typeof s?.distance !== "number" || !Number.isFinite(s.distance) || s.distance < 0 ||
+      typeof s?.duration !== "number" || !Number.isFinite(s.duration) || s.duration < 0))) {
+      return respond(502, {error: "El proveedor no devolvió todos los tramos."});
+    }
+    const points = rawCoordinates.map((pair: unknown) => {
       if (!Array.isArray(pair) || typeof pair[0] !== "number" || typeof pair[1] !== "number") {
         throw new Error("Geometría inválida");
       }
@@ -133,6 +145,7 @@ Deno.serve(async (request: Request) => {
       points,
       distanceMeters: summary.distance,
       durationSeconds: summary.duration,
+      ...(multi ? {segments: segments.map((s: any) => ({distanceMeters: s.distance, durationSeconds:s.duration}))} : {}),
     });
   } catch (_) {
     // No registrar coordenadas, tokens ni respuestas del proveedor.
