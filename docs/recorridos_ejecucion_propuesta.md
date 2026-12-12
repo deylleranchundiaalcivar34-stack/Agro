@@ -1,7 +1,7 @@
 # Ejecución manual privada de recorridos
 
-Propuesta local: `20261212175710_ejecutar_recorridos_privados.sql`.
-No aplicada en producción. Requiere autorización expresa.
+Aplicada en Agro con autorización expresa el 12 de diciembre de 2026:
+`20261212175710_ejecutar_recorridos_privados.sql`. Versión original registrada.
 
 - Reutiliza `recorrido_ejecuciones`; no añade tablas ni modifica planes existentes.
   Permite `id_programacion` nulo para salidas espontáneas y amplía el CHECK de
@@ -38,4 +38,14 @@ No aplicada en producción. Requiere autorización expresa.
 Pruebas: PostgreSQL local de estados, aislamiento, snapshots, idempotencia,
 revisiones, inicio único, recuperación y reversión; Flutter de ETA, fallos de red,
 recuperación, acceso desde Mis recorridos y confirmaciones del panel sin teselas.
-Sin emulador, compilación Android, despliegue remoto ni push.
+
+Verificación en producción: `test/journey_execution_production_rollback.sql`.
+Roles reales, inicio único por RPC y por índice, transiciones inválidas rechazadas,
+visitas/omisión, tiempos, revisiones, reintentos, cierre/cancelación, aislamiento,
+recuperación del activo/historial y compatibilidad con programaciones. Todas las
+escrituras QA se revirtieron en una única transacción; no quedaron datos ficticios.
+Las huellas de 8 recorridos, 20 paradas/cálculos y 4 puntos frecuentes no cambiaron.
+Programaciones y ejecuciones: 0 antes y después. RLS y permisos conservados;
+sin escritura directa de authenticated ni acceso anon. Historial conciliado.
+Se validó persistencia SQL transaccional, no reapertura visual ni una escritura QA
+confirmada mediante COMMIT. Sin emulador, compilación Android ni push.
