@@ -18,6 +18,7 @@ class JourneyExecutionViewModel extends ChangeNotifier {
   DateTime get now =>
       (_serverTime ?? DateTime.now().toUtc()).add(_elapsed.elapsed);
   bool get uncertain => _pending != null;
+  bool get closing => ['finalizar', 'cancelar'].contains(_pending?['p_accion']);
 
   void _accept(ExecutionReading value) {
     execution = value.execution;
