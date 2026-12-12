@@ -54,6 +54,7 @@ class JourneyTrackingViewModel extends ChangeNotifier {
   LatLng? get position =>
       _fix == null ? null : LatLng(_fix!.latitude, _fix!.longitude);
   double? get accuracy => _fix?.accuracy;
+  DateTime? get sampleTime => _fix?.timestamp;
   bool get enabledInApp => _features.isEnabled(DeviceFeature.location);
   bool get running => _positions != null;
   bool get fresh =>

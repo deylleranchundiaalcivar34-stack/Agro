@@ -380,7 +380,13 @@
       "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
     }
   ],
-  "pending": [],
+  "pending": [
+    {
+      "version": "20261212194322",
+      "file": "supabase/migrations/20261212194322_compartir_visitas_comerciales_privadas.sql",
+      "status": "propuesta_local_pendiente_autorizacion"
+    }
+  ],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {

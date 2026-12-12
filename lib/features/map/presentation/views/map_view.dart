@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../widgets/agro_map_panel.dart';
 import '../widgets/map_attribution.dart';
+import '../../../producer_routes/presentation/views/shared_journeys_view.dart';
 
 import 'dart:math' as math;
 
@@ -1003,6 +1004,25 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           ? 'Detalles de la ruta'
           : 'Explorar mapa',
       slivers: [
+        if (!widget.preview &&
+            context.select<AuthViewModel?, bool>(
+              (auth) => auth?.selectedRole == UserRole.buyer,
+            ))
+          SliverToBoxAdapter(
+            child: ListTile(
+              leading: const Icon(Icons.route_outlined),
+              title: const Text('Recorridos compartidos'),
+              subtitle: const Text('Próximas visitas comerciales'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      SharedJourneysView(showTiles: widget.showTiles),
+                ),
+              ),
+            ),
+          ),
         if (route != null)
           SliverToBoxAdapter(
             child: Padding(

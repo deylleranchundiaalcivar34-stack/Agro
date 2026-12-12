@@ -4,6 +4,7 @@ import '../viewmodels/journey_schedules_viewmodel.dart';
 import 'journey_schedule_form.dart';
 import 'journey_execution_view.dart';
 import '../viewmodels/journey_execution_viewmodel.dart';
+import 'journey_share_form.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -183,6 +184,34 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     );
   }
 
+  Future<void> _shareSchedule(JourneySchedule s) async {
+    await _schedules.load();
+    if (!mounted) return;
+    final e = _schedules.executions
+        .where(
+          (e) =>
+              e.scheduleId == s.id &&
+              e.scheduleVersion == s.version &&
+              e.state == 'programada' &&
+              (s.next == null || e.departure == s.next),
+        )
+        .firstOrNull;
+    if (e == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No hay una salida vigente. Actualiza la programación.',
+          ),
+        ),
+      );
+      return;
+    }
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => JourneyShareForm(execution: e)),
+    );
+  }
+
   Widget _scheduleCard(JourneySchedule s) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: AgroPanel(
@@ -214,6 +243,14 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
           Wrap(
             spacing: 8,
             children: [
+              if (s.state == 'activa')
+                TextButton.icon(
+                  onPressed: _schedules.loading
+                      ? null
+                      : () => _shareSchedule(s),
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Compartir visitas'),
+                ),
               if (s.state == 'activa')
                 TextButton.icon(
                   onPressed:

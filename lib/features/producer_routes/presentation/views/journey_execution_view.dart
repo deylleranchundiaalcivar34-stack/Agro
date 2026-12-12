@@ -14,6 +14,9 @@ import '../widgets/journey_calculation_summary.dart';
 import '../widgets/journey_gps_layer.dart';
 import '../viewmodels/journey_tracking_viewmodel.dart';
 import '../../../../core/widgets/permission_notice.dart';
+import '../../data/repositories/journey_sharing_repository.dart';
+import '../viewmodels/journey_sharing_viewmodel.dart';
+import 'journey_share_form.dart';
 
 class JourneyExecutionView extends StatefulWidget {
   const JourneyExecutionView({
@@ -21,12 +24,14 @@ class JourneyExecutionView extends StatefulWidget {
     required this.model,
     this.showTiles = true,
     this.tracking,
+    this.sharingRepository,
   });
   final JourneyExecutionViewModel model;
   final bool showTiles;
 
   /// La pantalla libera este modelo al cerrarse, incluso si se inyecta en QA.
   final JourneyTrackingViewModel? tracking;
+  final JourneySharingRepository? sharingRepository;
   @override
   State<JourneyExecutionView> createState() => _JourneyExecutionViewState();
 }
@@ -37,6 +42,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   final _panel = DraggableScrollableController();
   Timer? _tick;
   late final _gps = widget.tracking ?? JourneyTrackingViewModel();
+  late final _sharing = JourneySharingViewModel(
+    widget.sharingRepository ?? JourneySharingRepository(),
+    _gps,
+  );
   late final _camera = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 500),
@@ -76,6 +85,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
       model.execution,
       foreground: _foreground && _visible && !model.closing,
     );
+    _sharing.configure(
+      model.execution,
+      foreground: _foreground && _visible && !model.closing,
+    );
   }
 
   @override
@@ -91,6 +104,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     model.removeListener(_syncTracking);
+    _sharing.dispose();
     _gps.dispose();
     _camera.dispose();
     _tick?.cancel();
@@ -346,6 +360,68 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
     );
   }
 
+  Future<void> _editSharing(JourneyExecution e) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            JourneyShareForm(execution: e, repository: _sharing.repository),
+      ),
+    );
+    if (mounted) {
+      await _sharing.refresh();
+      _syncTracking();
+    }
+  }
+
+  Future<void> _locationSharing(bool enabled) async {
+    if (enabled) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('¿Compartir tu ubicación actual?'),
+          content: const Text(
+            'Los compradores podrán ver dónde estás, incluso entre las paradas comerciales. Solo se enviará mientras esta pantalla esté abierta; puedes revocar el permiso cuando quieras.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Volver'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Autorizar ubicación'),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+    }
+    await _sharing.location(enabled);
+  }
+
+  Widget _sharingSummary() => ListenableBuilder(
+    listenable: _sharing,
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_sharing.authorization?.active == true)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Compartir ubicación con compradores'),
+            subtitle: const Text(
+              'Desactivado por defecto · solo esta ejecución',
+            ),
+            value: _sharing.sharingLocation,
+            onChanged: _sharing.saving ? null : _locationSharing,
+          ),
+        if (_sharing.error case final error?) Text(error),
+        if (_sharing.unavailable)
+          const Text('Compartir visitas está pendiente de habilitación.'),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: model,
@@ -363,6 +439,11 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
         appBar: AgroPageAppBar(
           title: e.plan.title,
           actions: [
+            IconButton(
+              tooltip: 'Compartir visitas comerciales',
+              onPressed: model.saving ? null : () => _editSharing(e),
+              icon: const Icon(Icons.share_outlined),
+            ),
             IconButton(
               tooltip: 'Actualizar ejecución',
               onPressed: model.saving ? null : () => model.load(id: e.id),
@@ -499,6 +580,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                       sliver: SliverList.list(
                         children: [
                           if (e.active) _gpsSummary(),
+                          if (e.active) _sharingSummary(),
                           Text(
                             '${e.resolved}/${e.plan.stops.length} paradas resueltas · ${((e.plan.distanceMeters ?? 0) / 1000).toStringAsFixed(1)} km planificados',
                           ),
