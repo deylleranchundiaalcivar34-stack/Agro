@@ -30,7 +30,7 @@ try {
  const share=(await rows('select rec05_configurar($1,null,true,false,$2,$3::jsonb)d',[execution.id_ejecucion,'Público',JSON.stringify([{orden:1,etiqueta:'Mercado',horario:true}])]))[0].d;
  await db.exec('RESET ROLE');
  const previous=await rows('select * from recorridos'), history=await rows('select * from recorrido_ejecuciones');
- await db.exec(await read('supabase/migrations/20261212214931_solicitudes_visita_comercial.sql'));
+ await db.exec(await read('supabase/migrations/20261212221824_solicitudes_visita_comercial.sql'));
  assert.deepEqual(await rows('select * from recorridos'),previous);
  assert.deepEqual(await rows('select * from recorrido_ejecuciones'),history);
  const time=(await rows("select now()+interval '2 days' t"))[0].t, later=(await rows("select now()+interval '2 days 1 hour' t"))[0].t;

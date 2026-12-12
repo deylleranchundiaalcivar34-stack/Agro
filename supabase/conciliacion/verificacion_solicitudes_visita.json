@@ -1,0 +1,118 @@
+{
+  "project": "Agro",
+  "project_id": "tatxjpawpldvlfsxozxd",
+  "migration": "20261212221824_solicitudes_visita_comercial.sql",
+  "previous_edge": {
+    "version": 14,
+    "verify_jwt": true,
+    "git_source_commit": "460f522",
+    "matches_previous_git_source": true
+  },
+  "before": [
+    {
+      "tabla": "usuarios",
+      "cantidad": 7,
+      "huella": "f1b508ed805b93f458730b1053548056"
+    },
+    {
+      "tabla": "productos",
+      "cantidad": 11,
+      "huella": "29ee765924536febf147f3bf167b05ff"
+    },
+    {
+      "tabla": "puntos_frecuentes",
+      "cantidad": 4,
+      "huella": "adb53782d179cb1be9f3bbfdde782795"
+    },
+    {
+      "tabla": "recorridos",
+      "cantidad": 8,
+      "huella": "2b67539e22789419b1a4187097c7e71c"
+    },
+    {
+      "tabla": "recorrido_paradas",
+      "cantidad": 20,
+      "huella": "fd58430a1577c8e5ec1972d82e2964a3"
+    },
+    {
+      "tabla": "recorrido_programaciones",
+      "cantidad": 0,
+      "huella": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "tabla": "recorrido_ejecuciones",
+      "cantidad": 0,
+      "huella": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "tabla": "alertas_notificaciones",
+      "cantidad": 60,
+      "huella": "328913272a26f8ee4acb939ab7c0bb68"
+    }
+  ],
+  "approved_migration": "20261212214931_solicitudes_visita_comercial.sql",
+  "registered_version": "20261212221824",
+  "reconciliation": "Local filename aligned with automatically generated Supabase version; remote history not rewritten; SQL unchanged.",
+  "deployed_edge": {
+    "version": 15,
+    "verify_jwt": true,
+    "source_matches_local": true,
+    "unauthenticated_http_status": 401
+  },
+  "after": [
+    {
+      "tabla": "usuarios",
+      "cantidad": 7,
+      "huella": "f1b508ed805b93f458730b1053548056"
+    },
+    {
+      "tabla": "productos",
+      "cantidad": 11,
+      "huella": "29ee765924536febf147f3bf167b05ff"
+    },
+    {
+      "tabla": "puntos_frecuentes",
+      "cantidad": 4,
+      "huella": "adb53782d179cb1be9f3bbfdde782795"
+    },
+    {
+      "tabla": "recorridos",
+      "cantidad": 8,
+      "huella": "2b67539e22789419b1a4187097c7e71c"
+    },
+    {
+      "tabla": "recorrido_paradas",
+      "cantidad": 20,
+      "huella": "fd58430a1577c8e5ec1972d82e2964a3"
+    },
+    {
+      "tabla": "recorrido_programaciones",
+      "cantidad": 0,
+      "huella": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "tabla": "recorrido_ejecuciones",
+      "cantidad": 0,
+      "huella": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "tabla": "alertas_notificaciones",
+      "cantidad": 60,
+      "huella": "328913272a26f8ee4acb939ab7c0bb68"
+    }
+  ],
+  "existing_data_unchanged": true,
+  "sql_normalized_md5": "6c2c7ccdd34e45a01104b13f87f128b1",
+  "tests": {
+    "remote_sql": "PASS; transaction rolled back",
+    "rls_and_private_channels": "PASS; real database roles",
+    "state_transitions_duplicates_and_snapshots": "PASS",
+    "previous_push_reservation_types": "PASS: message, contact_request, contact_response, negotiation, purchase",
+    "fcm_and_websocket_devices": "PENDING; docs/pruebas_visitas_dispositivos.md",
+    "server_private_keys_accessed": false
+  },
+  "advisor_review": [
+    "private.rec06_eventos denies client access intentionally (RLS/no policies).",
+    "rec06_crear and rec06_responder are intentionally authenticated SECURITY DEFINER RPCs with session, role and ownership validation; anon denied."
+  ]
+}
