@@ -203,6 +203,10 @@
     {
       "version": "20261212175710",
       "name": "ejecutar_recorridos_privados"
+    },
+    {
+      "version": "20261212194322",
+      "name": "compartir_visitas_comerciales_privadas"
     }
   ],
   "historical": [
@@ -380,13 +384,7 @@
       "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
     }
   ],
-  "pending": [
-    {
-      "version": "20261212194322",
-      "file": "supabase/migrations/20261212194322_compartir_visitas_comerciales_privadas.sql",
-      "status": "propuesta_local_pendiente_autorizacion"
-    }
-  ],
+  "pending": [],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {
@@ -439,6 +437,11 @@
     {
       "version": "20261212175710",
       "file": "supabase/migrations/20261212175710_ejecutar_recorridos_privados.sql",
+      "status": "aplicada_y_verificada"
+    },
+    {
+      "version": "20261212194322",
+      "file": "supabase/migrations/20261212194322_compartir_visitas_comerciales_privadas.sql",
       "status": "aplicada_y_verificada"
     }
   ]

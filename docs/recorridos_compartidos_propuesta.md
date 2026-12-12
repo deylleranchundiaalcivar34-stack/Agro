@@ -1,7 +1,7 @@
 # Visitas comerciales compartidas — propuesta local
 
-Migración pendiente: `20261212194322_compartir_visitas_comerciales_privadas.sql`.
-No se aplicó en producción. Requiere autorización expresa.
+Aplicada en Agro con autorización expresa el 12 de diciembre de 2026:
+`20261212194322_compartir_visitas_comerciales_privadas.sql`. Versión original registrada.
 
 - Reutiliza ejecuciones y sus snapshots; una autorización por salida materializada.
   Las siguientes repeticiones permanecen privadas hasta autorizarlas por separado.
@@ -42,6 +42,17 @@ No se aplicó en producción. Requiere autorización expresa.
 - Reversión operativa: `supabase/reversion/deshabilitar_recorridos_compartidos.sql`
   revoca RPC nuevas conservando datos. No elimina ni modifica snapshots existentes.
 
-Pruebas locales SQL y Flutter con roles, GPS y Realtime simulados. Tras autorización
-faltará aplicar y conciliar la migración y comprobar Realtime real entre dispositivos.
-Sin emulador, compilación Android, despliegues ni push.
+Pruebas locales SQL y Flutter aprobadas. Verificación real adicional en producción:
+`test/journey_sharing_production_rollback.sql`, con roles existentes y reversión
+total de la transacción. Aprobados aislamiento, proyección comercial sin privados,
+caducidad, sesión única, revocación y cierre, snapshots e invalidaciones en la
+implementación real de realtime.messages. Ningún aviso de QA contiene coordenadas.
+WebSocket real con clave pública anon: conexión establecida y acceso al canal
+privado rechazado. La recepción autenticada de Broadcast entre clientes sigue
+pendiente: la revisión automática bloqueó recuperar secretos de producción para
+esa prueba por no existir autorización explícita para leerlos. No se recuperaron,
+imprimieron ni guardaron claves de servidor. La prueba SQL no equivale a entrega
+confirmada por un cliente WebSocket autenticado ni a una prueba entre celulares.
+Huellas y cantidades conservadas: 8 recorridos, 20 paradas/cálculos y 4 puntos;
+0 programaciones, 0 ejecuciones, 0 compartidos y 0 mensajes QA restantes.
+Historial local/remoto conciliado. Sin emulador, compilación Android ni push.
