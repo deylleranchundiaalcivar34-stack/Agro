@@ -1,7 +1,8 @@
 # Propuesta: programación privada de recorridos
 
-Pendiente de aprobación: 20261212171109_programar_recorridos_semanales_privados.sql.
-Producción se consultó solo para metadatos; no se aplicó esta migración.
+Aplicada con autorización expresa en Agro el 12 de diciembre de 2026:
+20261212171109_programar_recorridos_semanales_privados.sql.
+Versión original registrada y conciliada; no se aplicaron otras migraciones.
 
 - Reutiliza recorridos y recorrido_paradas. Añade recorrido_programaciones
   y recorrido_ejecuciones; no altera datos ni columnas existentes.
@@ -41,5 +42,12 @@ semanal, reintentos, conflictos y medianoche, días inválidos, versiones, estad
 RLS comprador/productor/anon y reversión sin pérdida. Flutter: zona horaria,
 carga compartida, días, conflicto confirmado y planificador anterior.
 
-Para habilitar persistencia real falta autorización expresa de aplicación en Agro.
+Verificación real: test/journey_schedule_production_rollback.sql ejercita las RPC
+con roles existentes y revierte íntegramente su transacción. Aprobados guardado,
+reintentos, próximos días/horas UTC-5, conflictos, permanencias, versiones,
+suspensión/reactivación/cancelación y aislamiento de productor/comprador/anon.
+No quedan programaciones ni ejecuciones de prueba. Las huellas y cantidades de
+8 recorridos, 20 paradas (incluidos cálculos) y 4 puntos frecuentes permanecen iguales.
+La prueba valida persistencia SQL dentro de la transacción, no reapertura visual
+del módulo ni conservación de un registro de prueba después de COMMIT.
 No se ejecutó Android ni se hizo push. No incluye GPS en vivo, compradores o clima.

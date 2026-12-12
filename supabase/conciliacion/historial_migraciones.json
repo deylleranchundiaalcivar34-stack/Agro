@@ -195,6 +195,10 @@
     {
       "version": "20261212150327",
       "name": "guardar_calculo_recorridos_privados"
+    },
+    {
+      "version": "20261212171109",
+      "name": "programar_recorridos_semanales_privados"
     }
   ],
   "historical": [
@@ -372,13 +376,7 @@
       "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
     }
   ],
-  "pending": [
-    {
-      "version": "20261212171109",
-      "file": "supabase/migrations/20261212171109_programar_recorridos_semanales_privados.sql",
-      "status": "propuesta_local_pendiente_autorizacion"
-    }
-  ],
+  "pending": [],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {
@@ -422,6 +420,11 @@
       "file": "supabase/migrations/20261212150327_guardar_calculo_recorridos_privados.sql",
       "status": "aplicada_y_verificada",
       "previous_local_version": "20261212144941"
+    },
+    {
+      "version": "20261212171109",
+      "file": "supabase/migrations/20261212171109_programar_recorridos_semanales_privados.sql",
+      "status": "aplicada_y_verificada"
     }
   ]
 }
