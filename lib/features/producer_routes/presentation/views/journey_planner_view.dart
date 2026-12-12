@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../widgets/journey_calculation_summary.dart';
 import '../../data/repositories/journey_route_repository.dart';
+import '../../data/models/journey_schedule.dart';
 import '../widgets/journey_stop_tile.dart';
 
 import 'package:geolocator/geolocator.dart';
@@ -512,7 +513,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
   }
 
   Future<void> _departure() async {
-    final initial = _model.departure ?? DateTime.now();
+    final initial = EcuadorClock.wall(_model.departure ?? DateTime.now());
     final date = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -525,9 +526,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
       initialTime: TimeOfDay.fromDateTime(initial),
     );
     if (time != null && mounted) {
-      _model.setDeparture(
-        DateTime(date.year, date.month, date.day, time.hour, time.minute),
-      );
+      _model.setDeparture(EcuadorClock.instant(date, time.hour, time.minute));
     }
   }
 

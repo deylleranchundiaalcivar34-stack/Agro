@@ -1,3 +1,8 @@
+import '../../data/models/journey_schedule.dart';
+import '../../data/repositories/journey_schedule_repository.dart';
+import '../viewmodels/journey_schedules_viewmodel.dart';
+import 'journey_schedule_form.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
@@ -16,11 +21,13 @@ class ProducerRoutesView extends StatefulWidget {
   const ProducerRoutesView({
     super.key,
     this.repository,
+    this.scheduleRepository,
     this.showTiles = true,
     this.openPlanner = false,
     this.initialPoint,
   });
   final ProducerJourneysRepository? repository;
+  final JourneyScheduleRepository? scheduleRepository;
   final bool showTiles;
   final bool openPlanner;
   final LatLng? initialPoint;
@@ -32,11 +39,15 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   late final _model = ProducerRoutesViewModel(
     widget.repository ?? ProducerJourneysRepository(),
   );
+  late final _schedules = JourneySchedulesViewModel(
+    widget.scheduleRepository ?? JourneyScheduleRepository(),
+  );
   int _section = 0;
   @override
   void initState() {
     super.initState();
     _model.load();
+    _schedules.load();
     if (widget.openPlanner) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _plan();
@@ -46,6 +57,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
 
   @override
   void dispose() {
+    _schedules.dispose();
     _model.dispose();
     super.dispose();
   }
@@ -74,9 +86,174 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     }
   }
 
-  String _date(DateTime? d) => d == null
-      ? 'Sin fecha de salida'
-      : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year} · ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+  String _date(DateTime? d) =>
+      d == null ? 'Sin fecha de salida' : EcuadorClock.format(d);
+  Future<void> _schedule(
+    ProducerJourney journey, {
+    JourneySchedule? existing,
+  }) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JourneyScheduleForm(
+          journey: journey,
+          model: _schedules,
+          schedule: existing,
+        ),
+      ),
+    );
+  }
+
+  Widget _scheduleCard(JourneySchedule s) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: AgroPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            s.plan?.title ?? 'Recorrido',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Text('${s.kind == 'unico' ? 'Una vez' : 'Semanal'} · ${s.state}'),
+          if (s.kind == 'semanal')
+            Text(
+              s.days
+                  .map(
+                    (d) => [
+                      'Lun',
+                      'Mar',
+                      'Mié',
+                      'Jue',
+                      'Vie',
+                      'Sáb',
+                      'Dom',
+                    ][d - 1],
+                  )
+                  .join(' · '),
+            ),
+          Text(EcuadorClock.format(s.next)),
+          Wrap(
+            spacing: 8,
+            children: [
+              if (s.state != 'cancelada')
+                TextButton(
+                  onPressed: _schedules.saving
+                      ? null
+                      : () => _schedule(
+                          _model.journeys
+                                  .where((j) => j.id == s.journeyId)
+                                  .firstOrNull ??
+                              s.plan!,
+                          existing: s,
+                        ),
+                  child: Text(
+                    s.state == 'suspendida' ? 'Reactivar / editar' : 'Editar',
+                  ),
+                ),
+              if (s.state == 'activa')
+                TextButton(
+                  onPressed: _schedules.saving
+                      ? null
+                      : () => _schedules.changeState(s, 'suspendida'),
+                  child: const Text('Suspender'),
+                ),
+              if (s.state != 'cancelada')
+                TextButton(
+                  onPressed: _schedules.saving
+                      ? null
+                      : () async {
+                          final yes = await showDialog<bool>(
+                            context: context,
+                            builder: (c) => AlertDialog(
+                              title: const Text('¿Cancelar programación?'),
+                              content: const Text(
+                                'Se cancelan las salidas futuras. Se conserva el historial.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(c, false),
+                                  child: const Text('Volver'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(c, true),
+                                  child: const Text('Cancelar programación'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (yes == true) {
+                            await _schedules.changeState(s, 'cancelada');
+                          }
+                        },
+                  child: const Text('Cancelar'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+  List<Widget> _scheduleCards() => [
+    if (_schedules.loading)
+      const AgroBrandLoading('Cargando programaciones…', compact: true),
+    if (_schedules.unavailable)
+      const Text(
+        'Programación semanal pendiente de habilitación en el servidor.',
+      ),
+    if (_schedules.error case final error?)
+      Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+    if (_schedules.next case final next?) ...[
+      Text(
+        'Próxima salida · Ecuador continental',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      _scheduleCard(next),
+    ],
+    for (final s in _schedules.schedules.where(
+      (s) => s.id != _schedules.next?.id,
+    ))
+      _scheduleCard(s),
+    if (!_schedules.loading &&
+        !_schedules.unavailable &&
+        _schedules.schedules.isEmpty)
+      const Text('Programa un recorrido calculado desde Guardados.'),
+  ];
+  List<Widget> _executionCards() => [
+    for (final e in _schedules.executions.where(
+      (e) => e.departure.isBefore(DateTime.now()) || e.state == 'cancelada',
+    ))
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: AgroPanel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(e.plan.title, style: Theme.of(context).textTheme.titleSmall),
+              Text(EcuadorClock.format(e.departure)),
+              Text(
+                e.state == 'cancelada'
+                    ? 'Salida cancelada'
+                    : 'Salida pasada · sin seguimiento',
+              ),
+              Text(
+                '${e.plan.stops.length} paradas · ${((e.plan.distanceMeters ?? 0) / 1000).toStringAsFixed(1)} km',
+              ),
+              TextButton(
+                onPressed: () => _plan(
+                  draft: JourneyDraft(
+                    title: 'Copia de ${e.plan.title}',
+                    stops: e.plan.stops,
+                    departure: e.plan.departure,
+                    calculation: e.plan.calculation,
+                  ),
+                ),
+                child: const Text('Ver copia de esta salida'),
+              ),
+            ],
+          ),
+        ),
+      ),
+  ];
   Widget _empty(String title, String body) => AgroPanel(
     padding: const EdgeInsets.all(12),
     child: Row(
@@ -148,6 +325,15 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
             '${j.durationSeconds == null ? '' : ' · ${(j.durationSeconds! / 60).round()} min'}',
           ),
           const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: _schedules.saving || j.calculation == null
+                ? null
+                : () => _schedule(j),
+            icon: const Icon(Icons.event_available_outlined),
+            label: const Text('Programar salida'),
+          ),
+          if (j.calculation == null)
+            const Text('Calcula y guarda la ruta para programar sus horarios.'),
           OutlinedButton.icon(
             onPressed: () => _plan(
               draft: JourneyDraft(
@@ -177,11 +363,13 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   Widget build(BuildContext context) => ProfileSubpage(
     title: 'Mis recorridos',
     child: ListenableBuilder(
-      listenable: _model,
+      listenable: Listenable.merge([_model, _schedules]),
       builder: (context, _) {
         final journeys = _model.journeys
             .where(
-              (j) => _section == 1
+              (j) => _section == 3
+                  ? true
+                  : _section == 1
                   ? j.status == 'borrador'
                   : _section == 2
                   ? j.status == 'cancelado' ||
@@ -191,7 +379,9 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
             )
             .toList();
         return RefreshIndicator(
-          onRefresh: _model.load,
+          onRefresh: () async {
+            await Future.wait([_model.load(), _schedules.load()]);
+          },
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -237,6 +427,8 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   'Cargando tus recorridos…',
                   compact: true,
                 )
+              else if (_schedules.next case final nextSchedule?)
+                _scheduleCard(nextSchedule)
               else if (_model.next case final next?)
                 _card(next)
               else
@@ -266,9 +458,16 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (var i = 0; i < 3; i++)
+                  for (var i = 0; i < 4; i++)
                     ChoiceChip(
-                      label: Text(['Guardados', 'Borradores', 'Historial'][i]),
+                      label: Text(
+                        [
+                          'Programados',
+                          'Borradores',
+                          'Historial',
+                          'Guardados',
+                        ][i],
+                      ),
                       selected: _section == i,
                       onSelected: (_) => setState(() => _section = i),
                     ),
@@ -307,9 +506,20 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                     ),
                   ),
               ],
+              if (_section == 0) ..._scheduleCards(),
+              if (_section == 2) ..._executionCards(),
               for (final journey in journeys) _card(journey),
               if (!_model.loading &&
                   journeys.isEmpty &&
+                  (_section != 0 ||
+                      (_schedules.schedules.isEmpty &&
+                          !_schedules.unavailable)) &&
+                  (_section != 2 ||
+                      _schedules.executions.every(
+                        (e) =>
+                            e.state != 'cancelada' &&
+                            e.departure.isAfter(DateTime.now()),
+                      )) &&
                   (_section != 1 || _model.drafts.isEmpty))
                 _empty(
                   _section == 2

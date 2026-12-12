@@ -1,0 +1,233 @@
+import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../data/models/producer_journey.dart';
+import '../../data/models/journey_schedule.dart';
+import '../viewmodels/journey_schedules_viewmodel.dart';
+
+class JourneyScheduleForm extends StatefulWidget {
+  const JourneyScheduleForm({
+    super.key,
+    required this.journey,
+    required this.model,
+    this.schedule,
+  });
+  final ProducerJourney journey;
+  final JourneySchedulesViewModel model;
+  final JourneySchedule? schedule;
+  @override
+  State<JourneyScheduleForm> createState() => _JourneyScheduleFormState();
+}
+
+class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
+  late final String _id = widget.schedule?.id ?? const Uuid().v4();
+  late String _kind = widget.schedule?.kind ?? 'unico';
+  late DateTime _start =
+      widget.schedule?.start ?? EcuadorClock.wall(DateTime.now());
+  late DateTime? _end = widget.schedule?.end;
+  late TimeOfDay _time = TimeOfDay(
+    hour: widget.schedule?.hour ?? 8,
+    minute: widget.schedule?.minute ?? 0,
+  );
+  late final Set<int> _days = {...?widget.schedule?.days};
+  String? _validation;
+  Future<void> _date(bool end) async {
+    final value = await showDatePicker(
+      context: context,
+      initialDate: end ? (_end ?? _start) : _start,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (value != null && mounted) {
+      setState(() {
+        if (end) {
+          _end = value;
+        } else {
+          _start = value;
+        }
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    if (_kind == 'semanal' && _days.isEmpty) {
+      setState(() => _validation = 'Selecciona al menos un día.');
+      return;
+    }
+    if (_end != null &&
+        EcuadorClock.date(_end!).compareTo(EcuadorClock.date(_start)) < 0) {
+      setState(
+        () => _validation = 'La fecha final debe ser posterior al inicio.',
+      );
+      return;
+    }
+    if (_kind == 'unico' &&
+        !EcuadorClock.instant(
+          _start,
+          _time.hour,
+          _time.minute,
+        ).isAfter(DateTime.now())) {
+      setState(() => _validation = 'Selecciona una salida futura.');
+      return;
+    }
+    setState(() => _validation = null);
+    final value = JourneySchedule(
+      id: _id,
+      journeyId: widget.journey.id,
+      kind: _kind,
+      start: _start,
+      end: _kind == 'semanal' ? _end : null,
+      hour: _time.hour,
+      minute: _time.minute,
+      days: _kind == 'semanal' ? (_days.toList()..sort()) : [],
+      version: widget.schedule?.version,
+    );
+    var result = await widget.model.save(value);
+    if (!mounted || result == null) return;
+    if (result.isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Posible cruce de horarios'),
+          content: Text(
+            'Coincide con: ${result!.join(', ')}. ¿Guardar de todos modos?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Revisar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Guardar igualmente'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      result = await widget.model.save(value, acceptConflicts: true);
+    }
+    if (mounted && result != null && result.isEmpty) {
+      Navigator.pop(context, true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(
+        widget.schedule == null ? 'Programar recorrido' : 'Editar programación',
+      ),
+    ),
+    body: SafeArea(
+      child: ListenableBuilder(
+        listenable: widget.model,
+        builder: (context, _) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              widget.journey.title,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text('Hora de Ecuador continental · America/Guayaquil'),
+            const SizedBox(height: 16),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'unico', label: Text('Una vez')),
+                ButtonSegment(value: 'semanal', label: Text('Semanal')),
+              ],
+              selected: {_kind},
+              onSelectionChanged: widget.model.saving
+                  ? null
+                  : (v) => setState(() => _kind = v.single),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_kind == 'unico' ? 'Fecha de salida' : 'Desde'),
+              subtitle: Text(EcuadorClock.date(_start)),
+              trailing: const Icon(Icons.calendar_month_outlined),
+              onTap: widget.model.saving ? null : () => _date(false),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Hora de salida'),
+              subtitle: Text(_time.format(context)),
+              trailing: const Icon(Icons.schedule),
+              onTap: widget.model.saving
+                  ? null
+                  : () async {
+                      final time = await showTimePicker(
+                        context: context,
+                        initialTime: _time,
+                      );
+                      if (time != null && mounted) setState(() => _time = time);
+                    },
+            ),
+            if (_kind == 'semanal') ...[
+              const Text('Repetir los días'),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (var i = 1; i <= 7; i++)
+                    ChoiceChip(
+                      label: Text(
+                        ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][i -
+                            1],
+                      ),
+                      selected: _days.contains(i),
+                      onSelected: widget.model.saving
+                          ? null
+                          : (selected) => setState(() {
+                              if (selected) {
+                                _days.add(i);
+                              } else {
+                                _days.remove(i);
+                              }
+                            }),
+                    ),
+                ],
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Hasta (opcional)'),
+                subtitle: Text(
+                  _end == null ? 'Sin fecha final' : EcuadorClock.date(_end!),
+                ),
+                onTap: widget.model.saving ? null : () => _date(true),
+                trailing: _end == null
+                    ? const Icon(Icons.calendar_month_outlined)
+                    : IconButton(
+                        tooltip: 'Quitar fecha final',
+                        onPressed: widget.model.saving
+                            ? null
+                            : () => setState(() => _end = null),
+                        icon: const Icon(Icons.close),
+                      ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            const Text(
+              'Cada salida conserva una copia de las paradas y del cálculo guardado. Los cambios no alteran salidas anteriores.',
+            ),
+            if (_validation ?? widget.model.error case final error?)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: widget.model.saving ? null : _save,
+              child: Text(
+                widget.model.saving ? 'Guardando…' : 'Guardar programación',
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

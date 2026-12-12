@@ -372,7 +372,13 @@
       "reason": "Registrada en produccion; historial sin sentencias originales; marcador no ejecutable."
     }
   ],
-  "pending": [],
+  "pending": [
+    {
+      "version": "20261212171109",
+      "file": "supabase/migrations/20261212171109_programar_recorridos_semanales_privados.sql",
+      "status": "propuesta_local_pendiente_autorizacion"
+    }
+  ],
   "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git",
   "applied": [
     {

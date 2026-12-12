@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../viewmodels/journey_planner_viewmodel.dart';
+import '../../data/models/journey_schedule.dart';
 
-String journeyTime(DateTime? value) => value == null
-    ? 'Sin horario'
-    : '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')} ${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+String journeyTime(DateTime? value) {
+  if (value == null) return 'Sin horario';
+  final d = EcuadorClock.wall(value);
+  return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+}
+
 String journeyDuration(num seconds) {
   final minutes = (seconds / 60).ceil();
   return minutes < 60
