@@ -283,6 +283,16 @@ void main() {
       source.points.add(fix(startTime));
       await tester.pump();
       expect(find.byKey(const Key('journey-current-position')), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Llegué'), findsOneWidget);
+      expect(find.textContaining('restantes'), findsOneWidget);
+      expect(find.textContaining('Llegada estimada:'), findsOneWidget);
+      await tester.tap(find.byTooltip('Opciones del recorrido activo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pausar GPS'), findsOneWidget);
+      expect(find.text('Clima por parada'), findsOneWidget);
+      expect(find.text('Compartir visitas comerciales'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.dragFrom(
         tester.getTopLeft(find.byType(FlutterMap)) + const Offset(150, 100),
         const Offset(80, 20),

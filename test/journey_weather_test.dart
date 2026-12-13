@@ -478,6 +478,14 @@ void main() {
       expect(find.textContaining('Viento: 40.0 km/h'), findsOneWidget);
       expect(
         find.textContaining('Protege la carga de la lluvia'),
+        findsNothing,
+      );
+      await tester.ensureVisible(find.text('Recomendaciones y detalles'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recomendaciones y detalles'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Protege la carga de la lluvia'),
         findsOneWidget,
       );
       expect(find.textContaining('Consultado:'), findsOneWidget);

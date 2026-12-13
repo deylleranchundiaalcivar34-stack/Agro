@@ -40,6 +40,57 @@ const journey = ProducerJourney(
   stops: [],
 );
 void main() {
+  testWidgets(
+    'vista previa semanal respeta la hora continental y el límite de fechas',
+    (tester) async {
+      final repo = _Repo();
+      final model = JourneySchedulesViewModel(repo);
+      final future = EcuadorClock.wall(
+        DateTime.now().add(const Duration(days: 8)),
+      );
+      final day = DateTime.utc(future.year, future.month, future.day);
+      final schedule = JourneySchedule(
+        id: 'preview',
+        journeyId: 'plan',
+        kind: 'semanal',
+        start: day,
+        end: day,
+        hour: 8,
+        minute: 30,
+        days: [day.weekday],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyScheduleForm(
+            journey: journey,
+            model: model,
+            schedule: schedule,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Próxima salida'), findsOneWidget);
+      expect(
+        find.text(EcuadorClock.format(EcuadorClock.instant(day, 8, 30))),
+        findsOneWidget,
+      );
+      final chip = find.widgetWithText(
+        ChoiceChip,
+        ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][day.weekday - 1],
+      );
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Selecciona una fecha y días disponibles'),
+        findsOneWidget,
+      );
+      expect(repo.saves, 0);
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    },
+  );
   testWidgets('programación protege días sin guardar al regresar', (
     tester,
   ) async {
@@ -121,15 +172,18 @@ void main() {
       ),
     );
     await tester.ensureVisible(find.text('Guardar programación'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar programación'));
     await tester.pumpAndSettle();
     expect(find.text('Selecciona al menos un día.'), findsOneWidget);
     expect(r.saves, 0);
     await tester.ensureVisible(find.text('Lun'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Lun'));
     await tester.tap(find.text('Mié'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Guardar programación'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Guardar programación'));
     await tester.pumpAndSettle();
     expect(find.text('Posible cruce de horarios'), findsOneWidget);

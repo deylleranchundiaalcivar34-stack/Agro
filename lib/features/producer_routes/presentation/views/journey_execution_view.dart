@@ -1,3 +1,5 @@
+import '../../../../core/widgets/agro_ui.dart';
+import '../widgets/journey_feedback.dart';
 import '../widgets/journey_design.dart';
 
 import 'dart:async';
@@ -194,86 +196,139 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
     }
   }
 
+  void _toggleGps() {
+    if (_gps.running) {
+      _gps.pause();
+    } else if (!_gps.enabledInApp) {
+      showPermissionNotice(
+        context,
+        'Activa Ubicación para seguir tu recorrido.',
+      );
+    } else if (_gps.accessIssue == JourneyGpsAccess.deniedForever ||
+        _gps.accessIssue == JourneyGpsAccess.serviceOff) {
+      showJourneyLocationNotice(context, _gps.accessIssue!);
+    } else {
+      _gps.retry(requestPermission: true);
+    }
+  }
+
   Widget _gpsSummary() => ListenableBuilder(
     listenable: _gps,
-    builder: (context, _) {
-      final estimate = _gps.estimate;
-      final next = model.execution?.nextStop;
-      final visiting =
-          next != null &&
-          model.execution!.actualStops[next].state == 'en_visita';
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (visiting)
-            const Text('Visita en curso. Confirma la salida cuando termines.')
-          else if (estimate != null)
-            Text(
-              '${estimate.meters < 1000 ? '${estimate.meters.round()} m' : '${(estimate.meters / 1000).toStringAsFixed(1)} km'} · ≈ ${journeyDuration(estimate.seconds)} hasta la próxima parada',
-            ),
-          if (estimate?.near == true)
-            const Text(
-              'Estás cerca de la parada. Confirma la llegada manualmente.',
-            ),
-          if (_gps.fresh && _gps.offRoute)
-            const Text(
-              'Posible desvío. Puedes recalcular hasta la próxima parada.',
-            ),
-          if (_gps.message case final message?) Text(message),
-          if (_gps.routeError case final error?) Text(error),
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton.icon(
-                onPressed: () {
-                  if (_gps.running) {
-                    _gps.pause();
-                  } else if (!_gps.enabledInApp) {
-                    showPermissionNotice(
-                      context,
-                      'Activa Ubicación para seguir tu recorrido.',
-                    );
-                  } else if (_gps.accessIssue ==
-                          JourneyGpsAccess.deniedForever ||
-                      _gps.accessIssue == JourneyGpsAccess.serviceOff) {
-                    showJourneyLocationNotice(context, _gps.accessIssue!);
-                  } else {
-                    _gps.retry(requestPermission: true);
-                  }
-                },
-                icon: Icon(_gps.running ? Icons.gps_off : Icons.gps_fixed),
-                label: Text(_gps.running ? 'Pausar GPS' : 'Activar GPS'),
-              ),
-              if (_gps.permissionRequired)
-                TextButton(
-                  onPressed: () => showJourneyLocationNotice(
-                    context,
-                    _gps.accessIssue ?? JourneyGpsAccess.denied,
-                  ),
-                  child: const Text('Permisos'),
-                ),
-              if (_gps.offRoute ||
-                  model.execution?.nextStop == 0 ||
-                  _gps.recalculating)
-                TextButton.icon(
-                  onPressed: _gps.canRecalculate ? _gps.recalculate : null,
-                  icon: const Icon(Icons.alt_route),
-                  label: Text(
-                    _gps.recalculating
-                        ? 'Calculando…'
-                        : 'Recalcular hasta próxima',
-                  ),
-                ),
-            ],
+    builder: (context, _) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_gps.estimate?.near == true)
+          const Text('Estás cerca. Confirma la llegada manualmente.'),
+        if (_gps.fresh && _gps.offRoute)
+          const Text('Posible desvío. Puedes recalcular desde Opciones.'),
+        if (_gps.message case final message?) Text(message),
+        if (_gps.routeError case final error?)
+          JourneyFeedback(error, isError: true),
+        if (_gps.alternative != null)
+          Text(
+            'Acceso recalculado para esta sesión.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-          if (_gps.alternative != null)
-            Text(
-              'Acceso recalculado solo para esta sesión. El plan guardado permanece intacto.',
-              style: Theme.of(context).textTheme.bodySmall,
+      ],
+    ),
+  );
+
+  Future<void> _weather() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JourneyWeatherView(
+          readStops: () => model.execution?.plan.stops ?? [],
+          readArrivals: () =>
+              model.execution?.estimatedArrivals(model.now) ?? [],
+          changes: model,
+          clock: () => model.now,
+          live: model.execution?.active == true,
+        ),
+      ),
+    );
+  }
+
+  Widget _options(JourneyExecution e, bool disabled) => ListenableBuilder(
+    listenable: Listenable.merge([_gps, _sharing]),
+    builder: (context, _) => PopupMenuButton<String>(
+      tooltip: 'Opciones del recorrido activo',
+      enabled: !disabled && !_sharing.saving,
+      onSelected: (action) async {
+        switch (action) {
+          case 'weather':
+            await _weather();
+          case 'share':
+            await _editSharing(e);
+          case 'location':
+            await _locationSharing(!_sharing.sharingLocation);
+          case 'gps':
+            _toggleGps();
+          case 'permissions':
+            showJourneyLocationNotice(
+              context,
+              _gps.accessIssue ?? JourneyGpsAccess.denied,
+            );
+          case 'recalculate':
+            await _gps.recalculate();
+          case 'skip':
+            if (e.nextStop != null) await _skip(e.nextStop!);
+          case 'cancel':
+            await _confirm('cancelar');
+          case 'refresh':
+            await model.load(id: e.id);
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: 'weather', child: Text('Clima por parada')),
+        const PopupMenuItem(
+          value: 'share',
+          child: Text('Compartir visitas comerciales'),
+        ),
+        if (e.active && _sharing.authorization?.active == true)
+          PopupMenuItem(
+            value: 'location',
+            child: Text(
+              _sharing.sharingLocation
+                  ? 'Dejar de compartir ubicación'
+                  : 'Compartir mi ubicación',
             ),
-        ],
-      );
-    },
+          ),
+        if (e.active)
+          PopupMenuItem(
+            value: 'gps',
+            child: Text(_gps.running ? 'Pausar GPS' : 'Activar GPS'),
+          ),
+        if (e.active && _gps.permissionRequired)
+          const PopupMenuItem(
+            value: 'permissions',
+            child: Text('Permisos de ubicación'),
+          ),
+        if (e.active &&
+            (_gps.offRoute || e.nextStop == 0 || _gps.recalculating))
+          PopupMenuItem(
+            value: 'recalculate',
+            enabled: _gps.canRecalculate,
+            child: Text(
+              _gps.recalculating ? 'Calculando…' : 'Recalcular hasta próxima',
+            ),
+          ),
+        if (e.active && e.nextStop != null)
+          const PopupMenuItem(value: 'skip', child: Text('Omitir parada')),
+        const PopupMenuItem(
+          value: 'refresh',
+          child: Text('Actualizar ejecución'),
+        ),
+        if (e.active)
+          const PopupMenuItem(
+            value: 'cancel',
+            child: Text(
+              'Cancelar recorrido',
+              style: TextStyle(color: AppColors.error),
+            ),
+          ),
+      ],
+    ),
   );
 
   Future<void> _confirm(String action) async {
@@ -337,54 +392,67 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
     }
   }
 
+  bool _inlineAction(double height) =>
+      height < 600 || MediaQuery.textScalerOf(context).scale(16) > 24;
+
   Widget _footer(JourneyExecution e, bool disabled) {
     final next = e.nextStop;
+    if (!e.active) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (e.active && next != null) ...[
+          if (next != null) ...[
             Text(
               'Próxima: ${String.fromCharCode(65 + next)} · ${e.plan.stops[next].name}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleSmall,
             ),
-            Wrap(
-              spacing: 8,
-              children: [
-                FilledButton(
-                  onPressed: disabled
-                      ? null
-                      : () => model.act(
-                          e.actualStops[next].state == 'en_visita'
-                              ? 'salir'
-                              : 'llegar',
-                          stop: next,
+            ListenableBuilder(
+              listenable: _gps,
+              builder: (context, _) {
+                final estimate = _gps.estimate;
+                final visiting = e.actualStops[next].state == 'en_visita';
+                final arrival = estimate == null
+                    ? e.estimatedArrivals(model.now)[next]
+                    : model.now.add(Duration(seconds: estimate.seconds.ceil()));
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (visiting)
+                      const Text('Visita en curso')
+                    else ...[
+                      if (estimate != null)
+                        Text(
+                          '${estimate.meters < 1000 ? '${estimate.meters.round()} m' : '${(estimate.meters / 1000).toStringAsFixed(1)} km'} · ≈ ${journeyDuration(estimate.seconds)} restantes',
                         ),
-                  child: Text(
-                    e.actualStops[next].state == 'en_visita'
-                        ? 'Registrar salida'
-                        : 'Registrar llegada',
-                  ),
-                ),
-                TextButton(
-                  onPressed: disabled ? null : () => _skip(next),
-                  child: const Text('Omitir parada'),
-                ),
-              ],
+                      Text('Llegada estimada: ${journeyTime(arrival)}'),
+                    ],
+                  ],
+                );
+              },
             ),
-          ] else if (e.active)
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: disabled
+                  ? null
+                  : () => model.act(
+                      e.actualStops[next].state == 'en_visita'
+                          ? 'salir'
+                          : 'llegar',
+                      stop: next,
+                    ),
+              child: Text(
+                e.actualStops[next].state == 'en_visita'
+                    ? 'Registrar salida'
+                    : 'Llegué',
+              ),
+            ),
+          ] else
             FilledButton(
               onPressed: disabled ? null : () => _confirm('finalizar'),
-              child: const Text('Finalizar recorrido'),
-            ),
-          if (e.active)
-            TextButton(
-              onPressed: disabled ? null : () => _confirm('cancelar'),
-              style: JourneyDesign.destructive,
-              child: const Text('Cancelar recorrido'),
+              child: const Text('Finalizar'),
             ),
         ],
       ),
@@ -432,23 +500,21 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   }
 
   Widget _sharingSummary() => ListenableBuilder(
-    listenable: _sharing,
+    listenable: Listenable.merge([_sharing, _gps]),
     builder: (context, _) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_sharing.authorization?.active == true)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Compartir ubicación con compradores'),
-            subtitle: const Text(
-              'Desactivado por defecto · solo esta ejecución',
-            ),
-            value: _sharing.sharingLocation,
-            onChanged: _sharing.saving || model.saving || model.uncertain
-                ? null
-                : _locationSharing,
+          AgroTag(
+            _sharing.sharingLocation
+                ? (_gps.fresh
+                      ? 'Ubicación compartida'
+                      : 'Ubicación autorizada · sin señal reciente')
+                : 'Visitas compartidas · ubicación privada',
+            multiline: true,
           ),
-        if (_sharing.error case final error?) Text(error),
+        if (_sharing.error case final error?)
+          JourneyFeedback(error, isError: true),
         if (_sharing.unavailable)
           const Text('Compartir visitas está pendiente de habilitación.'),
       ],
@@ -478,18 +544,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
             title: e.plan.title,
             backEnabled: !model.saving,
             onBack: () => Navigator.maybePop(context),
-            actions: [
-              IconButton(
-                tooltip: 'Compartir visitas comerciales',
-                onPressed: model.saving ? null : () => _editSharing(e),
-                icon: const Icon(Icons.share_outlined),
-              ),
-              IconButton(
-                tooltip: 'Actualizar ejecución',
-                onPressed: model.saving ? null : () => model.load(id: e.id),
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
+            actions: [_options(e, disabled)],
           ),
           body: SafeArea(
             top: false,
@@ -542,7 +597,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                   backgroundColor:
                                       i < e.actualStops.length &&
                                           e.actualStops[i].state == 'omitida'
-                                      ? Colors.grey
+                                      ? AppColors.textSecondary
                                       : AppColors.primary,
                                   child: Text(
                                     String.fromCharCode(65 + i),
@@ -613,9 +668,16 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                   AgroMapPanel(
                     controller: _panel,
                     title: 'Paradas · ${executionStateLabel(e.state)}',
-                    initialExtent: .5,
-                    footer: _footer(e, disabled),
+                    initialExtent:
+                        MediaQuery.textScalerOf(context).scale(16) > 24
+                        ? .5
+                        : .4,
+                    footer: _inlineAction(bounds.maxHeight)
+                        ? null
+                        : _footer(e, disabled),
                     slivers: [
+                      if (_inlineAction(bounds.maxHeight))
+                        SliverToBoxAdapter(child: _footer(e, disabled)),
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         sliver: SliverList.list(
@@ -630,18 +692,29 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                   ? 0
                                   : e.resolved / e.plan.stops.length,
                             ),
-                            Text('Inicio real: ${journeyTime(e.startedAt)}'),
-                            Text(
-                              'Completadas: ${e.actualStops.where((s) => s.state == 'completada').length} · omitidas: ${e.actualStops.where((s) => s.state == 'omitida').length}',
-                            ),
-                            Text(
-                              'Salida planificada: ${journeyTime(e.departure)} · fin planificado: ${journeyTime(e.end)}',
-                            ),
-                            Text(
-                              'Duración planificada: ${journeyDuration(e.plan.durationSeconds ?? 0)} · real: ${executionDuration(e.elapsed(model.now)?.inSeconds ?? 0)}',
-                            ),
-                            Text(
-                              '${e.finishedAt == null ? 'Fin estimado actualizado' : 'Fin real'}: ${journeyTime(e.estimatedEnd(model.now))}',
+                            ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: const Text('Resumen y tiempos'),
+                              children: [
+                                Text(
+                                  'Inicio real: ${journeyTime(e.startedAt)}',
+                                ),
+                                Text(
+                                  'Completadas: ${e.actualStops.where((s) => s.state == 'completada').length} · omitidas: ${e.actualStops.where((s) => s.state == 'omitida').length}',
+                                ),
+                                Text(
+                                  'Salida planificada: ${journeyTime(e.departure)} · fin planificado: ${journeyTime(e.end)}',
+                                ),
+                                Text(
+                                  'Duración planificada: ${journeyDuration(e.plan.durationSeconds ?? 0)} · real: ${executionDuration(e.elapsed(model.now)?.inSeconds ?? 0)}',
+                                ),
+                                Text(
+                                  '${e.finishedAt == null ? 'Fin estimado actualizado' : 'Fin real'}: ${journeyTime(e.estimatedEnd(model.now))}',
+                                ),
+                                const Text(
+                                  'Llegadas manuales. GPS solo en primer plano; estimaciones sin tráfico en vivo.',
+                                ),
+                              ],
                             ),
                             if (model.loading || model.saving)
                               const Text('Actualizando…'),
@@ -657,48 +730,41 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                 onPressed: model.saving ? null : model.retry,
                                 child: const Text('Reintentar la misma acción'),
                               ),
-                            Text(
-                              'Confirmaciones manuales. GPS privado con la aplicación en primer plano. Estimaciones aproximadas sin tráfico en vivo; el plan y su historial no se alteran.',
-                              style: Theme.of(context).textTheme.bodySmall,
+                            ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: const Text('Paradas y horarios'),
+                              children: [
+                                for (var i = 0; i < e.plan.stops.length; i++)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: CircleAvatar(
+                                      radius: 16,
+                                      child: Text(String.fromCharCode(65 + i)),
+                                    ),
+                                    title: Text(e.plan.stops[i].name),
+                                    subtitle: Text(
+                                      [
+                                        if (i < e.actualStops.length)
+                                          stopStateLabel(
+                                            e.actualStops[i].state,
+                                          ),
+                                        'Llegada planificada: ${journeyTime(e.plannedArrivals[i])}',
+                                        '${i < e.actualStops.length && e.actualStops[i].arrivedAt != null ? 'Llegada real' : 'Llegada estimada'}: ${journeyTime(arrivals[i])}',
+                                        if (i < e.actualStops.length &&
+                                            e.actualStops[i].departedAt != null)
+                                          'Salida real: ${journeyTime(e.actualStops[i].departedAt)}',
+                                        if (i < e.actualStops.length &&
+                                            e.actualStops[i].visitSeconds !=
+                                                null)
+                                          'Permanencia real: ${executionDuration(e.actualStops[i].visitSeconds!)}',
+                                        if (i < e.actualStops.length &&
+                                            e.actualStops[i].reason != null)
+                                          'Motivo: ${e.actualStops[i].reason}',
+                                      ].join('\n'),
+                                    ),
+                                  ),
+                              ],
                             ),
-                            JourneyWeatherButton(
-                              readStops: () =>
-                                  model.execution?.plan.stops ?? [],
-                              readArrivals: () =>
-                                  model.execution?.estimatedArrivals(
-                                    model.now,
-                                  ) ??
-                                  [],
-                              changes: model,
-                              clock: () => model.now,
-                              live: e.active,
-                            ),
-                            for (var i = 0; i < e.plan.stops.length; i++)
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: CircleAvatar(
-                                  radius: 16,
-                                  child: Text(String.fromCharCode(65 + i)),
-                                ),
-                                title: Text(e.plan.stops[i].name),
-                                subtitle: Text(
-                                  [
-                                    if (i < e.actualStops.length)
-                                      stopStateLabel(e.actualStops[i].state),
-                                    'Llegada planificada: ${journeyTime(e.plannedArrivals[i])}',
-                                    '${i < e.actualStops.length && e.actualStops[i].arrivedAt != null ? 'Llegada real' : 'Llegada estimada'}: ${journeyTime(arrivals[i])}',
-                                    if (i < e.actualStops.length &&
-                                        e.actualStops[i].departedAt != null)
-                                      'Salida real: ${journeyTime(e.actualStops[i].departedAt)}',
-                                    if (i < e.actualStops.length &&
-                                        e.actualStops[i].visitSeconds != null)
-                                      'Permanencia real: ${executionDuration(e.actualStops[i].visitSeconds!)}',
-                                    if (i < e.actualStops.length &&
-                                        e.actualStops[i].reason != null)
-                                      'Motivo: ${e.actualStops[i].reason}',
-                                  ].join('\n'),
-                                ),
-                              ),
                           ],
                         ),
                       ),

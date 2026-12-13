@@ -1,3 +1,5 @@
+import '../../../../core/widgets/agro_ui.dart';
+import '../../../../core/constants/app_colors.dart';
 import '../widgets/journey_design.dart';
 
 import 'package:flutter/material.dart';
@@ -129,6 +131,37 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
     }
   }
 
+  DateTime? _nextPreview() {
+    final now = DateTime.now().toUtc();
+    if (_kind == 'unico') {
+      final value = EcuadorClock.instant(_start, _time.hour, _time.minute);
+      return value.isAfter(now) ? value : null;
+    }
+    if (_days.isEmpty) return null;
+    final today = EcuadorClock.wall(now);
+    final day = DateTime.utc(today.year, today.month, today.day);
+    final start = DateTime.utc(_start.year, _start.month, _start.day);
+    final base = start.isAfter(day) ? start : day;
+    for (var i = 0; i < 8; i++) {
+      final date = base.add(Duration(days: i));
+      if (_end != null &&
+          date.isAfter(DateTime.utc(_end!.year, _end!.month, _end!.day))) {
+        return null;
+      }
+      final value = EcuadorClock.instant(date, _time.hour, _time.minute);
+      if (_days.contains(date.weekday) && value.isAfter(now)) return value;
+    }
+    return null;
+  }
+
+  String get _scheduleSummary => _kind == 'unico'
+      ? 'Una vez'
+      : (_days.toList()..sort())
+            .map(
+              (d) => ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'][d - 1],
+            )
+            .join(' · ');
+
   @override
   Widget build(BuildContext context) =>
       JourneyDesign(builder: _buildJourneyContent);
@@ -155,7 +188,30 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
-              const Text('Hora de Ecuador continental · America/Guayaquil'),
+              AgroPanel(
+                color: AppColors.primarySurface,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Próxima salida',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    Text(
+                      _nextPreview() == null
+                          ? 'Selecciona una fecha y días disponibles'
+                          : EcuadorClock.format(_nextPreview()),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    if (_scheduleSummary.isNotEmpty)
+                      Text('$_scheduleSummary · ${_time.format(context)}'),
+                    Text(
+                      'Hora de Ecuador continental · vista previa',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 16),
               Wrap(
                 spacing: 8,
@@ -199,6 +255,7 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
                 const Text('Repetir los días'),
                 Wrap(
                   spacing: 8,
+                  runSpacing: 8,
                   children: [
                     for (var i = 1; i <= 7; i++)
                       ChoiceChip(
@@ -238,9 +295,6 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
                 ),
               ],
               const SizedBox(height: 12),
-              const Text(
-                'Cada salida conserva una copia de las paradas y del cálculo guardado. Los cambios no alteran salidas anteriores.',
-              ),
               if (_validation ?? widget.model.error case final error?)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),

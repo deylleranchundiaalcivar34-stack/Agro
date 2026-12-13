@@ -157,6 +157,66 @@ Future<void> flush() async {
 }
 
 void main() {
+  testWidgets(
+    'compartición conserva aplicar y revocar con teclado y texto ampliado',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = _Repo()..owner = config(location: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(2),
+              viewInsets: const EdgeInsets.only(bottom: 260),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: JourneyShareForm(
+            execution: JourneyExecution.fromMap(fixture()),
+            repository: repo,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Aplicar autorización').hitTestable(), findsOneWidget);
+      expect(find.text('Dejar de compartir').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await repo.events.close();
+    },
+  );
+  testWidgets(
+    'dejar de compartir revoca visitas y ubicación con nombres incompletos',
+    (tester) async {
+      final repo = _Repo()..owner = config(location: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyShareForm(
+            execution: JourneyExecution.fromMap(fixture()),
+            repository: repo,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      expect(find.text('Dejar de compartir').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Dejar de compartir'));
+      await tester.pumpAndSettle();
+      expect(repo.savedActive, isFalse);
+      expect(repo.owner!.location, isFalse);
+      expect(repo.selected, config().selection);
+      expect(find.textContaining('Elige al menos un punto'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await repo.events.close();
+    },
+  );
   testWidgets('compartición conserva cambios al cancelar el regreso', (
     tester,
   ) async {

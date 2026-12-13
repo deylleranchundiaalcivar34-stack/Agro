@@ -1,3 +1,4 @@
+import 'journey_feedback.dart';
 import 'journey_design.dart';
 
 import 'dart:async';
@@ -142,70 +143,92 @@ class _JourneyWeatherViewState extends State<JourneyWeatherView>
       : w.code == 0
       ? Icons.wb_sunny_outlined
       : Icons.cloud_outlined;
-  Widget card(JourneyStopWeather r, int index) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${String.fromCharCode(65 + index)} · ${r.stop.name}',
-            style: Theme.of(context).textTheme.titleMedium,
+  Widget card(JourneyStopWeather r, int index) => Padding(
+    padding: const EdgeInsets.only(top: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${String.fromCharCode(65 + index)} · ${r.stop.name}',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        if (r.arrival != null)
+          Text('Llegada: ${EcuadorClock.format(r.arrival)} · Ecuador'),
+        if (r.weather case final w?) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                weatherIcon(w),
+                color: w.recommendations.isEmpty
+                    ? AppColors.primary
+                    : AppColors.warning,
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(weatherConditionLabel(w.code))),
+            ],
           ),
-          if (r.arrival != null)
-            Text('Llegada: ${EcuadorClock.format(r.arrival)} · Ecuador'),
-          if (r.weather case final w?) ...[
-            Row(
-              children: [
-                Icon(
-                  weatherIcon(w),
-                  color: w.recommendations.isEmpty
-                      ? AppColors.primary
-                      : AppColors.warning,
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Semantics(
+                label: 'Temperatura',
+                child: Text(
+                  '${w.temperature?.toStringAsFixed(1) ?? '—'} °C',
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
-                const SizedBox(width: 8),
-                Expanded(child: Text(weatherConditionLabel(w.code))),
-              ],
+              ),
+              Text('Lluvia: ${w.rainProbability?.round().toString() ?? '—'}%'),
+              Text('Viento: ${w.windKmh?.toStringAsFixed(1) ?? '—'} km/h'),
+            ],
+          ),
+          if (r.forecast != null)
+            Text(
+              'Consultado: ${EcuadorClock.format(r.forecast!.fetchedAt)} · Ecuador',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
-            Wrap(
-              spacing: 14,
-              runSpacing: 4,
-              children: [
-                Text(
-                  'Temperatura: ${w.temperature?.toStringAsFixed(1) ?? '—'} °C',
-                ),
-                Text(
-                  'Lluvia: ${w.rainProbability?.round().toString() ?? '—'}%',
-                ),
-                Text('Viento: ${w.windKmh?.toStringAsFixed(1) ?? '—'} km/h'),
-              ],
+          if (r.forecast?.stale(model.now) == true)
+            const JourneyFeedback(
+              'Dato guardado sin actualizar. No representa una consulta reciente.',
+              icon: Icons.info_outline,
             ),
-            Text('Referencia horaria: ${EcuadorClock.format(w.time)}'),
-            for (final advice in w.recommendations)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(advice),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Recomendaciones y detalles'),
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (w.recommendations.isEmpty)
+                      const Text(
+                        'Sin recomendaciones adicionales para esta hora.',
+                      ),
+                    for (final advice in w.recommendations)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(advice),
+                      ),
+                    Text('Referencia horaria: ${EcuadorClock.format(w.time)}'),
+                  ],
+                ),
               ),
-            if (r.forecast != null)
-              Text(
-                'Consultado: ${EcuadorClock.format(r.forecast!.fetchedAt)} · Ecuador',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            if (r.forecast?.stale(model.now) == true)
-              const Text(
-                'Dato guardado sin actualizar. No representa una consulta reciente.',
-                style: TextStyle(color: AppColors.warningText),
-              ),
-          ] else
-            Text(switch (r.status) {
-              JourneyWeatherStatus.missingTime => 'Asigna una salida y calcula la ruta para estimar esta llegada.',
-              JourneyWeatherStatus.outsideHorizon => 'Fecha fuera del horizonte disponible de hasta 16 días. Consulta más cerca de la salida.',
-              JourneyWeatherStatus.past =>
-                'Horario pasado: no se consulta el historial meteorológico.',
-              _ => model.loading ? 'Consultando pronóstico…' : 'Pronóstico no disponible para esta hora. Reintenta actualizar.',
-            }),
-        ],
-      ),
+            ],
+          ),
+        ] else
+          JourneyFeedback(switch (r.status) {
+            JourneyWeatherStatus.missingTime =>
+              'Asigna una salida y calcula la ruta para estimar esta llegada.',
+            JourneyWeatherStatus.outsideHorizon => 'Fecha fuera del horizonte disponible de hasta 16 días. Consulta más cerca de la salida.',
+            JourneyWeatherStatus.past =>
+              'Horario pasado: no se consulta el historial meteorológico.',
+            _ => model.loading ? 'Consultando pronóstico…' : 'Pronóstico no disponible para esta hora. Reintenta actualizar.',
+          }, icon: Icons.cloud_off_outlined),
+        const Divider(),
+      ],
     ),
   );
   @override
@@ -230,9 +253,7 @@ class _JourneyWeatherViewState extends State<JourneyWeatherView>
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
-              'Pronóstico horario orientativo, no una alerta oficial. Las recomendaciones generales deben adaptarse al producto.',
-            ),
+            const Text('Pronóstico orientativo; no es una alerta oficial.'),
             if (model.loading)
               const AgroBrandLoading('Consultando pronóstico…', compact: true),
             if (model.error != null)

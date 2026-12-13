@@ -127,6 +127,38 @@ class _Journeys extends ProducerJourneysRepository {
 
 void main() {
   testWidgets(
+    'todas las paradas resueltas dejan únicamente Finalizar como acción principal',
+    (tester) async {
+      final repo = _Repo()
+        ..row = fixture(
+          actual: [
+            for (var i = 0; i < 3; i++) {'orden': i, 'estado': 'completada'},
+          ],
+        );
+      final model = JourneyExecutionViewModel(repo);
+      await model.load();
+      await tester.pumpWidget(
+        MaterialApp(home: JourneyExecutionView(model: model, showTiles: false)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Finalizar'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Llegué'), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, 'Registrar salida'),
+        findsNothing,
+      );
+      await tester.tap(find.text('Finalizar'));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Finalizar recorrido?'), findsOneWidget);
+      await tester.tap(find.text('Volver'));
+      await tester.pumpAndSettle();
+      expect(repo.calls, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    },
+  );
+  testWidgets(
     'Mis recorridos recupera el activo y abre su ejecución sin crear otra',
     (tester) async {
       final repo = _Repo();
@@ -143,7 +175,7 @@ void main() {
       expect(find.text('Continuar: Ruta de prueba'), findsOneWidget);
       await tester.tap(find.text('Continuar: Ruta de prueba'));
       await tester.pumpAndSettle();
-      expect(find.text('Registrar llegada'), findsOneWidget);
+      expect(find.text('Llegué'), findsOneWidget);
       expect(repo.calls, isEmpty);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -312,10 +344,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Registrar llegada'));
+      await tester.tap(find.text('Llegué'));
       await tester.pumpAndSettle();
       expect(repo.calls.last['p_accion'], 'llegar');
       expect(find.text('Registrar salida'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Llegué'), findsNothing);
+      await tester.tap(find.byTooltip('Opciones del recorrido activo'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Cancelar recorrido'));
       await tester.pumpAndSettle();
       expect(find.text('¿Cancelar recorrido activo?'), findsOneWidget);

@@ -145,6 +145,12 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
     }
   }
 
+  Future<void> _stopSharing() async {
+    if (!ready || saving) return;
+    setState(() => active = false);
+    await _save();
+  }
+
   @override
   void dispose() {
     title.dispose();
@@ -169,91 +175,120 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
         backEnabled: !saving,
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+        child: Column(
           children: [
-            const Text(
-              'Privado por defecto. Elige solo lugares comerciales que autorices mostrar. No publiques nombres de clientes ni referencias personales.',
-            ),
-            if (loading) const AgroBrandLoading('Cargando…', compact: true),
-            if (error != null) JourneyFeedback(error!, isError: true),
-            if (error != null && ready)
-              TextButton(
-                onPressed: saving ? null : _load,
-                child: const Text('Actualizar autorización'),
-              ),
-            if (!ready && !loading)
-              TextButton(
-                onPressed: () {
-                  setState(() => loading = true);
-                  _load();
-                },
-                child: const Text('Reintentar'),
-              ),
-            TextField(
-              controller: title,
-              maxLength: 80,
-              enabled: ready && !saving,
-              decoration: const InputDecoration(labelText: 'Título público'),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Mostrar estas visitas a compradores'),
-              value: active,
-              onChanged: ready && !saving
-                  ? (v) => setState(() => active = v)
-                  : null,
-            ),
-            for (var i = 0; i < labels.length; i++)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    children: [
+            Expanded(
+              child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (loading)
+                    const AgroBrandLoading('Cargando…', compact: true),
+                  if (error != null) JourneyFeedback(error!, isError: true),
+                  if (error != null && ready)
+                    TextButton(
+                      onPressed: saving ? null : _load,
+                      child: const Text('Actualizar autorización'),
+                    ),
+                  if (!ready && !loading)
+                    TextButton(
+                      onPressed: _load,
+                      child: const Text('Reintentar'),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Compartir visitas comerciales'),
+                    subtitle: const Text(
+                      'Solo se muestran los puntos que selecciones.',
+                    ),
+                    value: active,
+                    onChanged: ready && !saving
+                        ? (v) => setState(() => active = v)
+                        : null,
+                  ),
+                  TextField(
+                    controller: title,
+                    maxLength: 80,
+                    enabled: ready && !saving,
+                    decoration: const InputDecoration(
+                      labelText: 'Título público',
+                      counterText: '',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Usa nombres comerciales, sin datos personales. Los nombres de esta lista son privados.',
+                  ),
+                  for (var i = 0; i < labels.length; i++) ...[
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(
+                        '${String.fromCharCode(65 + i)} · ${widget.execution.plan.stops[i].name}',
+                      ),
+                      value: selected[i],
+                      onChanged: ready && !saving
+                          ? (v) => setState(() => selected[i] = v == true)
+                          : null,
+                    ),
+                    if (selected[i]) ...[
+                      TextField(
+                        controller: labels[i],
+                        maxLength: 80,
+                        enabled: ready && !saving,
+                        decoration: const InputDecoration(
+                          labelText: 'Nombre comercial visible',
+                          hintText: 'Ej. Mercado municipal',
+                          counterText: '',
+                        ),
+                      ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          '${String.fromCharCode(65 + i)} · ${widget.execution.plan.stops[i].name}',
-                        ),
-                        subtitle: const Text(
-                          'Nombre privado: solo tú lo ves aquí',
-                        ),
-                        value: selected[i],
+                        title: const Text('Mostrar horario estimado'),
+                        value: times[i],
                         onChanged: ready && !saving
-                            ? (v) => setState(() => selected[i] = v == true)
+                            ? (v) => setState(() => times[i] = v == true)
                             : null,
                       ),
-                      if (selected[i]) ...[
-                        TextField(
-                          controller: labels[i],
-                          maxLength: 80,
-                          enabled: !saving,
-                          decoration: const InputDecoration(
-                            labelText: 'Nombre comercial visible',
-                            hintText: 'Ej. Mercado municipal',
-                          ),
-                        ),
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text(
-                            'Mostrar horario estimado de esta visita',
-                          ),
-                          value: times[i],
-                          onChanged: saving
-                              ? null
-                              : (v) => setState(() => times[i] = v == true),
-                        ),
-                      ],
                     ],
+                    if (i < labels.length - 1) const Divider(),
+                  ],
+                  const SizedBox(height: 16),
+                  Text(
+                    'Ubicación en vivo',
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
-                ),
+                  Text(
+                    authorization?.location == true
+                        ? 'Autorizada para esta ejecución, solo en primer plano.'
+                        : 'No autorizada. Se activa por separado desde las opciones del recorrido activo.',
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'No se publica el trazado completo ni los puntos no seleccionados.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ),
-            const Text(
-              'No se comparte el trazado completo ni puntos no seleccionados. La ubicación en vivo se autoriza por separado durante una ejecución activa.',
             ),
-            FilledButton(
-              onPressed: ready && !saving ? _save : null,
-              child: Text(saving ? 'Guardando…' : 'Aplicar autorización'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton(
+                    onPressed: ready && !saving ? _save : null,
+                    child: Text(saving ? 'Guardando…' : 'Aplicar autorización'),
+                  ),
+                  if (authorization?.active == true)
+                    TextButton.icon(
+                      onPressed: ready && !saving ? _stopSharing : null,
+                      icon: const Icon(Icons.visibility_off_outlined),
+                      label: const Text('Dejar de compartir'),
+                    ),
+                ],
+              ),
             ),
           ],
         ),
