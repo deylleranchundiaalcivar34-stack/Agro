@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../widgets/journey_calculation_summary.dart';
+import '../widgets/journey_weather_button.dart';
 import '../../data/repositories/journey_route_repository.dart';
 import '../../data/models/journey_schedule.dart';
 import '../widgets/journey_stop_tile.dart';
@@ -823,6 +824,14 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                           JourneyCalculationSummary(
                             model: _model,
                             onDeparture: _departure,
+                          ),
+                          JourneyWeatherButton(
+                            readStops: () => _model.stops,
+                            readArrivals: () => [
+                              for (var i = 0; i < _model.stops.length; i++)
+                                _model.arrivalAt(i),
+                            ],
+                            changes: _model,
                           ),
                           const SizedBox(height: 8),
                           FilledButton.icon(

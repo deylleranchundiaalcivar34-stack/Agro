@@ -73,6 +73,28 @@ class ProducerJourney {
   }
 }
 
+List<DateTime?> plannedJourneyArrivals(
+  List<JourneyStop> stops,
+  JourneyCalculation? calculation,
+  DateTime? departure,
+) {
+  if (departure == null ||
+      calculation == null ||
+      calculation.legs.length != stops.length - 1) {
+    return List.filled(stops.length, null);
+  }
+  var seconds = 0.0;
+  final arrivals = <DateTime?>[];
+  for (var i = 0; i < stops.length; i++) {
+    if (i > 0) seconds += calculation.legs[i - 1].durationSeconds;
+    if (i > 1) seconds += stops[i - 1].visitMinutes * 60;
+    arrivals.add(
+      departure.add(Duration(milliseconds: (seconds * 1000).round())),
+    );
+  }
+  return arrivals;
+}
+
 class JourneyDraft {
   const JourneyDraft({
     required this.title,

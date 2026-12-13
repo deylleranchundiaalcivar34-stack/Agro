@@ -1,6 +1,7 @@
 import '../../data/models/journey_schedule.dart';
 import '../../data/repositories/journey_schedule_repository.dart';
 import '../viewmodels/journey_schedules_viewmodel.dart';
+import '../widgets/journey_weather_button.dart';
 import 'journey_schedule_form.dart';
 import 'journey_execution_view.dart';
 import '../viewmodels/journey_execution_viewmodel.dart';
@@ -240,6 +241,15 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   .join(' · '),
             ),
           Text(EcuadorClock.format(s.next)),
+          if (s.plan != null)
+            JourneyWeatherButton(
+              readStops: () => s.plan!.stops,
+              readArrivals: () => plannedJourneyArrivals(
+                s.plan!.stops,
+                s.plan!.calculation,
+                s.next,
+              ),
+            ),
           Wrap(
             spacing: 8,
             children: [
@@ -505,6 +515,11 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                 : () => _schedule(j),
             icon: const Icon(Icons.event_available_outlined),
             label: const Text('Programar salida'),
+          ),
+          JourneyWeatherButton(
+            readStops: () => j.stops,
+            readArrivals: () =>
+                plannedJourneyArrivals(j.stops, j.calculation, j.departure),
           ),
           if (j.calculation == null)
             const Text('Calcula y guarda la ruta para programar sus horarios.'),

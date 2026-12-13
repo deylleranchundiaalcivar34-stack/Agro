@@ -37,13 +37,7 @@ class JourneyPlannerViewModel extends ChangeNotifier {
       ? null
       : calculation!.route.durationSeconds.round() + visitSeconds;
   DateTime? arrivalAt(int index) {
-    if (departure == null || calculation == null) return null;
-    var seconds = 0.0;
-    for (var i = 0; i < index; i++) {
-      if (i > 0) seconds += _stops[i].visitMinutes * 60;
-      seconds += calculation!.legs[i].durationSeconds;
-    }
-    return departure!.add(Duration(milliseconds: (seconds * 1000).round()));
+    return plannedJourneyArrivals(_stops, calculation, departure)[index];
   }
 
   Future<void> calculate(JourneyRouteRepository repository) async {

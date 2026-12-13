@@ -11,6 +11,7 @@ import '../../../map/presentation/widgets/map_attribution.dart';
 import '../../data/models/journey_schedule.dart';
 import '../viewmodels/journey_execution_viewmodel.dart';
 import '../widgets/journey_calculation_summary.dart';
+import '../widgets/journey_weather_button.dart';
 import '../widgets/journey_gps_layer.dart';
 import '../viewmodels/journey_tracking_viewmodel.dart';
 import '../../../../core/widgets/permission_notice.dart';
@@ -619,6 +620,15 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                           const Text(
                             'Confirmaciones manuales. GPS privado solo con esta pantalla abierta. Estimaciones aproximadas sin tráfico en vivo; el plan y su historial no se alteran.',
                             style: TextStyle(fontSize: 12),
+                          ),
+                          JourneyWeatherButton(
+                            readStops: () => model.execution?.plan.stops ?? [],
+                            readArrivals: () =>
+                                model.execution?.estimatedArrivals(model.now) ??
+                                [],
+                            changes: model,
+                            clock: () => model.now,
+                            live: e.active,
                           ),
                           for (var i = 0; i < e.plan.stops.length; i++)
                             ListTile(
