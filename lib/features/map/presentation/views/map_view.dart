@@ -213,6 +213,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   final _routes = RoutePreviewRepository();
   final _searchController = TextEditingController();
   MapCamera? _mapCamera;
+  Object? _surfaceKey;
+  Widget? _mapSurface;
+  bool _userMovedMap = false;
   int _clusterZoomLevel = 8;
   late final _producerData = MapProducersViewModel(
     locations: _locations,
@@ -446,7 +449,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       }
       final point = LatLng(position.latitude, position.longitude);
       setState(() => _position = point);
-      _moveAbovePanel(point, 12);
+      if (userRequested || !_userMovedMap) _moveAbovePanel(point, 12);
     } catch (_) {
       if (userRequested) _notice('No se pudo obtener tu ubicación.');
     } finally {
@@ -874,7 +877,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                 shape: const CircleBorder(
                   side: BorderSide(color: AppColors.primarySurface, width: 2),
                 ),
-                elevation: 3,
+                elevation: 1,
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () => _showProducer(entry),
@@ -902,7 +905,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
               shape: const CircleBorder(
                 side: BorderSide(color: AppColors.surface, width: 3),
               ),
-              elevation: 3,
+              elevation: 1,
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: () => _showProducerCluster(cluster),
@@ -984,7 +987,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       zoom,
       offset: Offset(
         0,
-        -_controller.camera.nonRotatedSize.y * AgroMapPanel.maximum / 2,
+        -_controller.camera.nonRotatedSize.y *
+            (_mapPanel.isAttached ? _mapPanel.size : .28) /
+            2,
       ),
     );
   }
@@ -992,6 +997,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   Widget _buildMapPanel(
     List<ProducerMapEntry> visible, {
     required bool canPlan,
+    required bool isBuyer,
   }) {
     final route = _activeRoute;
     final routesTab = canPlan && _routesTab;
@@ -1004,25 +1010,6 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           ? 'Detalles de la ruta'
           : 'Explorar mapa',
       slivers: [
-        if (!widget.preview &&
-            context.select<AuthViewModel?, bool>(
-              (auth) => auth?.selectedRole == UserRole.buyer,
-            ))
-          SliverToBoxAdapter(
-            child: ListTile(
-              leading: const Icon(Icons.route_outlined),
-              title: const Text('Recorridos compartidos'),
-              subtitle: const Text('Próximas visitas comerciales'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      SharedJourneysView(showTiles: widget.showTiles),
-                ),
-              ),
-            ),
-          ),
         if (route != null)
           SliverToBoxAdapter(
             child: Padding(
@@ -1048,29 +1035,35 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
               child: Row(
                 children: [
                   Expanded(
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        backgroundColor: !routesTab
-                            ? AppColors.primarySurface
-                            : null,
+                    child: Semantics(
+                      selected: !routesTab,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          backgroundColor: !routesTab
+                              ? AppColors.primarySurface
+                              : null,
+                        ),
+                        onPressed: () => setState(() => _routesTab = false),
+                        icon: const Icon(Icons.agriculture_outlined),
+                        label: const Text('Productores'),
                       ),
-                      onPressed: () => setState(() => _routesTab = false),
-                      icon: const Icon(Icons.agriculture_outlined),
-                      label: const Text('Productores'),
                     ),
                   ),
                   if (canPlan) ...[
                     const SizedBox(width: 8),
                     Expanded(
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                          backgroundColor: routesTab
-                              ? AppColors.primarySurface
-                              : null,
+                      child: Semantics(
+                        selected: routesTab,
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            backgroundColor: routesTab
+                                ? AppColors.primarySurface
+                                : null,
+                          ),
+                          onPressed: () => setState(() => _routesTab = true),
+                          icon: const Icon(Icons.route_outlined),
+                          label: const Text('Recorridos'),
                         ),
-                        onPressed: () => setState(() => _routesTab = true),
-                        icon: const Icon(Icons.route_outlined),
-                        label: const Text('Recorridos'),
                       ),
                     ),
                   ],
@@ -1105,16 +1098,24 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push(AppRoutes.producerRoutes),
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    'Tus puntos y planes son privados.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
               ],
             )
           else ...[
+            if (isBuyer)
+              SliverToBoxAdapter(
+                child: ListTile(
+                  leading: const Icon(Icons.route_outlined),
+                  title: const Text('Recorridos compartidos'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          SharedJourneysView(showTiles: widget.showTiles),
+                    ),
+                  ),
+                ),
+              ),
             if (status != null)
               SliverToBoxAdapter(
                 child: Padding(
@@ -1129,7 +1130,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                   vertical: 8,
                 ),
                 child: Text(
-                  '${visible.length} productores${_position == null ? '' : ' cerca de ti'}',
+                  'Productores · ${visible.length}',
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
@@ -1142,8 +1143,8 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                     children: [
                       Text(
                         _entries.isEmpty
-                            ? 'Aún no hay productores con zona pública y productos disponibles.'
-                            : 'No encontramos resultados. Cambia la búsqueda o los filtros.',
+                            ? 'Aún no hay productores disponibles.'
+                            : 'Sin resultados. Prueba otros filtros.',
                       ),
                       if (_query.isNotEmpty || _filters != defaultMapFilters)
                         TextButton(
@@ -1162,30 +1163,18 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
               itemCount: visible.length,
               itemBuilder: (context, index) {
                 final entry = visible[index];
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  child: AgroPanel(
-                    padding: EdgeInsets.zero,
-                    color: AppColors.background,
-                    child: ListTile(
-                      leading: const Icon(
-                        Icons.agriculture_outlined,
-                        color: AppColors.primary,
-                      ),
-                      title: Text(
-                        entry.location.alias,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        '${entry.location.placeName} · ${entry.products.length} productos',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _showProducer(entry),
-                    ),
+                return ListTile(
+                  leading: const Icon(
+                    Icons.agriculture_outlined,
+                    color: AppColors.primary,
                   ),
+                  title: Text(entry.location.alias),
+                  subtitle: Text(
+                    '${entry.location.placeName} · ${entry.products.length} '
+                    '${entry.products.length == 1 ? 'producto' : 'productos'}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _showProducer(entry),
                 );
               },
             ),
@@ -1232,112 +1221,98 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     }
     final hasError = dataError != null || tileError;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Material(
-        color: AppColors.surface,
-        shape: AgroUi.panelShape,
-        elevation: 1,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: hasError
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.cloud_off_outlined,
-                          color: AppColors.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            tileError
-                                ? 'No se pudo completar el mapa de OpenStreetMap.'
-                                : '$dataError${_entries.isEmpty ? "" : " Se conservan los datos anteriores."}',
-                          ),
-                        ),
-                      ],
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () {
-                          if (tileError) _retryTiles();
-                          if (dataError != null) unawaited(_load(force: true));
-                        },
-                        child: const Text('Reintentar'),
-                      ),
-                    ),
-                  ],
-                )
-              : AgroBrandLoading(
-                  _tiles == _MapTiles.loading
-                      ? 'Cargando mapa base…'
-                      : 'Cargando productores…',
-                  compact: true,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: hasError
+          ? Row(
+              children: [
+                const Icon(Icons.cloud_off_outlined, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tileError
+                        ? 'No se pudo cargar el mapa.'
+                        : '$dataError${_entries.isEmpty ? "" : " Se conservan los datos anteriores."}',
+                  ),
                 ),
-        ),
-      ),
+                IconButton(
+                  tooltip: 'Reintentar',
+                  onPressed: () {
+                    if (tileError) _retryTiles();
+                    if (dataError != null) unawaited(_load(force: true));
+                  },
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
+            )
+          : AgroBrandLoading(
+              _tiles == _MapTiles.loading
+                  ? 'Cargando mapa base…'
+                  : 'Cargando productores…',
+              compact: true,
+            ),
     );
   }
 
   Widget _buildMapControls() {
     final hasFilters = _filters != defaultMapFilters;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        if (_showSearch) ...[
-          Expanded(
-            child: TextField(
-              controller: _searchController,
-              onChanged: (v) => setState(() => _query = v),
-              textInputAction: TextInputAction.search,
-              decoration: AgroUi.search(
-                'Producto, productor o sector',
-                action: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Limpiar búsqueda',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _query = '');
-                        },
-                        icon: const Icon(Icons.clear),
-                      ),
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(24),
+      elevation: 1,
+      child: Row(
+        mainAxisSize: _showSearch ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          if (_showSearch) ...[
+            Expanded(
+              child: TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _query = v),
+                textInputAction: TextInputAction.search,
+                decoration: AgroUi.search(
+                  'Producto, productor o sector',
+                  action: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Limpiar búsqueda',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: const Icon(Icons.clear),
+                        ),
+                ),
               ),
             ),
+            IconButton(
+              tooltip: 'Ocultar buscador',
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                setState(() => _showSearch = false);
+              },
+              icon: const Icon(Icons.close),
+            ),
+          ] else
+            IconButton(
+              tooltip: 'Buscar en el mapa',
+              onPressed: () => setState(() => _showSearch = true),
+              icon: Icon(_query.isEmpty ? Icons.search : Icons.search_rounded),
+            ),
+          IconButton(
+            tooltip: 'Filtrar productores',
+            onPressed: _showFilters,
+            style: IconButton.styleFrom(
+              backgroundColor: hasFilters
+                  ? AppColors.primaryDark
+                  : AppColors.primarySurface,
+              foregroundColor: hasFilters
+                  ? AppColors.surface
+                  : AppColors.primaryDark,
+            ),
+            icon: const Icon(Icons.tune_rounded),
           ),
-          IconButton.filledTonal(
-            tooltip: 'Ocultar buscador',
-            onPressed: () {
-              FocusScope.of(context).unfocus();
-              setState(() => _showSearch = false);
-            },
-            icon: const Icon(Icons.close),
-          ),
-        ] else
-          IconButton.filledTonal(
-            tooltip: 'Buscar en el mapa',
-            onPressed: () => setState(() => _showSearch = true),
-            icon: Icon(_query.isEmpty ? Icons.search : Icons.search_rounded),
-          ),
-        const SizedBox(width: 8),
-        IconButton.filledTonal(
-          tooltip: 'Filtrar productores',
-          onPressed: _showFilters,
-          style: IconButton.styleFrom(
-            backgroundColor: hasFilters
-                ? AppColors.primaryDark
-                : AppColors.primarySurface,
-            foregroundColor: hasFilters
-                ? AppColors.surface
-                : AppColors.primaryDark,
-          ),
-          icon: const Icon(Icons.tune_rounded),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1353,19 +1328,156 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     child: Semantics(
       label: label,
       child: Material(
-        elevation: 3,
-        color: color,
-        shape: const CircleBorder(
-          side: BorderSide(color: AppColors.surface, width: 3),
+        elevation: 1,
+        color: color == AppColors.info ? color.withValues(alpha: .16) : color,
+        shape: CircleBorder(
+          side: color == AppColors.info
+              ? BorderSide.none
+              : const BorderSide(color: AppColors.surface, width: 3),
         ),
-        child: Icon(icon, color: AppColors.surface, size: 19),
+        child: color == AppColors.info
+            ? Center(
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.info,
+                    border: Border.all(color: AppColors.surface, width: 3),
+                  ),
+                ),
+              )
+            : Icon(icon, color: AppColors.surface, size: 19),
       ),
     ),
   );
 
+  Widget _buildCartography(
+    List<ProducerMapEntry> visible,
+    RoutePreview? route,
+  ) {
+    final key = (
+      _entries,
+      _query,
+      _filters,
+      _position,
+      route,
+      _tileAttempt,
+      _clusterZoomLevel,
+      _mapCamera == null,
+      widget.showTiles,
+      Theme.of(context),
+      MediaQuery.textScalerOf(context),
+    );
+    // Panel and search visibility do not change cartography or its camera.
+    if (_surfaceKey == key && _mapSurface != null) return _mapSurface!;
+    _surfaceKey = key;
+    return _mapSurface = FlutterMap(
+      mapController: _controller,
+      options: MapOptions(
+        initialCenter: LatLng(-1.67, -78.65),
+        initialZoom: 8,
+        onMapReady: () {
+          if (!mounted) return;
+          final camera = _controller.camera;
+          setState(() {
+            _mapCamera = camera;
+            _clusterZoomLevel = camera.zoom.floor();
+          });
+          _load();
+          if (_mapIsActive) unawaited(_refreshNearby());
+        },
+        onPositionChanged: (camera, hasGesture) {
+          if (hasGesture) _userMovedMap = true;
+          final zoomLevel = camera.zoom.floor();
+          if (_mapCamera == null || zoomLevel != _clusterZoomLevel) {
+            setState(() {
+              _mapCamera = camera;
+              _clusterZoomLevel = zoomLevel;
+            });
+          } else {
+            // Panning translates every marker equally; cluster membership
+            // changes only with zoom, so avoid rebuilding on every drag.
+            _mapCamera = camera;
+          }
+        },
+      ),
+      children: [
+        if (widget.showTiles)
+          TileLayer(
+            key: ValueKey(_tileAttempt),
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'com.agro.app.proyecto_agro',
+            tileProvider: _tileProvider,
+            tileDisplay: const TileDisplay.instantaneous(),
+            tileBuilder: _observeTile,
+            errorTileCallback: (_, _, _) => _scheduleTileCheck(),
+            evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+          ),
+        if (_position != null && route == null)
+          CircleLayer(
+            circles: [
+              CircleMarker(
+                point: _position!,
+                radius: _filters.radiusKm * 1000,
+                useRadiusInMeter: true,
+                color: AppColors.primary.withValues(alpha: .06),
+                borderColor: AppColors.primary.withValues(alpha: .42),
+                borderStrokeWidth: 1.5,
+              ),
+            ],
+          ),
+        if (route != null)
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: route.points,
+                strokeWidth: 4.5,
+                color: AppColors.primaryDark,
+                borderStrokeWidth: 2.5,
+                borderColor: AppColors.surface,
+              ),
+            ],
+          ),
+        MarkerLayer(
+          markers: [
+            if (route == null) ...[
+              ..._producerMarkers(visible),
+              if (_position case final position?)
+                _mapPoint(
+                  position,
+                  label: 'Tu ubicación',
+                  icon: Icons.my_location_rounded,
+                  color: AppColors.info,
+                ),
+            ] else if (route.points.isNotEmpty) ...[
+              _mapPoint(
+                route.points.first,
+                label: 'Origen de la ruta',
+                icon: Icons.my_location_rounded,
+                color: AppColors.info,
+              ),
+              _mapPoint(
+                route.points.last,
+                label: 'Destino de la ruta',
+                icon: Icons.flag_rounded,
+                color: AppColors.primaryDark,
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _buildMap(BuildContext context, double height) {
     final visible = _visible;
     final route = _activeRoute;
+    final isBuyer =
+        !widget.preview &&
+        context.select<AuthViewModel?, bool>(
+          (auth) => auth?.selectedRole == UserRole.buyer,
+        );
     final canPlan =
         !widget.preview &&
         context.select<AuthViewModel?, bool>(
@@ -1375,106 +1487,18 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
         );
     return Stack(
       children: [
-        FlutterMap(
-          mapController: _controller,
-          options: MapOptions(
-            initialCenter: LatLng(-1.67, -78.65),
-            initialZoom: 8,
-            onMapReady: () {
-              if (!mounted) return;
-              final camera = _controller.camera;
-              setState(() {
-                _mapCamera = camera;
-                _clusterZoomLevel = camera.zoom.floor();
-              });
-              _load();
-              if (_mapIsActive) unawaited(_refreshNearby());
-            },
-            onPositionChanged: (camera, _) {
-              final zoomLevel = camera.zoom.floor();
-              if (_mapCamera == null || zoomLevel != _clusterZoomLevel) {
-                setState(() {
-                  _mapCamera = camera;
-                  _clusterZoomLevel = zoomLevel;
-                });
-              } else {
-                // Panning translates every marker equally; cluster membership
-                // changes only with zoom, so avoid rebuilding on every drag.
-                _mapCamera = camera;
-              }
-            },
-          ),
-          children: [
-            if (widget.showTiles)
-              TileLayer(
-                key: ValueKey(_tileAttempt),
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.agro.app.proyecto_agro',
-                tileProvider: _tileProvider,
-                tileDisplay: const TileDisplay.instantaneous(),
-                tileBuilder: _observeTile,
-                errorTileCallback: (_, _, _) => _scheduleTileCheck(),
-                evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
-              ),
-            if (_position != null && route == null)
-              CircleLayer(
-                circles: [
-                  CircleMarker(
-                    point: _position!,
-                    radius: _filters.radiusKm * 1000,
-                    useRadiusInMeter: true,
-                    color: AppColors.primary.withValues(alpha: .06),
-                    borderColor: AppColors.primary.withValues(alpha: .42),
-                    borderStrokeWidth: 1.5,
-                  ),
-                ],
-              ),
-            if (route != null)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: route.points,
-                    strokeWidth: 4.5,
-                    color: AppColors.primaryDark,
-                    borderStrokeWidth: 2.5,
-                    borderColor: AppColors.surface,
-                  ),
-                ],
-              ),
-            MarkerLayer(
-              markers: [
-                if (route == null) ...[
-                  ..._producerMarkers(visible),
-                  if (_position case final position?)
-                    _mapPoint(
-                      position,
-                      label: 'Tu ubicación',
-                      icon: Icons.my_location_rounded,
-                      color: AppColors.info,
-                    ),
-                ] else if (route.points.isNotEmpty) ...[
-                  _mapPoint(
-                    route.points.first,
-                    label: 'Origen de la ruta',
-                    icon: Icons.my_location_rounded,
-                    color: AppColors.info,
-                  ),
-                  _mapPoint(
-                    route.points.last,
-                    label: 'Destino de la ruta',
-                    icon: Icons.flag_rounded,
-                    color: AppColors.primaryDark,
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
+        _buildCartography(visible, route),
         Positioned(
           top: 8,
           left: AgroUi.inset,
           right: AgroUi.inset,
-          child: SafeArea(bottom: false, child: _buildMapControls()),
+          child: SafeArea(
+            bottom: false,
+            child: Align(
+              alignment: Alignment.topRight,
+              child: _buildMapControls(),
+            ),
+          ),
         ),
         AnimatedBuilder(
           animation: _mapPanel,
@@ -1491,20 +1515,23 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
               right: 12,
               bottom:
                   8 + height * (_mapPanel.isAttached ? _mapPanel.size : .28),
-              child: FloatingActionButton.small(
-                heroTag: 'map-locate-button',
+              child: IconButton.filled(
                 tooltip: _locationAllowed
                     ? 'Centrar mi ubicación'
                     : 'Buscar cerca de mí',
-                backgroundColor: AppColors.surface,
-                foregroundColor: AppColors.primary,
-                elevation: 1,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  backgroundColor: AppColors.surface,
+                  foregroundColor: _locationAllowed
+                      ? AppColors.info
+                      : AppColors.primary,
+                ),
                 onPressed: () => _refreshNearby(userRequested: true),
-                child: const Icon(Icons.my_location_rounded),
+                icon: const Icon(Icons.my_location_rounded),
               ),
             ),
           ),
-        _buildMapPanel(visible, canPlan: canPlan),
+        _buildMapPanel(visible, canPlan: canPlan, isBuyer: isBuyer),
       ],
     );
   }

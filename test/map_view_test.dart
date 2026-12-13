@@ -53,9 +53,10 @@ class _NoSession extends SupabaseService {
 }
 
 class _TestLocation extends GeolocatorPlatform {
-  _TestLocation(this.permission);
+  _TestLocation(this.permission, {this.pending});
 
   final LocationPermission permission;
+  final Completer<Position>? pending;
   int reads = 0;
   int checks = 0;
   int requests = 0;
@@ -82,6 +83,7 @@ class _TestLocation extends GeolocatorPlatform {
   }) async {
     reads++;
     readAccuracies.add(locationSettings?.accuracy);
+    if (pending != null) return pending!.future;
     return Position(
       latitude: -1.67,
       longitude: -78.65,
@@ -151,6 +153,116 @@ void main() {
         categoryName: 'Hortalizas',
         phaseName: 'Preventa',
       );
+
+  for (final role in [UserRole.buyer, UserRole.producer]) {
+    testWidgets('mapa compacto y cámara estable para ${role.name}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final previous = GeolocatorPlatform.instance;
+      GeolocatorPlatform.instance = _TestLocation(LocationPermission.denied);
+      addTearDown(() => GeolocatorPlatform.instance = previous);
+      final service = _NoSession();
+      final auth = AuthViewModel(
+        supabaseService: service,
+        profileRepository: ProfileRepository(supabaseService: service),
+      )..setRole(role);
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: auth,
+          child: MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                textScaler: TextScaler.linear(2),
+                disableAnimations: true,
+              ),
+              child: MapView(
+                showTiles: false,
+                locationRepository: _EmptyLocations(Future.value([zone])),
+                productsRepository: _TestProducts([product('p1')]),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<FlutterMap>(find.byType(FlutterMap))
+          .mapController!;
+      controller.move(const LatLng(-2, -79), 10);
+      await tester.pumpAndSettle();
+      final surface = tester.widget<FlutterMap>(find.byType(FlutterMap));
+      final sheet = tester.widget<DraggableScrollableSheet>(
+        find.byType(DraggableScrollableSheet),
+      );
+      expect(sheet.maxChildSize, .5);
+      sheet.controller!.jumpTo(.5);
+      await tester.pumpAndSettle();
+      if (role == UserRole.producer) {
+        await tester.tap(find.text('Recorridos'));
+        await tester.pumpAndSettle();
+        expect(find.text('Guardar punto frecuente'), findsOneWidget);
+        expect(find.text('Recorridos compartidos'), findsNothing);
+        await tester.tap(find.text('Productores'));
+        await tester.pumpAndSettle();
+      } else {
+        expect(find.text('Recorridos'), findsNothing);
+        expect(find.text('Recorridos compartidos'), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip('Buscar en el mapa'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Ocultar buscador'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FlutterMap>(find.byType(FlutterMap)), same(surface));
+      expect(controller.camera.center.latitude, closeTo(-2, .001));
+      expect(controller.camera.zoom, 10);
+      expect(find.text('© OpenStreetMap'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('una lectura GPS tardía no interrumpe la exploración del mapa', (
+    tester,
+  ) async {
+    final previous = GeolocatorPlatform.instance;
+    final pending = Completer<Position>();
+    final gps = _TestLocation(LocationPermission.whileInUse, pending: pending);
+    GeolocatorPlatform.instance = gps;
+    addTearDown(() => GeolocatorPlatform.instance = previous);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MapView(
+          showTiles: false,
+          locationRepository: _EmptyLocations(),
+          productsRepository: _TestProducts(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(gps.reads, 1);
+    final map = tester.widget<FlutterMap>(find.byType(FlutterMap));
+    final controller = map.mapController!;
+    await tester.drag(find.byType(FlutterMap), const Offset(80, 0));
+    await tester.pumpAndSettle();
+    final explored = controller.camera.center;
+    pending.complete(
+      await _TestLocation(LocationPermission.whileInUse).getCurrentPosition(),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.camera.center, explored);
+    expect(find.bySemanticsLabel('Tu ubicación'), findsOneWidget);
+    await tester.tap(find.byTooltip('Centrar mi ubicación'));
+    await tester.pumpAndSettle();
+    expect(controller.camera.zoom, 12);
+    expect(controller.camera.center.longitude, closeTo(-78.65, .001));
+    expect(gps.reads, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   test('map entries require a voluntary zone and an available product', () {
     expect(ProducerMapEntry.fromData([zone], [product('p2')]), isEmpty);
@@ -235,9 +347,17 @@ void main() {
         allowed ? findsNothing : findsOneWidget,
       );
       expect(
-        find.text('Productores cerca de ti'),
+        find.bySemanticsLabel('Tu ubicación'),
         allowed ? findsOneWidget : findsNothing,
       );
+      if (allowed) {
+        final camera = tester
+            .widget<FlutterMap>(find.byType(FlutterMap))
+            .mapController!
+            .camera;
+        expect(camera.zoom, 12);
+        expect(camera.center.longitude, closeTo(-78.65, .001));
+      }
     });
   }
 
@@ -348,7 +468,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Aun no hay productores'), findsOneWidget);
+    expect(find.text('Aún no hay productores disponibles.'), findsOneWidget);
     expect(find.byIcon(Icons.agriculture), findsNothing);
   });
 
@@ -375,7 +495,7 @@ void main() {
     locations.complete([]);
     await tester.pump();
     expect(find.byType(AgroBrandLoading), findsNothing);
-    expect(find.textContaining('Aun no hay productores'), findsOneWidget);
+    expect(find.text('Aún no hay productores disponibles.'), findsOneWidget);
   });
 
   testWidgets(
@@ -438,12 +558,9 @@ void main() {
       failed.completeError(StateError('Tile unavailable'));
       await tester.pumpAndSettle();
       expect(find.byType(FlutterMap), findsOneWidget);
-      expect(
-        find.text('No se pudo completar el mapa de OpenStreetMap.'),
-        findsOneWidget,
-      );
+      expect(find.text('No se pudo cargar el mapa.'), findsOneWidget);
 
-      await tester.tap(find.text('Reintentar'));
+      await tester.tap(find.byTooltip('Reintentar'));
       await tester.pump();
       expect(tiles.pending[center], isNot(same(failed)));
       expect(find.byType(AgroBrandLoading), findsOneWidget);
@@ -485,7 +602,7 @@ void main() {
         .mapController;
     locations.completeError(Exception('Sin conexión'));
     await tester.pumpAndSettle();
-    expect(find.text('Reintentar'), findsOneWidget);
+    expect(find.byTooltip('Reintentar'), findsOneWidget);
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(
       tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController,
