@@ -49,7 +49,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     widget.scheduleRepository ?? JourneyScheduleRepository(),
   );
   late final _execution = JourneyExecutionViewModel(_schedules.repository);
-  int _section = 0;
+  int _section = 3;
   @override
   void initState() {
     super.initState();
@@ -91,7 +91,10 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
       } else {
         _model.keep(result, index: index);
       }
-      setState(() => _section = 1);
+      setState(
+        () =>
+            _section = result.id == null || result.calculation == null ? 1 : 3,
+      );
     }
   }
 
@@ -130,12 +133,32 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     children: [
       if (_execution.loading) const Text('Recuperando recorrido activo…'),
       if (_execution.execution?.active == true)
-        FilledButton.icon(
-          onPressed: _execution.saving || _execution.loading
-              ? null
-              : () => _openExecution(),
-          icon: const Icon(Icons.route),
-          label: Text('Continuar: ${_execution.execution!.plan.title}'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: AgroPanel(
+            color: AppColors.primarySurface,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Recorrido activo',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${_execution.execution!.actualStops.where((s) => s.state == 'completada').length}/${_execution.execution!.plan.stops.length} paradas completadas',
+                ),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: _execution.saving || _execution.loading
+                      ? null
+                      : () => _openExecution(),
+                  icon: const Icon(Icons.route),
+                  label: Text('Continuar: ${_execution.execution!.plan.title}'),
+                ),
+              ],
+            ),
+          ),
         ),
       if (_execution.error case final error?)
         JourneyFeedback(error, isError: true),
@@ -212,137 +235,193 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     );
   }
 
+  bool get _startingBlocked =>
+      _execution.loading ||
+      _execution.saving ||
+      _execution.uncertain ||
+      _execution.unavailable ||
+      _execution.execution?.active == true;
+
+  Future<void> _weather(
+    ProducerJourney plan, {
+    JourneySchedule? schedule,
+  }) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JourneyWeatherView(
+          readStops: () => plan.stops,
+          readArrivals: () => plannedJourneyArrivals(
+            plan.stops,
+            plan.calculation,
+            schedule == null ? plan.departure : schedule.next,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _scheduleAction(JourneySchedule schedule, String action) async {
+    if (_schedules.saving || _execution.saving) return;
+    final plan =
+        _model.journeys.where((j) => j.id == schedule.journeyId).firstOrNull ??
+        schedule.plan;
+    switch (action) {
+      case 'edit':
+        if (plan != null) await _schedule(plan, existing: schedule);
+      case 'share':
+        await _shareSchedule(schedule);
+      case 'weather':
+        if (plan != null) await _weather(plan, schedule: schedule);
+      case 'suspend':
+        await _schedules.changeState(schedule, 'suspendida');
+      case 'cancel':
+        final yes = await showJourneyDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('¿Cancelar programación?'),
+            content: const Text(
+              'Se cancelan las salidas futuras. Se conserva el historial.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Volver'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                style: JourneyDesign.destructiveFilled,
+                child: const Text('Cancelar programación'),
+              ),
+            ],
+          ),
+        );
+        if (yes == true && mounted) {
+          await _schedules.changeState(schedule, 'cancelada');
+        }
+    }
+  }
+
+  Future<void> _startSchedule(JourneySchedule schedule) async {
+    if (_startingBlocked) return;
+    await _schedules.load();
+    if (!mounted) return;
+    final next = _schedules.executions
+        .where(
+          (e) =>
+              e.state == 'programada' &&
+              e.scheduleId == schedule.id &&
+              e.scheduleVersion == schedule.version &&
+              (schedule.next == null || e.departure == schedule.next),
+        )
+        .firstOrNull;
+    if (next != null) await _openExecution(id: next.id);
+  }
+
   Widget _scheduleCard(JourneySchedule s) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: AgroPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            s.plan?.title ?? 'Recorrido',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Text('${s.kind == 'unico' ? 'Una vez' : 'Semanal'} · ${s.state}'),
-          if (s.kind == 'semanal')
-            Text(
-              s.days
-                  .map(
-                    (d) => [
-                      'Lun',
-                      'Mar',
-                      'Mié',
-                      'Jue',
-                      'Vie',
-                      'Sáb',
-                      'Dom',
-                    ][d - 1],
-                  )
-                  .join(' · '),
-            ),
-          Text(EcuadorClock.format(s.next)),
-          if (s.plan != null)
-            JourneyWeatherButton(
-              readStops: () => s.plan!.stops,
-              readArrivals: () => plannedJourneyArrivals(
-                s.plan!.stops,
-                s.plan!.calculation,
-                s.next,
-              ),
-            ),
-          Wrap(
-            spacing: 8,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (s.state == 'activa')
-                TextButton.icon(
-                  onPressed: _schedules.loading
-                      ? null
-                      : () => _shareSchedule(s),
-                  icon: const Icon(Icons.share_outlined),
-                  label: const Text('Compartir visitas'),
+              Expanded(
+                child: Text(
+                  s.plan?.title ?? 'Recorrido',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-              if (s.state == 'activa')
-                TextButton.icon(
-                  onPressed:
-                      _execution.loading ||
-                          _execution.saving ||
-                          _execution.uncertain ||
-                          _execution.unavailable ||
-                          _execution.execution?.active == true
-                      ? null
-                      : () async {
-                          await _schedules.load();
-                          final rows = _schedules.executions
-                              .where(
-                                (e) =>
-                                    e.state == 'programada' &&
-                                    e.scheduleId == s.id &&
-                                    e.scheduleVersion == s.version &&
-                                    (s.next == null || e.departure == s.next),
-                              )
-                              .toList();
-                          if (rows.isNotEmpty) {
-                            await _openExecution(id: rows.first.id);
-                          }
-                        },
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Iniciar salida'),
-                ),
-              if (s.state != 'cancelada')
-                TextButton(
-                  onPressed: _schedules.saving
-                      ? null
-                      : () => _schedule(
-                          _model.journeys
-                                  .where((j) => j.id == s.journeyId)
-                                  .firstOrNull ??
-                              s.plan!,
-                          existing: s,
-                        ),
-                  child: Text(
-                    s.state == 'suspendida' ? 'Reactivar / editar' : 'Editar',
-                  ),
-                ),
-              if (s.state == 'activa')
-                TextButton(
-                  onPressed: _schedules.saving
-                      ? null
-                      : () => _schedules.changeState(s, 'suspendida'),
-                  child: const Text('Suspender'),
-                ),
-              if (s.state != 'cancelada')
-                TextButton(
-                  onPressed: _schedules.saving
-                      ? null
-                      : () async {
-                          final yes = await showJourneyDialog<bool>(
-                            context: context,
-                            builder: (c) => AlertDialog(
-                              title: const Text('¿Cancelar programación?'),
-                              content: const Text(
-                                'Se cancelan las salidas futuras. Se conserva el historial.',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(c, false),
-                                  child: const Text('Volver'),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(c, true),
-                                  style: JourneyDesign.destructiveFilled,
-                                  child: const Text('Cancelar programación'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (yes == true) {
-                            await _schedules.changeState(s, 'cancelada');
-                          }
-                        },
-                  style: JourneyDesign.destructive,
-                  child: const Text('Cancelar'),
-                ),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Opciones de programación ${s.plan?.title ?? ''}',
+                enabled:
+                    !_schedules.saving &&
+                    !_schedules.loading &&
+                    !_execution.saving &&
+                    (s.state != 'cancelada' || s.plan != null),
+                onSelected: (action) => _scheduleAction(s, action),
+                itemBuilder: (_) => [
+                  if (s.state != 'cancelada')
+                    PopupMenuItem(
+                      value: 'edit',
+                      enabled:
+                          s.plan != null ||
+                          _model.journeys.any((j) => j.id == s.journeyId),
+                      child: Text(
+                        s.state == 'suspendida'
+                            ? 'Reactivar / editar'
+                            : 'Editar programación',
+                      ),
+                    ),
+                  if (s.state == 'activa')
+                    const PopupMenuItem(
+                      value: 'share',
+                      child: Text('Compartir visitas'),
+                    ),
+                  if (s.plan != null)
+                    const PopupMenuItem(
+                      value: 'weather',
+                      child: Text('Clima por parada'),
+                    ),
+                  if (s.state == 'activa')
+                    const PopupMenuItem(
+                      value: 'suspend',
+                      child: Text('Suspender'),
+                    ),
+                  if (s.state != 'cancelada')
+                    const PopupMenuItem(
+                      value: 'cancel',
+                      child: Text(
+                        'Cancelar programación',
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              AgroTag(switch (s.state) {
+                'activa' => 'Programado',
+                'suspendida' => 'Suspendido',
+                _ => 'Cancelado',
+              }, muted: s.state != 'activa'),
+              Text(
+                s.kind == 'unico'
+                    ? 'Una vez'
+                    : s.days
+                          .map(
+                            (d) => [
+                              'Lun',
+                              'Mar',
+                              'Mié',
+                              'Jue',
+                              'Vie',
+                              'Sáb',
+                              'Dom',
+                            ][d - 1],
+                          )
+                          .join(' · '),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(EcuadorClock.format(s.next)),
+          if (s.state == 'activa')
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: _startingBlocked || _schedules.loading
+                    ? null
+                    : () => _startSchedule(s),
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Iniciar salida'),
+              ),
+            ),
         ],
       ),
     ),
@@ -356,13 +435,6 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
       ),
     if (_schedules.error case final error?)
       Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-    if (_schedules.next case final next?) ...[
-      Text(
-        'Próxima salida · Ecuador continental',
-        style: Theme.of(context).textTheme.titleSmall,
-      ),
-      _scheduleCard(next),
-    ],
     for (final s in _schedules.schedules.where(
       (s) => s.id != _schedules.next?.id,
     ))
@@ -375,17 +447,44 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   List<Widget> _executionCards() => [
     for (final e in _schedules.executions.where(
       (e) =>
-          e.startedAt != null ||
-          e.departure.isBefore(DateTime.now()) ||
-          e.state == 'cancelada',
+          !e.active &&
+          (e.startedAt != null ||
+              e.departure.isBefore(DateTime.now()) ||
+              e.state == 'cancelada'),
     ))
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: AgroPanel(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(e.plan.title, style: Theme.of(context).textTheme.titleSmall),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      e.plan.title,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Opciones de salida ${e.plan.title}',
+                    onSelected: (_) => _plan(
+                      draft: JourneyDraft(
+                        title: 'Copia de ${e.plan.title}',
+                        stops: e.plan.stops,
+                        departure: e.plan.departure,
+                        calculation: e.plan.calculation,
+                      ),
+                    ),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'copy',
+                        child: Text('Reutilizar esta salida'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
               Text(EcuadorClock.format(e.departure)),
               Text(
                 e.state == 'programada'
@@ -395,30 +494,22 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
               Text(
                 '${e.plan.stops.length} paradas · ${((e.plan.distanceMeters ?? 0) / 1000).toStringAsFixed(1)} km',
               ),
-              TextButton(
-                onPressed:
-                    (e.startedAt == null && e.state != 'programada') ||
-                        (e.state == 'programada' && !_canStartScheduled(e)) ||
-                        _execution.loading ||
-                        _execution.saving
-                    ? null
-                    : () => _openExecution(id: e.id),
-                child: Text(
-                  e.state == 'programada'
-                      ? 'Iniciar esta salida'
-                      : 'Ver ejecución y tiempos reales',
-                ),
-              ),
-              TextButton(
-                onPressed: () => _plan(
-                  draft: JourneyDraft(
-                    title: 'Copia de ${e.plan.title}',
-                    stops: e.plan.stops,
-                    departure: e.plan.departure,
-                    calculation: e.plan.calculation,
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed:
+                      (e.startedAt == null && e.state != 'programada') ||
+                          (e.state == 'programada' && !_canStartScheduled(e)) ||
+                          _execution.loading ||
+                          _execution.saving
+                      ? null
+                      : () => _openExecution(id: e.id),
+                  child: Text(
+                    e.state == 'programada'
+                        ? 'Iniciar esta salida'
+                        : 'Ver ejecución y tiempos reales',
                   ),
                 ),
-                child: const Text('Ver copia de esta salida'),
               ),
             ],
           ),
@@ -427,6 +518,27 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   ];
   Widget _empty(String title, String body) =>
       JourneyFeedback(body, title: title);
+  Future<void> _planAction(ProducerJourney journey, String action) async {
+    if (action == 'schedule') {
+      await _schedule(journey);
+      return;
+    }
+    if (action == 'weather') {
+      await _weather(journey);
+      return;
+    }
+    final edit = action == 'edit' && journey.status == 'borrador';
+    await _plan(
+      draft: JourneyDraft(
+        id: edit ? journey.id : null,
+        title: edit ? journey.title : 'Copia de ${journey.title}',
+        stops: journey.stops,
+        departure: journey.departure,
+        calculation: journey.calculation,
+      ),
+    );
+  }
+
   Widget _card(ProducerJourney j) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: AgroPanel(
@@ -434,6 +546,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Text(
@@ -441,96 +554,82 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              Chip(
-                label: Text(switch (j.status) {
-                  'borrador' => 'Borrador',
-                  'publicado' => 'Programado',
-                  _ => 'Cancelado',
-                }),
+              PopupMenuButton<String>(
+                tooltip: 'Opciones del recorrido ${j.title}',
+                enabled: !_schedules.saving && !_execution.saving,
+                onSelected: (action) => _planAction(j, action),
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'edit',
+                    child: Text(
+                      j.status == 'borrador'
+                          ? 'Abrir planificador'
+                          : 'Abrir copia en planificador',
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'copy',
+                    child: Text('Duplicar recorrido'),
+                  ),
+                  PopupMenuItem(
+                    value: 'schedule',
+                    enabled: j.calculation != null && !_schedules.saving,
+                    child: const Text('Programar salida'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'weather',
+                    child: Text('Clima por parada'),
+                  ),
+                ],
               ),
             ],
           ),
-          Text(
-            _date(j.departure),
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (var i = 0; i < j.stops.length && i < 5; i++)
-                CircleAvatar(
-                  radius: 15,
-                  backgroundColor: AppColors.primarySurface,
-                  child: Text(
-                    String.fromCharCode(65 + i),
-                    style: const TextStyle(color: AppColors.primaryDark),
-                  ),
-                ),
-              if (j.stops.length > 5) Text('+${j.stops.length - 5}'),
+              AgroTag(
+                j.status == 'cancelado'
+                    ? 'Cancelado'
+                    : j.calculation == null
+                    ? 'Borrador'
+                    : 'Guardado',
+                muted: j.status == 'cancelado',
+              ),
+              Text(
+                '${j.stops.length} paradas'
+                '${j.distanceMeters == null ? '' : ' · ${(j.distanceMeters! / 1000).toStringAsFixed(1)} km'}'
+                '${j.durationSeconds == null ? '' : ' · ${(j.durationSeconds! / 60).round()} min'}',
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            '${j.stops.length} paradas'
-            '${j.distanceMeters == null ? '' : ' · ${(j.distanceMeters! / 1000).toStringAsFixed(1)} km'}'
-            '${j.durationSeconds == null ? '' : ' · ${(j.durationSeconds! / 60).round()} min'}',
-          ),
+          if (j.departure != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(_date(j.departure)),
+            ),
           const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed:
-                j.calculation == null ||
-                    j.status == 'cancelado' ||
-                    _execution.loading ||
-                    _execution.saving ||
-                    _execution.uncertain ||
-                    _execution.unavailable ||
-                    _execution.execution?.active == true
-                ? null
-                : () => _openExecution(journeyId: j.id),
-            icon: const Icon(Icons.play_arrow),
-            label: const Text('Iniciar recorrido'),
-          ),
-          TextButton.icon(
-            onPressed: _schedules.saving || j.calculation == null
-                ? null
-                : () => _schedule(j),
-            icon: const Icon(Icons.event_available_outlined),
-            label: const Text('Programar salida'),
-          ),
-          JourneyWeatherButton(
-            readStops: () => j.stops,
-            readArrivals: () =>
-                plannedJourneyArrivals(j.stops, j.calculation, j.departure),
-          ),
-          if (j.calculation == null)
-            const Text('Calcula y guarda la ruta para programar sus horarios.'),
-          OutlinedButton.icon(
-            onPressed: () => _plan(
-              draft: JourneyDraft(
-                id: j.status == 'borrador' ? j.id : null,
-                title: j.status == 'borrador' ? j.title : 'Copia de ${j.title}',
-                stops: j.stops,
-                departure: j.departure,
-                calculation: j.calculation,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: j.calculation == null
+                  ? () => _planAction(j, 'edit')
+                  : j.status == 'cancelado' || _startingBlocked
+                  ? null
+                  : () => _openExecution(journeyId: j.id),
+              icon: Icon(
+                j.calculation == null ? Icons.edit_outlined : Icons.play_arrow,
               ),
-            ),
-            icon: Icon(
-              j.status == 'borrador'
-                  ? Icons.edit_outlined
-                  : Icons.copy_outlined,
-            ),
-            label: Text(
-              j.status == 'borrador'
-                  ? 'Editar borrador'
-                  : 'Abrir copia en planificador',
+              label: Text(
+                j.calculation == null ? 'Editar borrador' : 'Iniciar recorrido',
+              ),
             ),
           ),
         ],
       ),
     ),
   );
+
   @override
   Widget build(BuildContext context) =>
       JourneyDesign(builder: _buildJourneyContent);
@@ -543,9 +642,9 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
         final journeys = _model.journeys
             .where(
               (j) => _section == 3
-                  ? true
+                  ? j.status != 'cancelado' && j.calculation != null
                   : _section == 1
-                  ? j.status == 'borrador'
+                  ? j.status != 'cancelado' && j.calculation == null
                   : _section == 2
                   ? j.status == 'cancelado' ||
                         (j.departure?.isBefore(DateTime.now()) ?? false)
@@ -564,12 +663,6 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                'Planifica tus visitas comerciales',
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
               _executionStatus(),
               FilledButton.icon(
                 onPressed: () => _plan(),
@@ -577,26 +670,21 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                 label: const Text('Crear recorrido'),
               ),
               const SizedBox(height: 12),
-              AgroPanel(
-                padding: EdgeInsets.zero,
-                onTap: () => context.push(AppRoutes.frequentPoints),
-                child: const ListTile(
-                  leading: Icon(
-                    Icons.bookmarks_outlined,
-                    color: AppColors.primary,
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => context.push(AppRoutes.frequentPoints),
+                    icon: const Icon(Icons.bookmarks_outlined),
+                    label: const Text('Puntos frecuentes'),
                   ),
-                  title: Text('Puntos frecuentes'),
-                  subtitle: Text(
-                    'Tus lugares guardados · solo tú puedes verlos',
+                  TextButton.icon(
+                    onPressed: () => context.push(AppRoutes.visitRequests),
+                    icon: const Icon(Icons.event_available_outlined),
+                    label: const Text('Solicitudes de visita'),
                   ),
-                  trailing: Icon(Icons.chevron_right),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.event_available_outlined),
-                title: const Text('Solicitudes de visita'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.push(AppRoutes.visitRequests),
+                ],
               ),
               const SizedBox(height: 16),
               Text(
@@ -634,11 +722,11 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (var i = 0; i < 4; i++)
+                  for (final i in [3, 1, 0, 2])
                     ChoiceChip(
                       label: Text(
                         [
-                          'Programados',
+                          'Programaciones',
                           'Borradores',
                           'Historial',
                           'Guardados',
@@ -691,12 +779,14 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                       (_schedules.schedules.isEmpty &&
                           !_schedules.unavailable)) &&
                   (_section != 2 ||
-                      _schedules.executions.every(
-                        (e) =>
-                            e.startedAt == null &&
-                            e.state != 'cancelada' &&
-                            e.departure.isAfter(DateTime.now()),
-                      )) &&
+                      _schedules.executions
+                          .where((e) => !e.active)
+                          .every(
+                            (e) =>
+                                e.startedAt == null &&
+                                e.state != 'cancelada' &&
+                                e.departure.isAfter(DateTime.now()),
+                          )) &&
                   (_section != 1 || _model.drafts.isEmpty))
                 _empty(
                   _section == 2

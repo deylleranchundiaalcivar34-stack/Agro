@@ -1,3 +1,4 @@
+import '../widgets/journey_feedback.dart';
 import '../widgets/journey_design.dart';
 
 import 'dart:math' as math;
@@ -566,61 +567,201 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     ].join('\n');
   }
 
-  Widget _footer() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _model.canAdd && !_reading && !_model.saving
-                    ? _addStop
-                    : null,
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(
-                  _reading
-                      ? 'Cargando…'
-                      : _model.canAdd
-                      ? 'Añadir parada'
-                      : '12 puntos',
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: FilledButton(
-                onPressed:
-                    !_model.saving &&
-                        !_model.calculating &&
-                        (_model.persistent
-                            ? _model.title.trim().isNotEmpty
-                            : _model.canKeep)
-                    ? _save
-                    : null,
-                child: Text(
-                  _model.saving
-                      ? 'Guardando…'
-                      : _model.persistent
-                      ? (_model.calculation == null
-                            ? 'Guardar borrador'
-                            : 'Guardar calculado')
-                      : 'Conservar en sesión',
-                ),
-              ),
-            ),
-          ],
+  Future<void> _rename() async {
+    if (_model.saving || _model.calculating) return;
+    var name = _model.title;
+    final form = GlobalKey<FormState>();
+    final value = await showJourneyDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        scrollable: true,
+        title: const Text('Nombre del recorrido'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: name,
+            autofocus: true,
+            maxLength: 120,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Nombre'),
+            onChanged: (v) => name = v,
+            validator: (v) =>
+                v == null || v.trim().isEmpty ? 'Escribe un nombre.' : null,
+          ),
         ),
-        if (!_model.persistent)
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(c, name.trim());
+            },
+            child: const Text('Aplicar'),
+          ),
+        ],
+      ),
+    );
+    if (value != null && mounted) {
+      setState(() {
+        _model.title = value;
+        _title.text = value;
+      });
+    }
+  }
+
+  Future<void> _saveNamed() async {
+    if (_model.saving || _model.calculating || _reading) return;
+    if (!_model.persistent && _model.stops.length < 2) return;
+    if (_model.title.trim().isEmpty) await _rename();
+    if (mounted && _model.title.trim().isNotEmpty) await _save();
+  }
+
+  Future<void> _weather() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JourneyWeatherView(
+          readStops: () => _model.stops,
+          readArrivals: () => [
+            for (var i = 0; i < _model.stops.length; i++) _model.arrivalAt(i),
+          ],
+          changes: _model,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _option(String action) async {
+    if (_model.saving || _model.calculating || _reading) return;
+    switch (action) {
+      case 'name':
+        await _rename();
+      case 'departure':
+        await _departure();
+      case 'weather':
+        await _weather();
+      case 'save':
+        await _saveNamed();
+    }
+  }
+
+  Widget _planSummary() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(
+          _model.title.trim().isEmpty ? 'Nombre del recorrido' : _model.title,
+        ),
+        trailing: const Icon(Icons.edit_outlined),
+        onTap: _model.saving || _model.calculating ? null : _rename,
+      ),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          TextButton.icon(
+            onPressed: _model.saving || _model.calculating ? null : _departure,
+            icon: const Icon(Icons.schedule),
+            label: Text(
+              _model.departure == null
+                  ? 'Hora de salida'
+                  : journeyTime(_model.departure),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: _model.saving ? null : _weather,
+            icon: const Icon(Icons.cloud_outlined),
+            label: const Text('Clima por parada'),
+          ),
+        ],
+      ),
+      if (_model.calculation case final calculation?) ...[
+        Text(
+          '${(calculation.route.distanceMeters / 1000).toStringAsFixed(1)} km · ${journeyDuration(_model.totalSeconds!)}',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        Text(
+          'Conducción ${journeyDuration(calculation.route.durationSeconds)} · visitas ${journeyDuration(_model.visitSeconds)}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        if (_model.departure != null)
           Text(
-            'Guardado permanente no disponible.',
+            'Fin estimado: ${journeyTime(_model.departure!.add(Duration(seconds: _model.totalSeconds!)))}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
+        Text(
+          'Sin tráfico en vivo.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
       ],
-    ),
+    ],
   );
+
+  Widget _footer() {
+    final calculate = _model.stops.length >= 2 && _model.calculation == null;
+    final busy = _model.saving || _model.calculating || _reading;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _model.canAdd && !busy ? _addStop : null,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(
+                    _reading
+                        ? 'Cargando…'
+                        : _model.canAdd
+                        ? 'Añadir parada'
+                        : '12 puntos',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed:
+                      busy ||
+                          (!_model.persistent && _model.stops.length < 2) ||
+                          (_model.stops.isEmpty && _model.title.trim().isEmpty)
+                      ? null
+                      : calculate
+                      ? () => _model.calculate(_routeRepository)
+                      : _saveNamed,
+                  icon: Icon(calculate ? Icons.route_outlined : Icons.check),
+                  label: Text(
+                    _model.saving
+                        ? 'Guardando…'
+                        : _model.calculating
+                        ? 'Calculando…'
+                        : calculate
+                        ? 'Calcular recorrido'
+                        : _model.persistent
+                        ? (_model.calculation == null
+                              ? 'Guardar borrador'
+                              : 'Guardar calculado')
+                        : 'Conservar en sesión',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!_model.persistent)
+            Text(
+              'Guardado permanente no disponible.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) =>
@@ -635,6 +776,36 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
       backgroundColor: AppColors.background,
       appBar: AgroPageAppBar(
         title: 'Crear recorrido',
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Opciones del recorrido',
+            enabled: !_model.saving && !_model.calculating && !_reading,
+            onSelected: _option,
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'name',
+                child: Text('Nombre del recorrido'),
+              ),
+              const PopupMenuItem(
+                value: 'departure',
+                child: Text('Hora de salida'),
+              ),
+              const PopupMenuItem(
+                value: 'weather',
+                child: Text('Clima por parada'),
+              ),
+              PopupMenuItem(
+                value: 'save',
+                enabled: _model.persistent || _model.canKeep,
+                child: Text(
+                  _model.calculation == null
+                      ? 'Guardar borrador'
+                      : 'Guardar calculado',
+                ),
+              ),
+            ],
+          ),
+        ],
         onBack: () {
           if (!_model.saving) _exit();
         },
@@ -763,7 +934,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                 controller: _panel,
                 title: _choosing
                     ? 'Toca el mapa para elegir'
-                    : 'Tu recorrido · Privado',
+                    : 'Paradas · ${_model.stops.length}/12',
                 footer: _footer(),
                 slivers: [
                   if (_choosing)
@@ -783,7 +954,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                             const SizedBox(width: 8),
                             const Expanded(
                               child: Text(
-                                'Toca una calle cercana al acceso del lugar. Confirma el punto seleccionado.',
+                                'Toca una vía junto al acceso del lugar.',
                               ),
                             ),
                             if (_choosing)
@@ -798,10 +969,20 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                       ),
                     ),
 
+                  if (_model.stops.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: JourneyFeedback(
+                          'Añade tu origen para empezar.',
+                          icon: Icons.add_location_alt_outlined,
+                        ),
+                      ),
+                    ),
                   SliverReorderableList(
                     proxyDecorator: (child, index, animation) => Material(
                       color: AppColors.surface,
-                      elevation: 4,
+                      elevation: 1,
                       borderRadius: BorderRadius.circular(12),
                       child: child,
                     ),
@@ -831,66 +1012,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextFormField(
-                            controller: _title,
-                            maxLength: 120,
-                            enabled: !_model.saving,
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre del recorrido',
-                              counterText: '',
-                              isDense: true,
-                            ),
-                            onChanged: (v) => setState(() => _model.title = v),
-                          ),
-                          JourneyCalculationSummary(
-                            model: _model,
-                            onDeparture: _departure,
-                          ),
-                          JourneyWeatherButton(
-                            readStops: () => _model.stops,
-                            readArrivals: () => [
-                              for (var i = 0; i < _model.stops.length; i++)
-                                _model.arrivalAt(i),
-                            ],
-                            changes: _model,
-                          ),
-                          const SizedBox(height: 8),
-                          FilledButton.icon(
-                            onPressed:
-                                _model.stops.length >= 2 &&
-                                    !_model.calculating &&
-                                    !_model.saving &&
-                                    _model.calculation == null
-                                ? () => _model.calculate(_routeRepository)
-                                : null,
-                            icon: const Icon(Icons.route_outlined),
-                            label: Text(
-                              _model.calculating
-                                  ? 'Calculando…'
-                                  : _model.calculation == null
-                                  ? 'Calcular recorrido'
-                                  : 'Recorrido calculado',
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            'Orden de las paradas · ${_model.stops.length}/${JourneyPlannerViewModel.maxStops}',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Arrastra el indicador o utiliza el menú para mover una parada.',
-                          ),
-                          if (_model.stops.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 24),
-                              child: Text(
-                                'Empieza por el origen. La última ubicación será el destino.',
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                        ],
+                        children: [_planSummary()],
                       ),
                     ),
                   ),

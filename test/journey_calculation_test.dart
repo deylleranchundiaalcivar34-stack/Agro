@@ -107,6 +107,9 @@ void main() {
       expect(rows[2].label, 'C');
       expect(rows[1].label, 'B');
       expect(find.byType(PolylineLayer), findsNothing);
+      expect(find.text('Calcular recorrido'), findsOneWidget);
+      await tester.tap(find.byTooltip('Opciones del recorrido'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Guardar borrador'));
       await tester.pumpAndSettle();
       expect(repository.saved!.stops.map((s) => s.name), ['B', 'C', 'A']);
