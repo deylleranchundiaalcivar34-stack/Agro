@@ -1,3 +1,7 @@
+import '../../../../core/widgets/agro_brand_loading.dart';
+import '../widgets/journey_design.dart';
+import '../widgets/journey_feedback.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 
@@ -135,7 +139,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                           backgroundColor: AppColors.primary,
                           child: Text(
                             String.fromCharCode(65 + i),
-                            style: const TextStyle(color: Colors.white),
+                            style: const TextStyle(color: AppColors.surface),
                           ),
                         ),
                       ),
@@ -145,11 +149,11 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                         width: 28,
                         height: 28,
                         child: const CircleAvatar(
-                          backgroundColor: Colors.blue,
+                          backgroundColor: AppColors.info,
                           child: Icon(
                             Icons.agriculture,
                             size: 18,
-                            color: Colors.white,
+                            color: AppColors.surface,
                           ),
                         ),
                       ),
@@ -166,7 +170,10 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
     ],
   );
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => ListenableBuilder(
     listenable: model,
     builder: (context, _) {
       final chosen = model.rows.where((r) => r.id == selected).firstOrNull;
@@ -221,16 +228,18 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                         const Text(
                           'Solo visitas comerciales autorizadas por cada productor. No se muestra su recorrido privado.',
                         ),
-                        if (model.loading) const LinearProgressIndicator(),
+                        if (model.loading)
+                          const AgroBrandLoading('Cargando…', compact: true),
                         if (model.unavailable)
                           const Text(
                             'Los recorridos compartidos están pendientes de habilitación en el servidor.',
                           ),
-                        if (model.error != null) Text(model.error!),
+                        if (model.error != null)
+                          JourneyFeedback(model.error!, isError: true),
                         if (!model.loading &&
                             model.rows.isEmpty &&
                             !model.unavailable)
-                          const Text(
+                          const JourneyFeedback(
                             'No hay recorridos compartidos disponibles.',
                           ),
                         for (final r in model.rows)

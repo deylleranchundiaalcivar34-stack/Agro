@@ -1,3 +1,6 @@
+import '../../../../core/widgets/agro_brand_loading.dart';
+import '../widgets/journey_design.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
@@ -70,7 +73,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
       time = await pickVisitTime(context, r.time);
       if (time == null || !mounted) return;
     } else {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showJourneyDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Confirmar respuesta'),
@@ -104,7 +107,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
           .where((j) => j.status == 'borrador' && j.stops.length < 12)
           .toList();
       if (!mounted) return;
-      selected = await showDialog<ProducerJourney>(
+      selected = await showJourneyDialog<ProducerJourney>(
         context: context,
         builder: (context) => SimpleDialog(
           title: const Text('Seleccionar borrador'),
@@ -232,7 +235,10 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => ListenableBuilder(
     listenable: model,
     builder: (context, _) => PopScope<Object?>(
       canPop: !model.busy && Navigator.of(context).canPop(),
@@ -269,7 +275,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
                   'Visitas privadas entre comprador y productor. Los horarios son acordados; la llegada depende del recorrido.',
                 ),
                 if (model.loading || model.busy)
-                  const LinearProgressIndicator(),
+                  const AgroBrandLoading('Cargando…', compact: true),
                 if (model.unavailable)
                   const Text(
                     'Solicitudes pendientes de habilitación en el servidor.',
@@ -313,7 +319,10 @@ class _VisitLocationState extends State<_VisitLocation> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => Scaffold(
     appBar: AgroPageAppBar(
       title: widget.request.name,
       onBack: () => Navigator.pop(context),

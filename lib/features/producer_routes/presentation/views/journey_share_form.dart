@@ -1,3 +1,7 @@
+import '../widgets/journey_feedback.dart';
+import '../../../../core/widgets/agro_brand_loading.dart';
+import '../widgets/journey_design.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -151,7 +155,10 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
   }
 
   @override
-  Widget build(BuildContext context) => UnsavedChangesGuard(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => UnsavedChangesGuard(
     key: _guard,
     isDirty: () => _baseline != null && _baseline != _signature,
     isBusy: () => saving,
@@ -168,12 +175,8 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
             const Text(
               'Privado por defecto. Elige solo lugares comerciales que autorices mostrar. No publiques nombres de clientes ni referencias personales.',
             ),
-            if (loading) const LinearProgressIndicator(),
-            if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+            if (loading) const AgroBrandLoading('Cargando…', compact: true),
+            if (error != null) JourneyFeedback(error!, isError: true),
             if (error != null && ready)
               TextButton(
                 onPressed: saving ? null : _load,

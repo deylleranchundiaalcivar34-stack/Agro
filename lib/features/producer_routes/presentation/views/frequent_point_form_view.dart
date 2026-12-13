@@ -1,3 +1,6 @@
+import '../../../../core/widgets/agro_brand_loading.dart';
+import '../widgets/journey_design.dart';
+
 import 'dart:convert';
 
 import '../widgets/visit_duration_selector.dart';
@@ -247,7 +250,10 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   }
 
   @override
-  Widget build(BuildContext context) => UnsavedChangesGuard(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => UnsavedChangesGuard(
     key: _guard,
     isDirty: () => _signature != _baseline,
     isBusy: () => _saving,
@@ -322,9 +328,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                         icon: _locating
                             ? const SizedBox.square(
                                 dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
+                                child: AgroBrandProgress(width: 24),
                               )
                             : const Icon(Icons.my_location),
                         label: const Text('Usar mi ubicación'),
@@ -426,7 +430,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                   child: _saving
                       ? const SizedBox.square(
                           dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: AgroBrandProgress(width: 24),
                         )
                       : const Text('Guardar punto'),
                 ),

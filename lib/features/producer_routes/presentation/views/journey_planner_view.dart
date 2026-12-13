@@ -1,3 +1,5 @@
+import '../widgets/journey_design.dart';
+
 import 'dart:math' as math;
 
 import '../widgets/journey_calculation_summary.dart';
@@ -145,7 +147,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
   Future<void> _exit([JourneyDraft? result]) async {
     if (result == null &&
         (_model.stops.isNotEmpty || _title.text.trim().isNotEmpty)) {
-      final discard = await showDialog<bool>(
+      final discard = await showJourneyDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('¿Descartar este borrador?'),
@@ -209,10 +211,11 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     }
   }
 
-  Future<JourneyStop?> _editStop(JourneyStop stop) => showDialog<JourneyStop>(
-    context: context,
-    builder: (_) => JourneyStopEditor(stop: stop),
-  );
+  Future<JourneyStop?> _editStop(JourneyStop stop) =>
+      showJourneyDialog<JourneyStop>(
+        context: context,
+        builder: (_) => JourneyStopEditor(stop: stop),
+      );
 
   Future<void> _frequent() async {
     if (_reading) return;
@@ -620,7 +623,10 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
   );
 
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => PopScope(
     canPop: _leaving,
     onPopInvokedWithResult: (didPop, result) {
       if (!didPop && !_model.saving) _exit();

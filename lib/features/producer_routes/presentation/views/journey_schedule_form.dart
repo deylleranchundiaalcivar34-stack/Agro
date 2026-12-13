@@ -1,7 +1,10 @@
+import '../widgets/journey_design.dart';
+
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/widgets/unsaved_changes_guard.dart';
+import '../../../../core/widgets/agro_page_app_bar.dart';
 
 import '../../data/models/producer_journey.dart';
 import '../../data/models/journey_schedule.dart';
@@ -99,7 +102,7 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
     var result = await widget.model.save(value);
     if (!mounted || result == null) return;
     if (result.isNotEmpty) {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showJourneyDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Posible cruce de horarios'),
@@ -127,22 +130,19 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
   }
 
   @override
-  Widget build(BuildContext context) => UnsavedChangesGuard(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => UnsavedChangesGuard(
     key: _guard,
     isDirty: () => _signature != _baseline,
     isBusy: () => widget.model.saving,
     builder: (context, back) => Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Volver',
-          onPressed: back,
-          icon: const Icon(Icons.arrow_back),
-        ),
-        title: Text(
-          widget.schedule == null
-              ? 'Programar recorrido'
-              : 'Editar programación',
-        ),
+      appBar: AgroPageAppBar(
+        onBack: back,
+        title: widget.schedule == null
+            ? 'Programar recorrido'
+            : 'Editar programación',
       ),
       body: SafeArea(
         child: ListenableBuilder(
@@ -157,15 +157,19 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
               const SizedBox(height: 8),
               const Text('Hora de Ecuador continental · America/Guayaquil'),
               const SizedBox(height: 16),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'unico', label: Text('Una vez')),
-                  ButtonSegment(value: 'semanal', label: Text('Semanal')),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final kind in ['unico', 'semanal'])
+                    ChoiceChip(
+                      label: Text(kind == 'unico' ? 'Una vez' : 'Semanal'),
+                      selected: _kind == kind,
+                      onSelected: widget.model.saving
+                          ? null
+                          : (_) => setState(() => _kind = kind),
+                    ),
                 ],
-                selected: {_kind},
-                onSelectionChanged: widget.model.saving
-                    ? null
-                    : (v) => setState(() => _kind = v.single),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,

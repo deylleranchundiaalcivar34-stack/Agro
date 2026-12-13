@@ -1,3 +1,5 @@
+import '../widgets/journey_design.dart';
+import '../widgets/journey_feedback.dart';
 import '../../data/models/journey_schedule.dart';
 import '../../data/repositories/journey_schedule_repository.dart';
 import '../viewmodels/journey_schedules_viewmodel.dart';
@@ -136,10 +138,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
           label: Text('Continuar: ${_execution.execution!.plan.title}'),
         ),
       if (_execution.error case final error?)
-        Text(
-          error,
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
-        ),
+        JourneyFeedback(error, isError: true),
       if (_execution.uncertain)
         TextButton(
           onPressed: _execution.saving
@@ -315,7 +314,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   onPressed: _schedules.saving
                       ? null
                       : () async {
-                          final yes = await showDialog<bool>(
+                          final yes = await showJourneyDialog<bool>(
                             context: context,
                             builder: (c) => AlertDialog(
                               title: const Text('¿Cancelar programación?'),
@@ -329,6 +328,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                                 ),
                                 FilledButton(
                                   onPressed: () => Navigator.pop(c, true),
+                                  style: JourneyDesign.destructiveFilled,
                                   child: const Text('Cancelar programación'),
                                 ),
                               ],
@@ -338,6 +338,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                             await _schedules.changeState(s, 'cancelada');
                           }
                         },
+                  style: JourneyDesign.destructive,
                   child: const Text('Cancelar'),
                 ),
             ],
@@ -424,26 +425,8 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
         ),
       ),
   ];
-  Widget _empty(String title, String body) => AgroPanel(
-    padding: const EdgeInsets.all(12),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Icon(Icons.route_outlined, size: 28, color: AppColors.primary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 4),
-              Text(body, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
+  Widget _empty(String title, String body) =>
+      JourneyFeedback(body, title: title);
   Widget _card(ProducerJourney j) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: AgroPanel(
@@ -549,7 +532,10 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     ),
   );
   @override
-  Widget build(BuildContext context) => ProfileSubpage(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => ProfileSubpage(
     title: 'Mis recorridos',
     child: ListenableBuilder(
       listenable: Listenable.merge([_model, _schedules, _execution]),
@@ -584,10 +570,6 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                     ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Organiza tus lugares y el orden de tus paradas de forma privada.',
-              ),
-              const SizedBox(height: 12),
               _executionStatus(),
               FilledButton.icon(
                 onPressed: () => _plan(),
@@ -639,16 +621,10 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
               if (_model.error case final error?)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: AgroPanel(
-                    child: Column(
-                      children: [
-                        Text(error),
-                        TextButton(
-                          onPressed: _model.load,
-                          child: const Text('Reintentar'),
-                        ),
-                      ],
-                    ),
+                  child: JourneyFeedback(
+                    error,
+                    isError: true,
+                    onRetry: _model.load,
                   ),
                 ),
               const SizedBox(height: 16),

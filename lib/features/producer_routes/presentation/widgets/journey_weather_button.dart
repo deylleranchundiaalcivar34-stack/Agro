@@ -1,3 +1,5 @@
+import 'journey_design.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -207,7 +209,10 @@ class _JourneyWeatherViewState extends State<JourneyWeatherView>
     ),
   );
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => ListenableBuilder(
     listenable: model,
     builder: (context, _) => Scaffold(
       appBar: AgroPageAppBar(
@@ -252,9 +257,9 @@ class _JourneyWeatherViewState extends State<JourneyWeatherView>
                 ),
               ],
             ),
-            const Text(
+            Text(
               'Valores horarios seleccionados; etiquetas y recomendaciones elaboradas por AGRO+. Sin envío de nombres ni referencias personales.',
-              style: TextStyle(fontSize: 12),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),

@@ -1,3 +1,5 @@
+import 'journey_design.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 
@@ -53,7 +55,10 @@ class _FrequentPointLocationState extends State<FrequentPointLocation> {
   }
 
   @override
-  Widget build(BuildContext context) => ProfileSubpage(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => ProfileSubpage(
     title: widget.point.name,
     child: Padding(
       padding: const EdgeInsets.all(16),

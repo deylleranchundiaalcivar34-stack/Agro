@@ -1,3 +1,5 @@
+import 'journey_design.dart';
+
 import 'package:flutter/material.dart';
 
 /// Selector compartido por lugares guardados y paradas privadas.
@@ -20,7 +22,7 @@ class VisitDurationSelector extends StatelessWidget {
       const SizedBox(height: 8),
       Wrap(
         spacing: 8,
-        runSpacing: 4,
+        runSpacing: 8,
         children: [
           for (final minutes in presets)
             ChoiceChip(
@@ -38,7 +40,7 @@ class VisitDurationSelector extends StatelessWidget {
             onSelected: !enabled
                 ? null
                 : (_) async {
-                    final picked = await showDialog<int>(
+                    final picked = await showJourneyDialog<int>(
                       context: context,
                       builder: (_) => _CustomDuration(value: value),
                     );

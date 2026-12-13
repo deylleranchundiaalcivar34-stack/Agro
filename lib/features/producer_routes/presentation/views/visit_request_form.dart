@@ -1,3 +1,5 @@
+import '../widgets/journey_design.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -87,7 +89,10 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => ListenableBuilder(
     listenable: model,
     builder: (context, _) => PopScope(
       canPop: !model.busy,

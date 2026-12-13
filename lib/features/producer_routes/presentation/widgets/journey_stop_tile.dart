@@ -31,7 +31,7 @@ class JourneyStopTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: 64,
+              width: 48,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -112,6 +112,7 @@ class JourneyStopTile extends StatelessWidget {
               enabled: enabled,
               child: Semantics(
                 label: 'Arrastrar parada $label',
+                hint: 'También puedes reordenar desde Opciones de parada.',
                 child: SizedBox(
                   width: 48,
                   child: Tooltip(
@@ -147,7 +148,10 @@ class JourneyStopTile extends StatelessWidget {
                     ),
                   const PopupMenuItem(
                     value: 'remove',
-                    child: Text('Eliminar parada'),
+                    child: Text(
+                      'Eliminar parada',
+                      style: TextStyle(color: AppColors.error),
+                    ),
                   ),
                 ],
               ),

@@ -1,3 +1,5 @@
+import '../widgets/journey_design.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -265,9 +267,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
             ],
           ),
           if (_gps.alternative != null)
-            const Text(
+            Text(
               'Acceso recalculado solo para esta sesión. El plan guardado permanece intacto.',
-              style: TextStyle(fontSize: 12),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
         ],
       );
@@ -276,7 +278,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
 
   Future<void> _confirm(String action) async {
     final finish = action == 'finalizar';
-    final yes = await showDialog<bool>(
+    final yes = await showJourneyDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(
@@ -294,6 +296,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
+            style: finish ? null : JourneyDesign.destructiveFilled,
             child: Text(finish ? 'Finalizar' : 'Cancelar recorrido'),
           ),
         ],
@@ -304,7 +307,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
 
   Future<void> _skip(int stop) async {
     var reason = '';
-    final result = await showDialog<String>(
+    final result = await showJourneyDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Omitir parada'),
@@ -380,6 +383,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
           if (e.active)
             TextButton(
               onPressed: disabled ? null : () => _confirm('cancelar'),
+              style: JourneyDesign.destructive,
               child: const Text('Cancelar recorrido'),
             ),
         ],
@@ -403,7 +407,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
 
   Future<void> _locationSharing(bool enabled) async {
     if (enabled) {
-      final yes = await showDialog<bool>(
+      final yes = await showJourneyDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('¿Compartir tu ubicación actual?'),
@@ -452,7 +456,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   );
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => ListenableBuilder(
     listenable: model,
     builder: (context, _) {
       final e = model.execution;
@@ -539,7 +546,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                       : AppColors.primary,
                                   child: Text(
                                     String.fromCharCode(65 + i),
-                                    style: const TextStyle(color: Colors.white),
+                                    style: const TextStyle(
+                                      color: AppColors.surface,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -570,7 +579,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                     top: 8,
                     right: 8,
                     child: Material(
-                      color: Colors.white,
+                      color: AppColors.surface,
                       borderRadius: BorderRadius.circular(12),
                       child: ListenableBuilder(
                         listenable: _gps,
@@ -648,9 +657,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                 onPressed: model.saving ? null : model.retry,
                                 child: const Text('Reintentar la misma acción'),
                               ),
-                            const Text(
+                            Text(
                               'Confirmaciones manuales. GPS privado con la aplicación en primer plano. Estimaciones aproximadas sin tráfico en vivo; el plan y su historial no se alteran.',
-                              style: TextStyle(fontSize: 12),
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                             JourneyWeatherButton(
                               readStops: () =>

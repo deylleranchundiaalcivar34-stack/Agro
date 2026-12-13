@@ -1,3 +1,6 @@
+import '../widgets/journey_design.dart';
+import '../widgets/journey_feedback.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -60,7 +63,7 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
   }
 
   Future<void> _confirmRemoval(FrequentPoint point) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showJourneyDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('¿Eliminar este punto?'),
@@ -87,7 +90,10 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
   }
 
   @override
-  Widget build(BuildContext context) => ProfileSubpage(
+  Widget build(BuildContext context) =>
+      JourneyDesign(builder: _buildJourneyContent);
+
+  Widget _buildJourneyContent(BuildContext context) => ProfileSubpage(
     title: 'Puntos frecuentes',
     child: ListenableBuilder(
       listenable: _model,
@@ -104,15 +110,10 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(error, textAlign: TextAlign.center),
-                  TextButton(
-                    onPressed: _model.load,
-                    child: const Text('Reintentar'),
-                  ),
-                ],
+              child: JourneyFeedback(
+                error,
+                isError: true,
+                onRetry: _model.load,
               ),
             ),
           );
@@ -149,26 +150,9 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
             ),
             const SizedBox(height: 16),
             if (_model.points.isEmpty)
-              const AgroPanel(
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.add_location_alt_outlined,
-                      size: 28,
-                      color: AppColors.primary,
-                    ),
-                    SizedBox(height: 12),
-                    Text(
-                      'Todavía no tienes puntos guardados.',
-                      textAlign: TextAlign.center,
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Añade tu finca, un mercado o un lugar de visita desde el mapa.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
+              const JourneyFeedback(
+                'Todavía no tienes puntos guardados.',
+                icon: Icons.add_location_alt_outlined,
               ),
             if (_model.points.isNotEmpty &&
                 !_model.points.any(
@@ -176,8 +160,9 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
                     _search.text.trim().toLowerCase(),
                   ),
                 ))
-              const AgroPanel(
-                child: Text('No hay lugares que coincidan con tu búsqueda.'),
+              const JourneyFeedback(
+                'No hay lugares que coincidan con tu búsqueda.',
+                icon: Icons.search_off,
               ),
             for (final point in _model.points.where(
               (p) => p.name.toLowerCase().contains(

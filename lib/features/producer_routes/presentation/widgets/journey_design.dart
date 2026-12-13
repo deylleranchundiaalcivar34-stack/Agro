@@ -1,0 +1,115 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_ui.dart';
+
+/// Ajustes del tema de AGRO+ limitados al módulo, incluidas rutas y diálogos.
+class JourneyDesign extends StatelessWidget {
+  const JourneyDesign({super.key, required this.builder});
+  final WidgetBuilder builder;
+  static final destructive = TextButton.styleFrom(
+    foregroundColor: AppColors.error,
+  );
+  static final destructiveFilled = FilledButton.styleFrom(
+    backgroundColor: AppColors.error,
+    foregroundColor: AppColors.surface,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context);
+    const shape = RoundedRectangleBorder(borderRadius: AgroUi.corners);
+    final action = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      ),
+      shape: const WidgetStatePropertyAll(shape),
+      textStyle: WidgetStatePropertyAll(base.textTheme.labelLarge),
+      tapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.standard,
+    );
+    return Theme(
+      data: base.copyWith(
+        scaffoldBackgroundColor: AppColors.background,
+        colorScheme: base.colorScheme.copyWith(
+          primary: AppColors.primary,
+          onPrimary: AppColors.surface,
+          primaryContainer: AppColors.primarySurface,
+          onPrimaryContainer: AppColors.primaryDark,
+          error: AppColors.error,
+        ),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+        textTheme: base.textTheme.copyWith(
+          bodySmall: base.textTheme.bodySmall?.copyWith(fontSize: 14),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: base.filledButtonTheme.style?.merge(action) ?? action,
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: base.outlinedButtonTheme.style?.merge(action) ?? action,
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: base.textButtonTheme.style?.merge(action) ?? action,
+        ),
+        iconButtonTheme: IconButtonThemeData(
+          style:
+              base.iconButtonTheme.style?.copyWith(
+                minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+                visualDensity: VisualDensity.standard,
+              ) ??
+              const ButtonStyle(
+                minimumSize: WidgetStatePropertyAll(Size(48, 48)),
+              ),
+        ),
+        cardTheme: base.cardTheme.copyWith(
+          elevation: 0,
+          color: AppColors.surface,
+          shape: AgroUi.panelShape,
+        ),
+        dialogTheme: base.dialogTheme.copyWith(
+          backgroundColor: AppColors.surface,
+          elevation: 0,
+          shape: AgroUi.panelShape,
+        ),
+        chipTheme: base.chipTheme.copyWith(
+          selectedColor: AppColors.primary,
+          backgroundColor: AppColors.primarySurface,
+          checkmarkColor: AppColors.surface,
+          labelStyle: WidgetStateTextStyle.resolveWith(
+            (states) =>
+                (base.textTheme.labelLarge ?? const TextStyle()).copyWith(
+                  color: states.contains(WidgetState.disabled)
+                      ? AppColors.textSecondary
+                      : states.contains(WidgetState.selected)
+                      ? AppColors.surface
+                      : AppColors.primaryDark,
+                ),
+          ),
+        ),
+        listTileTheme: base.listTileTheme.copyWith(
+          minVerticalPadding: 12,
+          horizontalTitleGap: 12,
+          iconColor: AppColors.primary,
+          titleTextStyle: base.textTheme.titleSmall,
+          subtitleTextStyle: base.textTheme.bodyMedium,
+        ),
+        dividerTheme: base.dividerTheme.copyWith(
+          color: AppColors.divider,
+          thickness: 1,
+          space: 24,
+        ),
+      ),
+      child: Builder(builder: builder),
+    );
+  }
+}
+
+Future<T?> showJourneyDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) => showDialog<T>(
+  context: context,
+  builder: (_) => JourneyDesign(builder: builder),
+);

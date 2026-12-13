@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../viewmodels/journey_planner_viewmodel.dart';
 import '../../data/models/journey_schedule.dart';
 
@@ -38,12 +39,8 @@ class JourneyCalculationSummary extends StatelessWidget {
         onTap: model.saving ? null : onDeparture,
       ),
       if (model.calculation case final calculation?) ...[
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: AppColors.primarySurface,
-            borderRadius: BorderRadius.circular(12),
-          ),
+        AgroPanel(
+          color: AppColors.primarySurface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -58,9 +55,9 @@ class JourneyCalculationSummary extends StatelessWidget {
                 Text(
                   'Fin estimado: ${journeyTime(model.departure!.add(Duration(seconds: model.totalSeconds!)))}',
                 ),
-              const Text(
-                'Estimaciones sin tráfico en vivo. La salida no incluye estancia en el origen.',
-                style: TextStyle(fontSize: 12),
+              Text(
+                'Sin tráfico en vivo; no incluye estancia en el origen.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
