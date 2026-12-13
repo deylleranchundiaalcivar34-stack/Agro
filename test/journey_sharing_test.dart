@@ -157,6 +157,75 @@ Future<void> flush() async {
 }
 
 void main() {
+  testWidgets('compartición conserva cambios al cancelar el regreso', (
+    tester,
+  ) async {
+    final repo = _Repo()..owner = config();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: JourneyShareForm(
+          execution: JourneyExecution.fromMap(fixture()),
+          repository: repo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Nuevo título');
+    tester.testTextInput.hide();
+    await tester.tap(find.byTooltip('Volver'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar cambios?'), findsOneWidget);
+    await tester.tap(find.text('Seguir editando'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nuevo título'), findsOneWidget);
+    expect(repo.savedActive, isNull);
+    await tester.pumpWidget(const SizedBox());
+    await repo.events.close();
+  });
+  test(
+    'revocación utiliza solo campos persistidos y apaga también la ubicación',
+    () async {
+      final repo = _Repo()..owner = config(location: true);
+      await repo.revoke('execution');
+      expect(repo.savedActive, isFalse);
+      expect(repo.owner!.location, isFalse);
+      expect(repo.selected, config().selection);
+      repo.offline = true;
+      await expectLater(repo.revoke('execution'), throwsStateError);
+      await repo.events.close();
+    },
+  );
+  testWidgets('revocar no valida nombres vacíos ni exige seleccionar puntos', (
+    tester,
+  ) async {
+    final repo = _Repo()..owner = config(location: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: JourneyShareForm(
+          execution: JourneyExecution.fromMap(fixture()),
+          repository: repo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.ensureVisible(find.text('B · Punto 2'));
+    await tester.tap(find.text('B · Punto 2'));
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Aplicar autorización'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Aplicar autorización'));
+    await tester.pumpAndSettle();
+    expect(repo.savedActive, isFalse);
+    expect(repo.owner!.location, isFalse);
+    expect(find.textContaining('Elige al menos un punto'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await repo.events.close();
+  });
   test(
     'una respuesta en vuelo no restaura visitas después de una revocación',
     () async {

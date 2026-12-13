@@ -163,6 +163,36 @@ void main() {
   });
 
   testWidgets(
+    'punto sin guardar conserva cambios con ambos botones de regreso',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FrequentPointsView(
+            repository: _MemoryPoints(),
+            showTiles: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agregar punto'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'Lugar privado');
+      tester.testTextInput.hide();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('¿Descartar cambios?'), findsOneWidget);
+      await tester.tap(find.text('Seguir editando'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lugar privado'), findsOneWidget);
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descartar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Todavía no tienes puntos guardados.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'sin migración no descarta silenciosamente los campos ampliados',
     (tester) async {
       final repo = _MemoryPoints()..metadata = false;
@@ -183,6 +213,9 @@ void main() {
         const TapPosition(Offset.zero, Offset.zero),
         const LatLng(-1.67, -78.65),
       );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(Duration.zero);
+      });
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byType(TextFormField).at(1));
       await tester.enterText(

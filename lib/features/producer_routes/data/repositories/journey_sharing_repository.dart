@@ -56,6 +56,21 @@ class JourneySharingRepository {
       }),
     ),
   );
+
+  /// Revoca usando la autorización persistida, nunca un formulario incompleto.
+  Future<void> revoke(String execution) async {
+    final current = await authorization(execution);
+    if (current == null || (!current.active && !current.location)) return;
+    await save(
+      execution,
+      version: current.version,
+      active: false,
+      location: false,
+      title: current.title,
+      points: current.selection,
+    );
+  }
+
   Future<bool> session(
     String execution,
     int version,

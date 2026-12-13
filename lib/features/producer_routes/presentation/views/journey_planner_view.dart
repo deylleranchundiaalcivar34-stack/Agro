@@ -9,7 +9,8 @@ import '../widgets/journey_stop_tile.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../../../core/behavior/device_features.dart';
-import '../../../../core/widgets/permission_notice.dart';
+import '../../data/repositories/journey_location_source.dart';
+import '../widgets/journey_location_notice.dart';
 import '../../data/repositories/producer_journeys_repository.dart';
 import '../widgets/frequent_point_location.dart';
 
@@ -360,24 +361,42 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
         : '${(meters / 1000).toStringAsFixed(1)} km';
   }
 
+  JourneyGpsAccess? _locationIssue;
+  void _locationFailure() {
+    if (_locationIssue case final issue?) {
+      showJourneyLocationNotice(context, issue);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se pudo obtener tu posición. Puedes seleccionar en el mapa.',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<LatLng?> _readLocation({bool requestPermission = false}) async {
-    if (!DeviceFeatures.instance.isEnabled(DeviceFeature.location)) return null;
-    if (_currentPoint != null &&
-        _positionAt != null &&
-        DateTime.now().difference(_positionAt!) < const Duration(minutes: 1)) {
-      return _currentPoint;
+    _locationIssue = null;
+    if (!DeviceFeatures.instance.isEnabled(DeviceFeature.location)) {
+      _locationIssue = JourneyGpsAccess.disabledInApp;
+      return null;
     }
     if (_locationRequest != null) return _locationRequest;
     _locationRequest = () async {
       try {
-        if (!await Geolocator.isLocationServiceEnabled()) return null;
-        var permission = await Geolocator.checkPermission();
-        if (requestPermission && permission == LocationPermission.denied) {
-          permission = await Geolocator.requestPermission();
-        }
-        if (permission != LocationPermission.always &&
-            permission != LocationPermission.whileInUse) {
+        final access = await JourneyLocationSource().access(
+          request: requestPermission,
+        );
+        if (access != JourneyGpsAccess.allowed) {
+          _locationIssue = access;
           return null;
+        }
+        if (_currentPoint != null &&
+            _positionAt != null &&
+            DateTime.now().difference(_positionAt!) <
+                const Duration(minutes: 1)) {
+          return _currentPoint;
         }
         final value = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
@@ -452,15 +471,15 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
   }
 
   Future<void> _locate() async {
+    if (_reading) return;
+    setState(() => _reading = true);
     final p = await _readLocation(requestPermission: true);
     if (!mounted) return;
+    setState(() => _reading = false);
     if (p != null) {
       _center(p);
     } else {
-      showPermissionNotice(
-        context,
-        'Activa Ubicación y el GPS para encontrar tu posición.',
-      );
+      _locationFailure();
     }
   }
 
@@ -471,10 +490,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     if (!mounted) return;
     setState(() => _reading = false);
     if (p == null) {
-      showPermissionNotice(
-        context,
-        'Activa Ubicación y el GPS para usar tu posición.',
-      );
+      _locationFailure();
       return;
     }
     _center(p);
@@ -732,7 +748,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                     tooltip: 'Volver a mi ubicación',
                     backgroundColor: AppColors.surface,
                     foregroundColor: AppColors.primary,
-                    onPressed: _locate,
+                    onPressed: _reading || _model.saving ? null : _locate,
                     child: const Icon(Icons.my_location),
                   ),
                 ),

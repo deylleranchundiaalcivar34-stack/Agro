@@ -18,6 +18,7 @@ import 'core/network/supabase_service.dart';
 import 'features/chat/data/models/unified_chat.dart';
 import 'features/chat/data/repositories/contact_requests_repository.dart';
 import 'features/chat/utils/chat_notification_route.dart';
+import 'features/producer_routes/presentation/viewmodels/journey_foreground_session.dart';
 
 class AgroApp extends StatefulWidget {
   const AgroApp({super.key});
@@ -31,6 +32,7 @@ class AgroApp extends StatefulWidget {
 class _AgroAppState extends State<AgroApp> {
   late final AppRouter _appRouter;
   late final AuthViewModel _auth;
+  late final JourneyForegroundSession _journeys;
   UsageAnalytics? _usage;
   final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Uri>? _linkSubscription;
@@ -39,6 +41,9 @@ class _AgroAppState extends State<AgroApp> {
   void initState() {
     super.initState();
     _auth = context.read<AuthViewModel>();
+    _journeys = JourneyForegroundSession();
+    _auth.addListener(_updateJourneyAccount);
+    _updateJourneyAccount();
     _appRouter = AppRouter(
       authViewModel: _auth,
       initialLocation: AgroApp.entryLocation,
@@ -76,6 +81,12 @@ class _AgroAppState extends State<AgroApp> {
       active is ImperativeRouteMatch ? active.matches.uri : configuration.uri,
     );
   }
+
+  void _updateJourneyAccount() => _journeys.setAccount(
+    _auth.isAuthenticated && _auth.selectedRole == UserRole.producer
+        ? _auth.currentUser?.id
+        : null,
+  );
 
   void _handlePushTap(Map<String, dynamic> data) {
     if (!mounted) return;
@@ -172,6 +183,8 @@ class _AgroAppState extends State<AgroApp> {
 
   @override
   void dispose() {
+    _auth.removeListener(_updateJourneyAccount);
+    _journeys.dispose();
     if (_usage != null) {
       _auth.removeListener(_updateUsageContext);
       _appRouter.router.routerDelegate.removeListener(_updateUsageContext);
@@ -183,15 +196,18 @@ class _AgroAppState extends State<AgroApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: 'Agro+',
-      scaffoldMessengerKey: _scaffoldMessengerKey,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      scrollBehavior: const AgroScrollBehavior(),
-      routerConfig: _appRouter.router,
-      builder: (context, child) =>
-          BiometricLockGate(child: child ?? const SizedBox.shrink()),
+    return Provider<JourneyForegroundSession>.value(
+      value: _journeys,
+      child: MaterialApp.router(
+        title: 'Agro+',
+        scaffoldMessengerKey: _scaffoldMessengerKey,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        scrollBehavior: const AgroScrollBehavior(),
+        routerConfig: _appRouter.router,
+        builder: (context, child) =>
+            BiometricLockGate(child: child ?? const SizedBox.shrink()),
+      ),
     );
   }
 }

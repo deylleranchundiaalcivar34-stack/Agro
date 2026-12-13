@@ -16,6 +16,7 @@ class AgroPageAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.showBackButton = true,
     this.backTooltip = 'Volver',
     this.onBack,
+    this.backEnabled = true,
     this.logoKey = const Key('agro-page-logo'),
   });
 
@@ -26,6 +27,7 @@ class AgroPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool showBackButton;
   final String backTooltip;
   final VoidCallback? onBack;
+  final bool backEnabled;
   final Key? logoKey;
 
   @override
@@ -40,7 +42,7 @@ class AgroPageAppBar extends StatelessWidget implements PreferredSizeWidget {
     leading: showBackButton
         ? IconButton(
             tooltip: backTooltip,
-            onPressed: onBack ?? () => _goBack(context),
+            onPressed: backEnabled ? (onBack ?? () => _goBack(context)) : null,
             icon: const Icon(Icons.arrow_back_rounded),
           )
         : null,

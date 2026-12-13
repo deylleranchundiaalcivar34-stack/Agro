@@ -19,7 +19,7 @@ class JourneyTrackingViewModel extends ChangeNotifier {
     DeviceFeatures? features,
     DateTime Function()? clock,
     Future<JourneyGpsPath> Function(JourneyGpsPathRequest)? prepare,
-  }) : _source = source ?? JourneyLocationSource(),
+  }) : _source = source ?? JourneyLocationSource(features: features),
        _routes = routes ?? JourneyRouteRepository(),
        _features = features ?? DeviceFeatures.instance,
        _clock = clock ?? DateTime.now,
@@ -49,6 +49,7 @@ class JourneyTrackingViewModel extends ChangeNotifier {
       _wanted = true;
   bool followCamera = true, offRoute = false, recalculating = false;
   bool permissionRequired = false;
+  JourneyGpsAccess? accessIssue;
   String? message, routeError;
   JourneyCalculation? alternative;
   LatLng? get position =>
@@ -119,7 +120,11 @@ class JourneyTrackingViewModel extends ChangeNotifier {
     }
     if (execution?.active != true || !foreground || !_wanted || !enabledInApp) {
       _stop(clear: true);
-      if (!enabledInApp) message = 'Ubicación desactivada en Seguridad.';
+      if (!enabledInApp) {
+        message = 'Ubicación desactivada en Seguridad.';
+        accessIssue = JourneyGpsAccess.disabledInApp;
+        permissionRequired = false;
+      }
       _notify();
       return;
     }
@@ -154,6 +159,11 @@ class JourneyTrackingViewModel extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       final access = await _source.access(request: request);
       if (_disposed || generation != _generation) return;
+      accessIssue = access == JourneyGpsAccess.allowed ? null : access;
+      if (access == JourneyGpsAccess.disabledInApp) {
+        message = 'Ubicación desactivada en Seguridad.';
+        return;
+      }
       if (access == JourneyGpsAccess.denied ||
           access == JourneyGpsAccess.deniedForever) {
         permissionRequired = true;

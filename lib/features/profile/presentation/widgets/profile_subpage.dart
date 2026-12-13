@@ -10,11 +10,15 @@ class ProfileSubpage extends StatelessWidget {
     required this.title,
     required this.child,
     this.actions = const [],
+    this.onBack,
+    this.backEnabled = true,
   });
 
   final String title;
   final Widget child;
   final List<Widget> actions;
+  final VoidCallback? onBack;
+  final bool backEnabled;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -22,6 +26,8 @@ class ProfileSubpage extends StatelessWidget {
     appBar: AgroPageAppBar(
       title: title,
       actions: actions,
+      onBack: onBack,
+      backEnabled: backEnabled,
       logoKey: const Key('agro-subpage-logo'),
     ),
     body: SafeArea(top: false, child: child),

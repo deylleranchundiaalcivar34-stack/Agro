@@ -94,6 +94,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
       child: Scaffold(
         appBar: AgroPageAppBar(
           title: 'Solicitar visita',
+          backEnabled: !model.busy,
           onBack: () {
             if (!model.busy) Navigator.pop(context);
           },
@@ -154,6 +155,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
                         },
                 ),
                 VisitDurationSelector(
+                  enabled: !model.busy,
                   value: minutes,
                   onChanged: (v) {
                     if (!model.busy) setState(() => minutes = v);

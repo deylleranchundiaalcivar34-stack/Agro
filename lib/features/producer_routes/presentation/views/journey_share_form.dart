@@ -1,4 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../core/widgets/unsaved_changes_guard.dart';
+import '../viewmodels/journey_foreground_session.dart';
 
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../data/models/journey_schedule.dart';
@@ -25,6 +31,15 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
   JourneyShareAuthorization? authorization;
   bool loading = true, saving = false, active = false, ready = false;
   String? error;
+  final _guard = GlobalKey<UnsavedChangesGuardState>();
+  String? _baseline;
+  String get _signature => jsonEncode([
+    active,
+    title.text,
+    selected,
+    times,
+    labels.map((c) => c.text).toList(),
+  ]);
   @override
   void initState() {
     super.initState();
@@ -63,6 +78,7 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
         }
       }
       ready = true;
+      _baseline = _signature;
     } on SchedulingUnavailable {
       error =
           'Compartir recorridos está pendiente de habilitación en el servidor.';
@@ -74,14 +90,16 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
   }
 
   Future<void> _save() async {
+    if (!ready || saving) return;
     final points = <Map<String, dynamic>>[
       for (var i = 0; i < labels.length; i++)
         if (selected[i])
           {'orden': i, 'etiqueta': labels[i].text.trim(), 'horario': times[i]},
     ];
-    if (title.text.trim().isEmpty ||
-        points.isEmpty ||
-        points.any((p) => (p['etiqueta'] as String).isEmpty)) {
+    if (active &&
+        (title.text.trim().isEmpty ||
+            points.isEmpty ||
+            points.any((p) => (p['etiqueta'] as String).isEmpty))) {
       setState(
         () => error = 'Elige al menos un punto y escribe sus nombres públicos.',
       );
@@ -92,18 +110,26 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
       error = null;
     });
     try {
-      await repo.save(
-        widget.execution.id,
-        version: authorization?.version,
-        active: active,
-        location:
-            active &&
-            widget.execution.active &&
-            authorization?.location == true,
-        title: title.text.trim(),
-        points: points,
-      );
-      if (mounted) Navigator.pop(context, true);
+      if (!active) {
+        context
+            .read<JourneyForegroundSession?>()
+            ?.sharing
+            .blockLocationSharing();
+        await repo.revoke(widget.execution.id);
+      } else {
+        await repo.save(
+          widget.execution.id,
+          version: authorization?.version,
+          active: active,
+          location:
+              active &&
+              widget.execution.active &&
+              authorization?.location == true,
+          title: title.text.trim(),
+          points: points,
+        );
+      }
+      if (mounted) await _guard.currentState?.leave(saved: true, result: true);
     } catch (e) {
       if (mounted) {
         setState(
@@ -125,100 +151,109 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: const AgroPageAppBar(title: 'Compartir visitas comerciales'),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text(
-            'Privado por defecto. Elige solo lugares comerciales que autorices mostrar. No publiques nombres de clientes ni referencias personales.',
-          ),
-          if (loading) const LinearProgressIndicator(),
-          if (error != null)
-            Text(
-              error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+  Widget build(BuildContext context) => UnsavedChangesGuard(
+    key: _guard,
+    isDirty: () => _baseline != null && _baseline != _signature,
+    isBusy: () => saving,
+    builder: (context, back) => Scaffold(
+      appBar: AgroPageAppBar(
+        title: 'Compartir visitas comerciales',
+        onBack: back,
+        backEnabled: !saving,
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'Privado por defecto. Elige solo lugares comerciales que autorices mostrar. No publiques nombres de clientes ni referencias personales.',
             ),
-          if (error != null && ready)
-            TextButton(
-              onPressed: saving ? null : _load,
-              child: const Text('Actualizar autorización'),
+            if (loading) const LinearProgressIndicator(),
+            if (error != null)
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (error != null && ready)
+              TextButton(
+                onPressed: saving ? null : _load,
+                child: const Text('Actualizar autorización'),
+              ),
+            if (!ready && !loading)
+              TextButton(
+                onPressed: () {
+                  setState(() => loading = true);
+                  _load();
+                },
+                child: const Text('Reintentar'),
+              ),
+            TextField(
+              controller: title,
+              maxLength: 80,
+              enabled: ready && !saving,
+              decoration: const InputDecoration(labelText: 'Título público'),
             ),
-          if (!ready && !loading)
-            TextButton(
-              onPressed: () {
-                setState(() => loading = true);
-                _load();
-              },
-              child: const Text('Reintentar'),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Mostrar estas visitas a compradores'),
+              value: active,
+              onChanged: ready && !saving
+                  ? (v) => setState(() => active = v)
+                  : null,
             ),
-          TextField(
-            controller: title,
-            maxLength: 80,
-            enabled: ready && !saving,
-            decoration: const InputDecoration(labelText: 'Título público'),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Mostrar estas visitas a compradores'),
-            value: active,
-            onChanged: ready && !saving
-                ? (v) => setState(() => active = v)
-                : null,
-          ),
-          for (var i = 0; i < labels.length; i++)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        '${String.fromCharCode(65 + i)} · ${widget.execution.plan.stops[i].name}',
-                      ),
-                      subtitle: const Text(
-                        'Nombre privado: solo tú lo ves aquí',
-                      ),
-                      value: selected[i],
-                      onChanged: ready && !saving
-                          ? (v) => setState(() => selected[i] = v == true)
-                          : null,
-                    ),
-                    if (selected[i]) ...[
-                      TextField(
-                        controller: labels[i],
-                        maxLength: 80,
-                        enabled: !saving,
-                        decoration: const InputDecoration(
-                          labelText: 'Nombre comercial visible',
-                          hintText: 'Ej. Mercado municipal',
-                        ),
-                      ),
+            for (var i = 0; i < labels.length; i++)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'Mostrar horario estimado de esta visita',
+                        title: Text(
+                          '${String.fromCharCode(65 + i)} · ${widget.execution.plan.stops[i].name}',
                         ),
-                        value: times[i],
-                        onChanged: saving
-                            ? null
-                            : (v) => setState(() => times[i] = v == true),
+                        subtitle: const Text(
+                          'Nombre privado: solo tú lo ves aquí',
+                        ),
+                        value: selected[i],
+                        onChanged: ready && !saving
+                            ? (v) => setState(() => selected[i] = v == true)
+                            : null,
                       ),
+                      if (selected[i]) ...[
+                        TextField(
+                          controller: labels[i],
+                          maxLength: 80,
+                          enabled: !saving,
+                          decoration: const InputDecoration(
+                            labelText: 'Nombre comercial visible',
+                            hintText: 'Ej. Mercado municipal',
+                          ),
+                        ),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text(
+                            'Mostrar horario estimado de esta visita',
+                          ),
+                          value: times[i],
+                          onChanged: saving
+                              ? null
+                              : (v) => setState(() => times[i] = v == true),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
+            const Text(
+              'No se comparte el trazado completo ni puntos no seleccionados. La ubicación en vivo se autoriza por separado durante una ejecución activa.',
             ),
-          const Text(
-            'No se comparte el trazado completo ni puntos no seleccionados. La ubicación en vivo se autoriza por separado durante una ejecución activa.',
-          ),
-          FilledButton(
-            onPressed: ready && !saving ? _save : null,
-            child: Text(saving ? 'Guardando…' : 'Aplicar autorización'),
-          ),
-        ],
+            FilledButton(
+              onPressed: ready && !saving ? _save : null,
+              child: Text(saving ? 'Guardando…' : 'Aplicar autorización'),
+            ),
+          ],
+        ),
       ),
     ),
   );

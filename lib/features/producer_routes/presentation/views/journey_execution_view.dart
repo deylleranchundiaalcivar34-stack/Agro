@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:provider/provider.dart';
+
+import '../viewmodels/journey_foreground_session.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
@@ -15,6 +18,8 @@ import '../widgets/journey_weather_button.dart';
 import '../widgets/journey_gps_layer.dart';
 import '../viewmodels/journey_tracking_viewmodel.dart';
 import '../../../../core/widgets/permission_notice.dart';
+import '../../data/repositories/journey_location_source.dart';
+import '../widgets/journey_location_notice.dart';
 import '../../data/repositories/journey_sharing_repository.dart';
 import '../viewmodels/journey_sharing_viewmodel.dart';
 import 'journey_share_form.dart';
@@ -42,11 +47,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   final _map = MapController();
   final _panel = DraggableScrollableController();
   Timer? _tick;
-  late final _gps = widget.tracking ?? JourneyTrackingViewModel();
-  late final _sharing = JourneySharingViewModel(
-    widget.sharingRepository ?? JourneySharingRepository(),
-    _gps,
-  );
+  JourneyForegroundSession? _session;
+  String? _owner;
+  late final JourneyTrackingViewModel _gps;
+  late final JourneySharingViewModel _sharing;
   late final _camera = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 500),
@@ -57,6 +61,17 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   @override
   void initState() {
     super.initState();
+    _session = widget.tracking == null && widget.sharingRepository == null
+        ? context.read<JourneyForegroundSession?>()
+        : null;
+    _owner = _session?.account;
+    _gps = _session?.gps ?? widget.tracking ?? JourneyTrackingViewModel();
+    _sharing =
+        _session?.sharing ??
+        JourneySharingViewModel(
+          widget.sharingRepository ?? JourneySharingRepository(),
+          _gps,
+        );
     WidgetsBinding.instance.addObserver(this);
     model.addListener(_syncTracking);
     _foreground =
@@ -82,13 +97,14 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
 
   void _syncTracking() {
     if (!_foreground || !_visible) _camera.stop();
-    _gps.configure(
-      model.execution,
-      foreground: _foreground && _visible && !model.closing,
-    );
+    if (_session != null) {
+      _session!.update(model.execution, owner: _owner, closing: model.closing);
+      return;
+    }
+    _gps.configure(model.execution, foreground: _foreground && !model.closing);
     _sharing.configure(
       model.execution,
-      foreground: _foreground && _visible && !model.closing,
+      foreground: _foreground && !model.closing,
     );
   }
 
@@ -105,8 +121,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     model.removeListener(_syncTracking);
-    _sharing.dispose();
-    _gps.dispose();
+    if (_session == null) {
+      _sharing.dispose();
+      _gps.dispose();
+    }
     _camera.dispose();
     _tick?.cancel();
     _map.dispose();
@@ -115,7 +133,11 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   }
 
   void _followPosition(LatLng point) {
-    if (_mapReady && !_camera.isAnimating && _gps.followCamera) {
+    if (_foreground &&
+        _visible &&
+        _mapReady &&
+        !_camera.isAnimating &&
+        _gps.followCamera) {
       _map.move(
         point,
         _map.camera.zoom.clamp(14.0, 17.0),
@@ -209,6 +231,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                       context,
                       'Activa Ubicación para seguir tu recorrido.',
                     );
+                  } else if (_gps.accessIssue ==
+                          JourneyGpsAccess.deniedForever ||
+                      _gps.accessIssue == JourneyGpsAccess.serviceOff) {
+                    showJourneyLocationNotice(context, _gps.accessIssue!);
                   } else {
                     _gps.retry(requestPermission: true);
                   }
@@ -218,9 +244,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
               ),
               if (_gps.permissionRequired)
                 TextButton(
-                  onPressed: () => showPermissionNotice(
+                  onPressed: () => showJourneyLocationNotice(
                     context,
-                    'Revisa el permiso de Ubicación en Seguridad.',
+                    _gps.accessIssue ?? JourneyGpsAccess.denied,
                   ),
                   child: const Text('Permisos'),
                 ),
@@ -382,7 +408,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
         builder: (c) => AlertDialog(
           title: const Text('¿Compartir tu ubicación actual?'),
           content: const Text(
-            'Los compradores podrán ver dónde estás, incluso entre las paradas comerciales. Solo se enviará mientras esta pantalla esté abierta; puedes revocar el permiso cuando quieras.',
+            'Los compradores podrán ver dónde estás, incluso entre las paradas comerciales. Solo se enviará con la aplicación en primer plano y tu autorización; puedes revocarla cuando quieras.',
           ),
           actions: [
             TextButton(
@@ -414,7 +440,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
               'Desactivado por defecto · solo esta ejecución',
             ),
             value: _sharing.sharingLocation,
-            onChanged: _sharing.saving ? null : _locationSharing,
+            onChanged: _sharing.saving || model.saving || model.uncertain
+                ? null
+                : _locationSharing,
           ),
         if (_sharing.error case final error?) Text(error),
         if (_sharing.unavailable)
@@ -436,232 +464,239 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
       }
       final arrivals = e.estimatedArrivals(model.now);
       final disabled = model.loading || model.saving || model.uncertain;
-      return Scaffold(
-        appBar: AgroPageAppBar(
-          title: e.plan.title,
-          actions: [
-            IconButton(
-              tooltip: 'Compartir visitas comerciales',
-              onPressed: model.saving ? null : () => _editSharing(e),
-              icon: const Icon(Icons.share_outlined),
-            ),
-            IconButton(
-              tooltip: 'Actualizar ejecución',
-              onPressed: model.saving ? null : () => model.load(id: e.id),
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          top: false,
-          child: LayoutBuilder(
-            builder: (context, bounds) => Stack(
-              children: [
-                Positioned.fill(
-                  child: FlutterMap(
-                    mapController: _map,
-                    options: MapOptions(
-                      initialCenter:
-                          e.plan.stops.firstOrNull?.point ??
-                          const LatLng(-1.67, -78.65),
-                      initialZoom: 13,
-                      onMapReady: () {
-                        _mapReady = true;
-                        _fitRoute(e, bounds.maxHeight);
-                      },
-                      onPositionChanged: (_, gesture) {
-                        if (gesture) {
-                          _camera.stop();
-                          _gps.explore();
-                        }
-                      },
-                    ),
-                    children: [
-                      if (widget.showTiles)
-                        TileLayer(
-                          urlTemplate:
-                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                          userAgentPackageName: 'com.agro.app.proyecto_agro',
-                        ),
-                      if (e.plan.calculation case final calculation?)
-                        PolylineLayer(
-                          polylines: [
-                            Polyline(
-                              points: calculation.route.points,
-                              color: AppColors.primary,
-                              strokeWidth: 5,
-                            ),
-                          ],
-                        ),
-                      MarkerLayer(
-                        markers: [
-                          for (var i = 0; i < e.plan.stops.length; i++)
-                            Marker(
-                              point: e.plan.stops[i].point,
-                              width: 36,
-                              height: 36,
-                              child: CircleAvatar(
-                                backgroundColor:
-                                    i < e.actualStops.length &&
-                                        e.actualStops[i].state == 'omitida'
-                                    ? Colors.grey
-                                    : AppColors.primary,
-                                child: Text(
-                                  String.fromCharCode(65 + i),
-                                  style: const TextStyle(color: Colors.white),
+      return PopScope<Object?>(
+        canPop: !model.saving,
+        child: Scaffold(
+          appBar: AgroPageAppBar(
+            title: e.plan.title,
+            backEnabled: !model.saving,
+            onBack: () => Navigator.maybePop(context),
+            actions: [
+              IconButton(
+                tooltip: 'Compartir visitas comerciales',
+                onPressed: model.saving ? null : () => _editSharing(e),
+                icon: const Icon(Icons.share_outlined),
+              ),
+              IconButton(
+                tooltip: 'Actualizar ejecución',
+                onPressed: model.saving ? null : () => model.load(id: e.id),
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            top: false,
+            child: LayoutBuilder(
+              builder: (context, bounds) => Stack(
+                children: [
+                  Positioned.fill(
+                    child: FlutterMap(
+                      mapController: _map,
+                      options: MapOptions(
+                        initialCenter:
+                            e.plan.stops.firstOrNull?.point ??
+                            const LatLng(-1.67, -78.65),
+                        initialZoom: 13,
+                        onMapReady: () {
+                          _mapReady = true;
+                          _fitRoute(e, bounds.maxHeight);
+                        },
+                        onPositionChanged: (_, gesture) {
+                          if (gesture) {
+                            _camera.stop();
+                            _gps.explore();
+                          }
+                        },
+                      ),
+                      children: [
+                        if (widget.showTiles)
+                          TileLayer(
+                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.agro.app.proyecto_agro',
+                          ),
+                        if (e.plan.calculation case final calculation?)
+                          PolylineLayer(
+                            polylines: [
+                              Polyline(
+                                points: calculation.route.points,
+                                color: AppColors.primary,
+                                strokeWidth: 5,
+                              ),
+                            ],
+                          ),
+                        MarkerLayer(
+                          markers: [
+                            for (var i = 0; i < e.plan.stops.length; i++)
+                              Marker(
+                                point: e.plan.stops[i].point,
+                                width: 36,
+                                height: 36,
+                                child: CircleAvatar(
+                                  backgroundColor:
+                                      i < e.actualStops.length &&
+                                          e.actualStops[i].state == 'omitida'
+                                      ? Colors.grey
+                                      : AppColors.primary,
+                                  child: Text(
+                                    String.fromCharCode(65 + i),
+                                    style: const TextStyle(color: Colors.white),
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
-                      ),
-                      ListenableBuilder(
+                          ],
+                        ),
+                        ListenableBuilder(
+                          listenable: _gps,
+                          builder: (_, _) => PolylineLayer(
+                            polylines: [
+                              if (_gps.alternative case final route?)
+                                Polyline(
+                                  points: route.route.points,
+                                  color: AppColors.primary,
+                                  strokeWidth: 6,
+                                ),
+                            ],
+                          ),
+                        ),
+                        JourneyGpsLayer(
+                          model: _gps,
+                          onAnimatedPosition: _followPosition,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Positioned(top: 8, left: 8, child: MapAttribution()),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      child: ListenableBuilder(
                         listenable: _gps,
-                        builder: (_, _) => PolylineLayer(
-                          polylines: [
-                            if (_gps.alternative case final route?)
-                              Polyline(
-                                points: route.route.points,
-                                color: AppColors.primary,
-                                strokeWidth: 6,
+                        builder: (context, _) => Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: _gps.followCamera
+                                  ? 'Siguiendo mi ubicación'
+                                  : 'Volver a mi ubicación',
+                              onPressed: _gps.fresh ? _recenter : null,
+                              icon: Icon(
+                                _gps.followCamera
+                                    ? Icons.gps_fixed
+                                    : Icons.my_location,
                               ),
+                            ),
+                            IconButton(
+                              tooltip: 'Ver recorrido completo',
+                              onPressed: () {
+                                _gps.explore();
+                                _fitRoute(e, bounds.maxHeight);
+                              },
+                              icon: const Icon(Icons.route_outlined),
+                            ),
                           ],
                         ),
                       ),
-                      JourneyGpsLayer(
-                        model: _gps,
-                        onAnimatedPosition: _followPosition,
+                    ),
+                  ),
+                  AgroMapPanel(
+                    controller: _panel,
+                    title: 'Paradas · ${executionStateLabel(e.state)}',
+                    initialExtent: .5,
+                    footer: _footer(e, disabled),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        sliver: SliverList.list(
+                          children: [
+                            if (e.active) _gpsSummary(),
+                            if (e.active) _sharingSummary(),
+                            Text(
+                              '${e.resolved}/${e.plan.stops.length} paradas resueltas · ${((e.plan.distanceMeters ?? 0) / 1000).toStringAsFixed(1)} km planificados',
+                            ),
+                            LinearProgressIndicator(
+                              value: e.plan.stops.isEmpty
+                                  ? 0
+                                  : e.resolved / e.plan.stops.length,
+                            ),
+                            Text('Inicio real: ${journeyTime(e.startedAt)}'),
+                            Text(
+                              'Completadas: ${e.actualStops.where((s) => s.state == 'completada').length} · omitidas: ${e.actualStops.where((s) => s.state == 'omitida').length}',
+                            ),
+                            Text(
+                              'Salida planificada: ${journeyTime(e.departure)} · fin planificado: ${journeyTime(e.end)}',
+                            ),
+                            Text(
+                              'Duración planificada: ${journeyDuration(e.plan.durationSeconds ?? 0)} · real: ${executionDuration(e.elapsed(model.now)?.inSeconds ?? 0)}',
+                            ),
+                            Text(
+                              '${e.finishedAt == null ? 'Fin estimado actualizado' : 'Fin real'}: ${journeyTime(e.estimatedEnd(model.now))}',
+                            ),
+                            if (model.loading || model.saving)
+                              const Text('Actualizando…'),
+                            if (model.error case final error?)
+                              Text(
+                                error,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            if (model.uncertain)
+                              TextButton(
+                                onPressed: model.saving ? null : model.retry,
+                                child: const Text('Reintentar la misma acción'),
+                              ),
+                            const Text(
+                              'Confirmaciones manuales. GPS privado con la aplicación en primer plano. Estimaciones aproximadas sin tráfico en vivo; el plan y su historial no se alteran.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            JourneyWeatherButton(
+                              readStops: () =>
+                                  model.execution?.plan.stops ?? [],
+                              readArrivals: () =>
+                                  model.execution?.estimatedArrivals(
+                                    model.now,
+                                  ) ??
+                                  [],
+                              changes: model,
+                              clock: () => model.now,
+                              live: e.active,
+                            ),
+                            for (var i = 0; i < e.plan.stops.length; i++)
+                              ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: CircleAvatar(
+                                  radius: 16,
+                                  child: Text(String.fromCharCode(65 + i)),
+                                ),
+                                title: Text(e.plan.stops[i].name),
+                                subtitle: Text(
+                                  [
+                                    if (i < e.actualStops.length)
+                                      stopStateLabel(e.actualStops[i].state),
+                                    'Llegada planificada: ${journeyTime(e.plannedArrivals[i])}',
+                                    '${i < e.actualStops.length && e.actualStops[i].arrivedAt != null ? 'Llegada real' : 'Llegada estimada'}: ${journeyTime(arrivals[i])}',
+                                    if (i < e.actualStops.length &&
+                                        e.actualStops[i].departedAt != null)
+                                      'Salida real: ${journeyTime(e.actualStops[i].departedAt)}',
+                                    if (i < e.actualStops.length &&
+                                        e.actualStops[i].visitSeconds != null)
+                                      'Permanencia real: ${executionDuration(e.actualStops[i].visitSeconds!)}',
+                                    if (i < e.actualStops.length &&
+                                        e.actualStops[i].reason != null)
+                                      'Motivo: ${e.actualStops[i].reason}',
+                                  ].join('\n'),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                ),
-                const Positioned(top: 8, left: 8, child: MapAttribution()),
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Material(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    child: ListenableBuilder(
-                      listenable: _gps,
-                      builder: (context, _) => Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: _gps.followCamera
-                                ? 'Siguiendo mi ubicación'
-                                : 'Volver a mi ubicación',
-                            onPressed: _gps.fresh ? _recenter : null,
-                            icon: Icon(
-                              _gps.followCamera
-                                  ? Icons.gps_fixed
-                                  : Icons.my_location,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Ver recorrido completo',
-                            onPressed: () {
-                              _gps.explore();
-                              _fitRoute(e, bounds.maxHeight);
-                            },
-                            icon: const Icon(Icons.route_outlined),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                AgroMapPanel(
-                  controller: _panel,
-                  title: 'Paradas · ${executionStateLabel(e.state)}',
-                  initialExtent: .5,
-                  footer: _footer(e, disabled),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      sliver: SliverList.list(
-                        children: [
-                          if (e.active) _gpsSummary(),
-                          if (e.active) _sharingSummary(),
-                          Text(
-                            '${e.resolved}/${e.plan.stops.length} paradas resueltas · ${((e.plan.distanceMeters ?? 0) / 1000).toStringAsFixed(1)} km planificados',
-                          ),
-                          LinearProgressIndicator(
-                            value: e.plan.stops.isEmpty
-                                ? 0
-                                : e.resolved / e.plan.stops.length,
-                          ),
-                          Text('Inicio real: ${journeyTime(e.startedAt)}'),
-                          Text(
-                            'Completadas: ${e.actualStops.where((s) => s.state == 'completada').length} · omitidas: ${e.actualStops.where((s) => s.state == 'omitida').length}',
-                          ),
-                          Text(
-                            'Salida planificada: ${journeyTime(e.departure)} · fin planificado: ${journeyTime(e.end)}',
-                          ),
-                          Text(
-                            'Duración planificada: ${journeyDuration(e.plan.durationSeconds ?? 0)} · real: ${executionDuration(e.elapsed(model.now)?.inSeconds ?? 0)}',
-                          ),
-                          Text(
-                            '${e.finishedAt == null ? 'Fin estimado actualizado' : 'Fin real'}: ${journeyTime(e.estimatedEnd(model.now))}',
-                          ),
-                          if (model.loading || model.saving)
-                            const Text('Actualizando…'),
-                          if (model.error case final error?)
-                            Text(
-                              error,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                            ),
-                          if (model.uncertain)
-                            TextButton(
-                              onPressed: model.saving ? null : model.retry,
-                              child: const Text('Reintentar la misma acción'),
-                            ),
-                          const Text(
-                            'Confirmaciones manuales. GPS privado solo con esta pantalla abierta. Estimaciones aproximadas sin tráfico en vivo; el plan y su historial no se alteran.',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          JourneyWeatherButton(
-                            readStops: () => model.execution?.plan.stops ?? [],
-                            readArrivals: () =>
-                                model.execution?.estimatedArrivals(model.now) ??
-                                [],
-                            changes: model,
-                            clock: () => model.now,
-                            live: e.active,
-                          ),
-                          for (var i = 0; i < e.plan.stops.length; i++)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: CircleAvatar(
-                                radius: 16,
-                                child: Text(String.fromCharCode(65 + i)),
-                              ),
-                              title: Text(e.plan.stops[i].name),
-                              subtitle: Text(
-                                [
-                                  if (i < e.actualStops.length)
-                                    stopStateLabel(e.actualStops[i].state),
-                                  'Llegada planificada: ${journeyTime(e.plannedArrivals[i])}',
-                                  '${i < e.actualStops.length && e.actualStops[i].arrivedAt != null ? 'Llegada real' : 'Llegada estimada'}: ${journeyTime(arrivals[i])}',
-                                  if (i < e.actualStops.length &&
-                                      e.actualStops[i].departedAt != null)
-                                    'Salida real: ${journeyTime(e.actualStops[i].departedAt)}',
-                                  if (i < e.actualStops.length &&
-                                      e.actualStops[i].visitSeconds != null)
-                                    'Permanencia real: ${executionDuration(e.actualStops[i].visitSeconds!)}',
-                                  if (i < e.actualStops.length &&
-                                      e.actualStops[i].reason != null)
-                                    'Motivo: ${e.actualStops[i].reason}',
-                                ].join('\n'),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

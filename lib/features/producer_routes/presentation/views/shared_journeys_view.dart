@@ -170,110 +170,116 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
     listenable: model,
     builder: (context, _) {
       final chosen = model.rows.where((r) => r.id == selected).firstOrNull;
-      return Scaffold(
-        appBar: AgroPageAppBar(
-          title: 'Recorridos compartidos',
-          onBack: () {
-            if (selected != null) {
-              setState(() => selected = null);
-            } else {
-              Navigator.pop(context);
-            }
-          },
-          actions: [
-            IconButton(
-              tooltip: 'Mis solicitudes de visita',
-              icon: const Icon(Icons.event_available_outlined),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      VisitRequestsView(showTiles: widget.showTiles),
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Actualizar visitas',
-              onPressed: model.loading ? null : model.load,
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: selected != null
-              ? (chosen == null
-                    ? const Center(
-                        child: Text(
-                          'Recorrido no disponible o acceso revocado.',
-                        ),
-                      )
-                    : detail(chosen))
-              : RefreshIndicator(
-                  onRefresh: model.load,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      const Text(
-                        'Solo visitas comerciales autorizadas por cada productor. No se muestra su recorrido privado.',
-                      ),
-                      if (model.loading) const LinearProgressIndicator(),
-                      if (model.unavailable)
-                        const Text(
-                          'Los recorridos compartidos están pendientes de habilitación en el servidor.',
-                        ),
-                      if (model.error != null) Text(model.error!),
-                      if (!model.loading &&
-                          model.rows.isEmpty &&
-                          !model.unavailable)
-                        const Text(
-                          'No hay recorridos compartidos disponibles.',
-                        ),
-                      for (final r in model.rows)
-                        Card(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ListTile(
-                                title: Text(r.producer),
-                                subtitle: Text(r.title),
-                                trailing: Chip(
-                                  label: Text(executionStateLabel(r.state)),
-                                ),
-                              ),
-                              points(r),
-                              if (r.state == 'programada' ||
-                                  r.state == 'en_curso')
-                                TextButton.icon(
-                                  onPressed: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => VisitRequestForm(
-                                        journey: r,
-                                        showTiles: widget.showTiles,
-                                      ),
-                                    ),
-                                  ),
-                                  icon: const Icon(
-                                    Icons.add_location_alt_outlined,
-                                  ),
-                                  label: const Text(
-                                    'Solicitar visita comercial',
-                                  ),
-                                ),
-                              locationStatus(r),
-                              TextButton(
-                                onPressed: () =>
-                                    setState(() => selected = r.id),
-                                child: const Text(
-                                  'Ver puntos autorizados en mapa',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
+      return PopScope<Object?>(
+        canPop: selected == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && selected != null) setState(() => selected = null);
+        },
+        child: Scaffold(
+          appBar: AgroPageAppBar(
+            title: 'Recorridos compartidos',
+            onBack: () {
+              if (selected != null) {
+                setState(() => selected = null);
+              } else {
+                Navigator.pop(context);
+              }
+            },
+            actions: [
+              IconButton(
+                tooltip: 'Mis solicitudes de visita',
+                icon: const Icon(Icons.event_available_outlined),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        VisitRequestsView(showTiles: widget.showTiles),
                   ),
                 ),
+              ),
+              IconButton(
+                tooltip: 'Actualizar visitas',
+                onPressed: model.loading ? null : model.load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: selected != null
+                ? (chosen == null
+                      ? const Center(
+                          child: Text(
+                            'Recorrido no disponible o acceso revocado.',
+                          ),
+                        )
+                      : detail(chosen))
+                : RefreshIndicator(
+                    onRefresh: model.load,
+                    child: ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        const Text(
+                          'Solo visitas comerciales autorizadas por cada productor. No se muestra su recorrido privado.',
+                        ),
+                        if (model.loading) const LinearProgressIndicator(),
+                        if (model.unavailable)
+                          const Text(
+                            'Los recorridos compartidos están pendientes de habilitación en el servidor.',
+                          ),
+                        if (model.error != null) Text(model.error!),
+                        if (!model.loading &&
+                            model.rows.isEmpty &&
+                            !model.unavailable)
+                          const Text(
+                            'No hay recorridos compartidos disponibles.',
+                          ),
+                        for (final r in model.rows)
+                          Card(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ListTile(
+                                  title: Text(r.producer),
+                                  subtitle: Text(r.title),
+                                  trailing: Chip(
+                                    label: Text(executionStateLabel(r.state)),
+                                  ),
+                                ),
+                                points(r),
+                                if (r.state == 'programada' ||
+                                    r.state == 'en_curso')
+                                  TextButton.icon(
+                                    onPressed: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => VisitRequestForm(
+                                          journey: r,
+                                          showTiles: widget.showTiles,
+                                        ),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.add_location_alt_outlined,
+                                    ),
+                                    label: const Text(
+                                      'Solicitar visita comercial',
+                                    ),
+                                  ),
+                                locationStatus(r),
+                                TextButton(
+                                  onPressed: () =>
+                                      setState(() => selected = r.id),
+                                  child: const Text(
+                                    'Ver puntos autorizados en mapa',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
         ),
       );
     },

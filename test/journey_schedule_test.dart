@@ -40,6 +40,26 @@ const journey = ProducerJourney(
   stops: [],
 );
 void main() {
+  testWidgets('programación protege días sin guardar al regresar', (
+    tester,
+  ) async {
+    final model = JourneySchedulesViewModel(_Repo());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: JourneyScheduleForm(journey: journey, model: model),
+      ),
+    );
+    await tester.tap(find.text('Semanal'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar cambios?'), findsOneWidget);
+    await tester.tap(find.text('Seguir editando'));
+    await tester.pumpAndSettle();
+    expect(find.text('Repetir los días'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    model.dispose();
+  });
   test('hora continental independiente de la zona del teléfono, incluso al cruzar fecha', () {
     final instant = EcuadorClock.instant(DateTime(2027, 1, 3), 23, 30);
     expect(instant, DateTime.utc(2027, 1, 4, 4, 30));

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
 import 'package:proyecto_agro/core/behavior/device_features.dart';
 import 'package:proyecto_agro/features/producer_routes/data/models/journey_calculation.dart';
 import 'package:proyecto_agro/features/producer_routes/data/models/journey_gps_path.dart';
@@ -15,9 +16,18 @@ import 'package:proyecto_agro/features/producer_routes/data/repositories/journey
 import 'package:proyecto_agro/features/producer_routes/data/repositories/journey_schedule_repository.dart';
 import 'package:proyecto_agro/features/producer_routes/presentation/viewmodels/journey_execution_viewmodel.dart';
 import 'package:proyecto_agro/features/producer_routes/presentation/viewmodels/journey_tracking_viewmodel.dart';
+import 'package:proyecto_agro/features/producer_routes/presentation/viewmodels/journey_foreground_session.dart';
+import 'package:proyecto_agro/features/producer_routes/data/repositories/journey_sharing_repository.dart';
+import 'package:proyecto_agro/features/producer_routes/data/models/shared_journey.dart';
 import 'package:proyecto_agro/features/producer_routes/presentation/views/journey_execution_view.dart';
 
 import 'journey_execution_test.dart' show fixture, startTime;
+
+class _PrivateSharing extends JourneySharingRepository {
+  @override
+  Future<JourneyShareAuthorization?> authorization(String execution) async =>
+      null;
+}
 
 class _Gps extends JourneyLocationSource {
   final points = StreamController<Position>.broadcast(sync: true);
@@ -116,7 +126,127 @@ Future<void> flush() async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets(
-    'respeta movimiento reducido, exploración libre y pantalla oculta',
+    'cerrar la vista de ejecución conserva el GPS de la sesión autorizada',
+    (tester) async {
+      final source = _Gps(), repo = _Executions();
+      final model = JourneyExecutionViewModel(repo);
+      await model.load();
+      final gps = JourneyTrackingViewModel(
+        source: source,
+        features: DeviceFeatures(),
+        clock: () => startTime,
+        prepare: (r) async => prepareJourneyGpsPath(r),
+      );
+      final session = JourneyForegroundSession(
+        tracking: gps,
+        repository: repo,
+        sharingRepository: _PrivateSharing(),
+      );
+      session.setAccount('productor');
+      await tester.runAsync(flush);
+      await tester.pumpWidget(
+        Provider<JourneyForegroundSession>.value(
+          value: session,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          JourneyExecutionView(model: model, showTiles: false),
+                    ),
+                  ),
+                  child: const Text('Ejecución'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Ejecución'));
+      await tester.pumpAndSettle();
+      expect(source.points.hasListener, isTrue);
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(source.points.hasListener, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      session.dispose();
+      model.dispose();
+      await source.close();
+    },
+  );
+  testWidgets(
+    'sesión conserva GPS entre pantallas y lo detiene en segundo plano, cierre y finalización',
+    (tester) async {
+      final source = _Gps(), repo = _Executions();
+      final gps = JourneyTrackingViewModel(
+        source: source,
+        features: DeviceFeatures(),
+        clock: () => startTime,
+        prepare: (r) async => prepareJourneyGpsPath(r),
+      );
+      final session = JourneyForegroundSession(
+        tracking: gps,
+        repository: repo,
+        sharingRepository: _PrivateSharing(),
+      );
+      session.setAccount('productor');
+      await tester.runAsync(flush);
+      expect(source.points.hasListener, isTrue);
+      // Consultar otra ejecución histórica no sustituye la que sigue activa.
+      session.update(
+        JourneyExecution.fromMap({
+          ...fixture(state: 'finalizado'),
+          'id_ejecucion': 'historial',
+        }),
+        owner: 'productor',
+      );
+      await tester.runAsync(flush);
+      expect(source.points.hasListener, isTrue);
+      session.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await tester.runAsync(flush);
+      expect(source.points.hasListener, isFalse);
+      session.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await tester.runAsync(flush);
+      expect(source.points.hasListener, isTrue);
+      session.update(
+        JourneyExecution.fromMap(fixture(state: 'finalizado')),
+        owner: 'productor',
+      );
+      await tester.runAsync(flush);
+      expect(source.points.hasListener, isFalse);
+      session.update(JourneyExecution.fromMap(fixture()), owner: 'productor');
+      await tester.runAsync(flush);
+      expect(source.points.hasListener, isTrue);
+      session.setAccount(null);
+      await tester.runAsync(flush);
+      expect(source.points.hasListener, isFalse);
+      // Un callback de la pantalla anterior no reactiva el GPS después del logout.
+      session.update(JourneyExecution.fromMap(fixture()), owner: 'productor');
+      await tester.runAsync(flush);
+      expect(source.points.hasListener, isFalse);
+      session.dispose();
+      await source.close();
+    },
+  );
+
+  test(
+    'consentimiento desactivado no consulta permisos ni inicia GPS',
+    () async {
+      final features = DeviceFeatures();
+      await features.setEnabled(DeviceFeature.location, false);
+      expect(
+        await JourneyLocationSource(features: features).access(request: true),
+        JourneyGpsAccess.disabledInApp,
+      );
+      features.dispose();
+    },
+  );
+  testWidgets(
+    'respeta movimiento reducido y conserva GPS al ocultar una pantalla interna',
     (tester) async {
       final source = _Gps(), repo = _Executions();
       final execution = JourneyExecutionViewModel(repo);
@@ -165,7 +295,7 @@ void main() {
       visible.value = false;
       await tester.pump();
       await tester.runAsync(flush);
-      expect(source.points.hasListener, isFalse);
+      expect(source.points.hasListener, isTrue);
       visible.value = true;
       await tester.pump();
       await tester.runAsync(flush);

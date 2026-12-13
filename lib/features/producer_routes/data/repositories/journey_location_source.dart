@@ -1,17 +1,37 @@
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
-enum JourneyGpsAccess { allowed, denied, deniedForever, serviceOff }
+import '../../../../core/behavior/device_features.dart';
 
-/// Solo se escucha mientras la pantalla de ejecución está en primer plano.
+enum JourneyGpsAccess {
+  allowed,
+  disabledInApp,
+  denied,
+  deniedForever,
+  serviceOff,
+}
+
+/// Sin permisos de segundo plano; el consentimiento local siempre prevalece.
 class JourneyLocationSource {
+  JourneyLocationSource({DeviceFeatures? features})
+    : _features = features ?? DeviceFeatures.instance;
+  final DeviceFeatures _features;
   Future<JourneyGpsAccess> access({bool request = false}) async {
+    if (!_features.isEnabled(DeviceFeature.location)) {
+      return JourneyGpsAccess.disabledInApp;
+    }
     if (!await Geolocator.isLocationServiceEnabled()) {
       return JourneyGpsAccess.serviceOff;
     }
     var permission = await Geolocator.checkPermission();
+    if (!_features.isEnabled(DeviceFeature.location)) {
+      return JourneyGpsAccess.disabledInApp;
+    }
     if (request && permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+    }
+    if (!_features.isEnabled(DeviceFeature.location)) {
+      return JourneyGpsAccess.disabledInApp;
     }
     return switch (permission) {
       LocationPermission.whileInUse ||

@@ -8,7 +8,12 @@ import '../constants/app_routes.dart';
 const addPhotoPermissionMessage =
     'Activa Cámara y galería para añadir una foto.';
 
-void showPermissionNotice(BuildContext context, String message) {
+void showPermissionNotice(
+  BuildContext context,
+  String message, {
+  String actionLabel = 'Abrir permisos',
+  VoidCallback? onAction,
+}) {
   final messenger = ScaffoldMessenger.of(context);
   messenger
     ..removeCurrentSnackBar()
@@ -24,10 +29,12 @@ void showPermissionNotice(BuildContext context, String message) {
         closeIconColor: AppColors.warningText,
         action: SnackBarAction(
           textColor: AppColors.warningText,
-          label: 'Abrir permisos',
-          onPressed: () {
-            if (context.mounted) context.push(AppRoutes.profileSecurity);
-          },
+          label: actionLabel,
+          onPressed:
+              onAction ??
+              () {
+                if (context.mounted) context.push(AppRoutes.profileSecurity);
+              },
         ),
       ),
       snackBarAnimationStyle: AnimationStyle(

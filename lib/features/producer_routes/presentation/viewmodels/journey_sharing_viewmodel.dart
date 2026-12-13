@@ -35,6 +35,7 @@ class JourneySharingViewModel extends ChangeNotifier {
   String? error, _session;
   int? _sessionVersion;
   int _generation = 0;
+  int _executionGeneration = 0;
   LatLng? _lastPoint;
   DateTime? _lastSent, _lastAttempt;
   bool get sharingLocation =>
@@ -44,6 +45,7 @@ class JourneySharingViewModel extends ChangeNotifier {
     required bool foreground,
   }) async {
     if (e?.id != _execution?.id) {
+      _executionGeneration++;
       _stop();
       authorization = null;
       _loaded = false;
@@ -129,11 +131,12 @@ class JourneySharingViewModel extends ChangeNotifier {
     if (a == null || e == null || saving) return;
     if (!enabled) locallyBlocked = true;
     _stopSession();
+    final generation = _executionGeneration;
     saving = true;
     error = null;
     _notify();
     try {
-      authorization = await repository.save(
+      final updated = await repository.save(
         e.id,
         version: a.version,
         active: a.active,
@@ -141,9 +144,17 @@ class JourneySharingViewModel extends ChangeNotifier {
         title: a.title,
         points: a.selection,
       );
+      if (_disposed ||
+          generation != _executionGeneration ||
+          _execution?.id != e.id ||
+          (authorization?.version ?? 0) > updated.version) {
+        return;
+      }
+      authorization = updated;
       locallyBlocked = !enabled;
       _loaded = true;
     } catch (_) {
+      if (_disposed || generation != _executionGeneration) return;
       error = 'No se confirmó el cambio. El envío está detenido; la última ubicación caduca en hasta 35 segundos.';
       locallyBlocked = true;
     } finally {
@@ -151,6 +162,12 @@ class JourneySharingViewModel extends ChangeNotifier {
       _notify();
       if (!locallyBlocked) _publish();
     }
+  }
+
+  void blockLocationSharing() {
+    locallyBlocked = true;
+    _stopSession();
+    _notify();
   }
 
   void _gpsChanged() {

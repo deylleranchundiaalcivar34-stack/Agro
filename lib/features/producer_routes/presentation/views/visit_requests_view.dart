@@ -234,49 +234,61 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: model,
-    builder: (context, _) => Scaffold(
-      appBar: AgroPageAppBar(
-        title: 'Solicitudes de visita',
-        onBack: () {
-          if (Navigator.of(context).canPop()) {
-            Navigator.pop(context);
-          } else {
-            context.go(AppRoutes.map);
-          }
-        },
-        actions: [
-          IconButton(
-            tooltip: 'Actualizar solicitudes',
-            onPressed: model.busy || model.loading ? null : model.load,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: model.load,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Text(
-                'Visitas privadas entre comprador y productor. Los horarios son acordados; la llegada depende del recorrido.',
-              ),
-              if (model.loading || model.busy) const LinearProgressIndicator(),
-              if (model.unavailable)
+    builder: (context, _) => PopScope<Object?>(
+      canPop: !model.busy && Navigator.of(context).canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !model.busy) context.go(AppRoutes.map);
+      },
+      child: Scaffold(
+        appBar: AgroPageAppBar(
+          title: 'Solicitudes de visita',
+          backEnabled: !model.busy,
+          onBack: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.pop(context);
+            } else {
+              context.go(AppRoutes.map);
+            }
+          },
+          actions: [
+            IconButton(
+              tooltip: 'Actualizar solicitudes',
+              onPressed: model.busy || model.loading ? null : model.load,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: RefreshIndicator(
+            onRefresh: model.load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
                 const Text(
-                  'Solicitudes pendientes de habilitación en el servidor.',
+                  'Visitas privadas entre comprador y productor. Los horarios son acordados; la llegada depende del recorrido.',
                 ),
-              if (model.error != null)
-                Text(
-                  model.error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              if (model.realtimeError != null) Text(model.realtimeError!),
-              if (!model.loading && model.rows.isEmpty && !model.unavailable)
-                const Text('No hay solicitudes disponibles para esta cuenta.'),
-              for (final r in model.rows) card(r),
-            ],
+                if (model.loading || model.busy)
+                  const LinearProgressIndicator(),
+                if (model.unavailable)
+                  const Text(
+                    'Solicitudes pendientes de habilitación en el servidor.',
+                  ),
+                if (model.error != null)
+                  Text(
+                    model.error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                if (model.realtimeError != null) Text(model.realtimeError!),
+                if (!model.loading && model.rows.isEmpty && !model.unavailable)
+                  const Text(
+                    'No hay solicitudes disponibles para esta cuenta.',
+                  ),
+                for (final r in model.rows) card(r),
+              ],
+            ),
           ),
         ),
       ),
