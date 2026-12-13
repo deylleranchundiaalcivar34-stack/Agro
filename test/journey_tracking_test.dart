@@ -77,10 +77,16 @@ class _Routes extends JourneyRouteRepository {
 
 class _Executions extends JourneyScheduleRepository {
   Map<String, dynamic> row = fixture();
+  int reads = 0;
+  Completer<ExecutionReading>? reading;
   Completer<ExecutionReading>? pending;
   @override
-  Future<ExecutionReading> execution({String? id}) async =>
-      ExecutionReading(JourneyExecution.fromMap(row), startTime);
+  Future<ExecutionReading> execution({String? id}) async {
+    reads++;
+    return reading?.future ??
+        ExecutionReading(JourneyExecution.fromMap(row), startTime);
+  }
+
   @override
   Future<ExecutionReading> operateExecution(
     Map<String, dynamic> params,
@@ -125,6 +131,38 @@ Future<void> flush() async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('la sesión comparte lecturas y descarta respuestas tras logout', (
+    tester,
+  ) async {
+    final source = _Gps();
+    final repo = _Executions()..reading = Completer<ExecutionReading>();
+    final gps = JourneyTrackingViewModel(
+      source: source,
+      features: DeviceFeatures(),
+      clock: () => startTime,
+      prepare: (r) async => prepareJourneyGpsPath(r),
+    );
+    final session = JourneyForegroundSession(
+      tracking: gps,
+      repository: repo,
+      sharingRepository: _PrivateSharing(),
+    );
+    session.setAccount('productor');
+    final a = session.refresh(), b = session.refresh();
+    expect(identical(a, b), isTrue);
+    expect(repo.reads, 1);
+    session.setAccount(null);
+    repo.reading!.complete(
+      ExecutionReading(JourneyExecution.fromMap(fixture()), startTime),
+    );
+    await Future.wait([a, b]);
+    await tester.runAsync(flush);
+    expect(source.points.hasListener, isFalse);
+    await session.refresh();
+    expect(repo.reads, 1);
+    session.dispose();
+    await source.close();
+  });
   testWidgets(
     'cerrar la vista de ejecución conserva el GPS de la sesión autorizada',
     (tester) async {

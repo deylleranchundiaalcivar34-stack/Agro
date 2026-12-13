@@ -69,6 +69,72 @@ class FakeHourly extends OpenMeteoHourlyRepository {
 }
 
 void main() {
+  test(
+    'la misma parada recupera errores y renueva una serie caducada',
+    () async {
+      var now = initial, calls = 0;
+      var fail = true;
+      final repo = OpenMeteoHourlyRepository(
+        clock: () => now,
+        client: MockClient((r) async {
+          calls++;
+          return fail ? http.Response('{}', 503) : forecastResponse(r);
+        }),
+      );
+      final model = JourneyWeatherViewModel(repo, clock: () => now);
+      addTearDown(model.dispose);
+      addTearDown(repo.close);
+      await model.update([stop], [now]);
+      expect(model.error, isNotNull);
+      await model.update([stop], [now]);
+      expect(calls, 1);
+      now = now.add(const Duration(minutes: 1));
+      fail = false;
+      await model.update([stop], [now]);
+      expect(calls, 2);
+      expect(model.rows.single.status, JourneyWeatherStatus.ready);
+      final fetched = model.rows.single.forecast!.fetchedAt;
+      now = now.add(const Duration(hours: 7));
+      await model.update([stop], [now]);
+      expect(calls, 3);
+      expect(model.rows.single.forecast!.fetchedAt, isNot(fetched));
+    },
+  );
+
+  test(
+    'tres lotes meteorológicos concurrentes serializan las descargas',
+    () async {
+      final gates = <Completer<void>>[];
+      var active = 0, peak = 0;
+      final repo = OpenMeteoHourlyRepository(
+        clock: () => initial,
+        client: MockClient((r) async {
+          active++;
+          if (active > peak) peak = active;
+          final gate = Completer<void>();
+          gates.add(gate);
+          await gate.future;
+          active--;
+          return forecastResponse(r);
+        }),
+      );
+      addTearDown(repo.close);
+      final a = repo.fetch([point]);
+      final b = repo.fetch([second]);
+      final c = repo.fetch([const LatLng(-1.69, -78.67)]);
+      await Future<void>.delayed(Duration.zero);
+      expect(gates, hasLength(1));
+      gates[0].complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(gates, hasLength(2));
+      gates[1].complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(gates, hasLength(3));
+      gates[2].complete();
+      await Future.wait([a, b, c]);
+      expect(peak, 1);
+    },
+  );
   testWidgets('Pendiente: tiempo límite no deja una carga infinita', (
     tester,
   ) async {

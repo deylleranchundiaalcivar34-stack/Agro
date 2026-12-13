@@ -293,7 +293,7 @@ void main() {
     expect(find.byType(PolylineLayer), findsNothing);
     final markers = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
     expect(markers.markers.map((m) => m.point), [stopA.point, stopB.point]);
-    expect(find.text('Conservar en sesión'), findsOneWidget);
+    expect(find.text('Calcular recorrido'), findsOneWidget);
     expect(find.textContaining('no disponible'), findsOneWidget);
     expect(find.text('Añadir parada'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -394,7 +394,9 @@ void main() {
     );
     await tester.tap(find.text('Abrir plan'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Conservar en sesión'));
+    await tester.tap(find.byTooltip('Opciones del recorrido'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar borrador'));
     await tester.pumpAndSettle();
     expect(result?.title, 'Mi plan');
     expect(result?.stops, [stopA, stopB]);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../widgets/agro_map_panel.dart';
 import '../widgets/map_attribution.dart';
+import '../widgets/osm_tile_provider.dart';
 import '../../../producer_routes/presentation/views/shared_journeys_view.dart';
 
 import 'dart:math' as math;
@@ -284,7 +285,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   }
 
   TileProvider _createTileProvider() =>
-      widget.createTileProvider?.call() ?? NetworkTileProvider();
+      widget.createTileProvider?.call() ?? OsmTileProvider();
 
   void _producersChanged() {
     if (mounted) setState(() {});

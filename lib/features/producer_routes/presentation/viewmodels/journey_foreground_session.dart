@@ -32,6 +32,7 @@ class JourneyForegroundSession with WidgetsBindingObserver {
   JourneyExecution? _execution;
   Timer? _refresh;
   int _revision = 0;
+  ({int revision, Future<void> future})? _pending;
   bool _foreground = true, _disposed = false, _closing = false;
 
   void setAccount(String? value) {
@@ -67,9 +68,21 @@ class JourneyForegroundSession with WidgetsBindingObserver {
     _sync();
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh() {
     final revision = _revision, owner = account;
-    if (_disposed || !_foreground || owner == null || _closing) return;
+    if (_disposed || !_foreground || owner == null || _closing) {
+      return Future.value();
+    }
+    if (_pending?.revision == revision) return _pending!.future;
+    late final Future<void> request;
+    request = _read(revision, owner).whenComplete(() {
+      if (identical(_pending?.future, request)) _pending = null;
+    });
+    _pending = (revision: revision, future: request);
+    return request;
+  }
+
+  Future<void> _read(int revision, String owner) async {
     try {
       final reading = await _repository.execution();
       if (_disposed ||

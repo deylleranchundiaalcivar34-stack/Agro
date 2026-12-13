@@ -348,7 +348,7 @@ void main() {
       expect(repo.reads, 2);
       expect(repo.lastId, requestId);
       repo.events.add(null);
-      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(const Duration(milliseconds: 140));
       expect(repo.reads, 3);
       model.visible(false);
       repo.events.add(null);
@@ -361,6 +361,44 @@ void main() {
       await repo.events.close();
     },
   );
+  testWidgets('Realtime agrupa ráfagas y no recarga al ocultar o liberar', (
+    tester,
+  ) async {
+    final repo = Repo();
+    final model = VisitRequestsViewModel(repo);
+    model.visible(true);
+    await tester.pump();
+    expect(repo.reads, 1);
+    for (var i = 0; i < 20; i++) {
+      repo.events.add(null);
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(repo.reads, 2);
+    final gate = Completer<void>();
+    final sending = model.run(() => gate.future);
+    repo.events.add(null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    gate.complete();
+    await sending;
+    expect(repo.reads, 3, reason: 'Una sola lectura posterior al envío.');
+    repo.events.add(null);
+    await tester.pump();
+    model.visible(false);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(repo.reads, 3);
+    model.visible(true);
+    await tester.pump();
+    expect(repo.reads, 4);
+    repo.events.add(null);
+    await tester.pump();
+    model.dispose();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(repo.reads, 4);
+    expect(repo.events.hasListener, isFalse);
+    await repo.events.close();
+  });
   test('Operaciones concurrentes bloqueadas y servidor no habilitado tratado explícitamente', () async {
     final repo = Repo(), model = VisitRequestsViewModel(Repo());
     final gate = Completer<void>();

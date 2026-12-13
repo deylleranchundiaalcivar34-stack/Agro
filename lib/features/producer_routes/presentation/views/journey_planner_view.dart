@@ -1,4 +1,5 @@
 import '../widgets/journey_feedback.dart';
+import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../widgets/journey_design.dart';
 
 import 'dart:math' as math;
@@ -842,6 +843,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                   children: [
                     if (widget.showTiles)
                       TileLayer(
+                        tileProvider: OsmTileProvider(),
                         urlTemplate:
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName: 'com.agro.app.proyecto_agro',

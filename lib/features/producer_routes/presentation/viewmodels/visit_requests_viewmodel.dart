@@ -15,10 +15,13 @@ class VisitRequestsViewModel extends ChangeNotifier {
   bool _disposed = false, _visible = false, _reload = false;
   String? error, realtimeError;
   StreamSubscription<void>? _events;
+  Timer? _debounce;
   void visible(bool value) {
     if (_disposed || _visible == value) return;
     _visible = value;
     if (!value) {
+      _debounce?.cancel();
+      _reload = false;
       _events?.cancel();
       _events = null;
       return;
@@ -26,7 +29,10 @@ class VisitRequestsViewModel extends ChangeNotifier {
     _events = repository.changes().listen(
       (_) {
         realtimeError = null;
-        load();
+        _debounce?.cancel();
+        _debounce = Timer(const Duration(milliseconds: 120), () {
+          if (_visible && !_disposed) unawaited(load());
+        });
       },
       onError: (Object _) {
         realtimeError = 'Sin conexión en tiempo real. Actualiza la lista para comprobar cambios.';
@@ -85,6 +91,9 @@ class VisitRequestsViewModel extends ChangeNotifier {
     } finally {
       busy = false;
       final message = error;
+      _debounce?.cancel();
+      // El refresco incorpora los eventos recibidos durante el envío.
+      _reload = false;
       await load();
       if (!_disposed && message != null) error = message;
       _notify();
@@ -99,6 +108,7 @@ class VisitRequestsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _debounce?.cancel();
     _events?.cancel();
     super.dispose();
   }

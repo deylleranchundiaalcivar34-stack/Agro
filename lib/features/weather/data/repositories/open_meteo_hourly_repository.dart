@@ -102,7 +102,9 @@ class OpenMeteoHourlyRepository {
     }
     final keys = points.map(key).toSet().toList();
     if (keys.isEmpty) return HourlyForecastResult({});
-    if (_pending != null) await _pending;
+    while (_pending != null) {
+      await _pending;
+    }
     final now = _clock().toUtc();
     final missing = keys
         .where((k) => refresh || _cache[k] == null || _cache[k]!.stale(now))

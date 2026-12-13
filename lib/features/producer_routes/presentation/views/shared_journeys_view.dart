@@ -1,4 +1,5 @@
 import '../../../../core/widgets/agro_ui.dart';
+import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
 import '../widgets/journey_design.dart';
 import '../widgets/journey_feedback.dart';
@@ -151,6 +152,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                   children: [
                     if (widget.showTiles)
                       TileLayer(
+                        tileProvider: OsmTileProvider(),
                         urlTemplate:
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName: 'com.agro.app.proyecto_agro',

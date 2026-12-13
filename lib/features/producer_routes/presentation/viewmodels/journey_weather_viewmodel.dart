@@ -37,6 +37,7 @@ class JourneyWeatherViewModel extends ChangeNotifier {
   List<JourneyStop> _stops = [];
   List<DateTime?> _arrivals = [];
   String? _pointSignature;
+  DateTime? _lastAttempt;
   int _revision = 0;
   bool _disposed = false;
   bool loading = false;
@@ -114,7 +115,12 @@ class JourneyWeatherViewModel extends ChangeNotifier {
           return cached != null &&
               now.difference(cached.fetchedAt) <= const Duration(hours: 6);
         });
-    if (!refresh && (_pointSignature == signature || covered)) {
+    final waiting =
+        _pointSignature == signature &&
+        (loading ||
+            (_lastAttempt != null &&
+                now.difference(_lastAttempt!) < const Duration(minutes: 1)));
+    if (!refresh && (waiting || covered)) {
       if (_pointSignature != signature) {
         _pointSignature = signature;
         _revision++;
@@ -133,6 +139,7 @@ class JourneyWeatherViewModel extends ChangeNotifier {
       return;
     }
     loading = true;
+    _lastAttempt = now;
     _render();
     try {
       final result = await repository.fetch(eligible, refresh: refresh);

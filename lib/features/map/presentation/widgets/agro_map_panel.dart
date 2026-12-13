@@ -153,7 +153,16 @@ class AgroMapPanel extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (!minimized && !inlineFooter && footer != null) footer!,
+                  if (!minimized && !inlineFooter && footer != null)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: (panelBounds.maxHeight - 48).clamp(
+                          0,
+                          double.infinity,
+                        ),
+                      ),
+                      child: SingleChildScrollView(child: footer!),
+                    ),
                 ],
               );
             },

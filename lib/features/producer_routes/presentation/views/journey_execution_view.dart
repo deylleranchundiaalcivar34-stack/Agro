@@ -1,4 +1,5 @@
 import '../../../../core/widgets/agro_ui.dart';
+import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../widgets/journey_feedback.dart';
 import '../widgets/journey_design.dart';
 
@@ -573,6 +574,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                       children: [
                         if (widget.showTiles)
                           TileLayer(
+                            tileProvider: OsmTileProvider(),
                             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                             userAgentPackageName: 'com.agro.app.proyecto_agro',
                           ),
