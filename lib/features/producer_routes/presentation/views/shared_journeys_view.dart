@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
 import '../widgets/journey_design.dart';
 import '../widgets/journey_feedback.dart';
@@ -62,113 +63,219 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
     super.dispose();
   }
 
+  SharedJourneyPoint? _nextVisit(SharedJourney r) =>
+      r.points
+          .where((p) => p.state != 'completada' && p.state != 'omitida')
+          .firstOrNull ??
+      r.points.firstOrNull;
+
+  Future<void> _request(SharedJourney r) => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => VisitRequestForm(journey: r, showTiles: widget.showTiles),
+    ),
+  );
+
   Widget points(SharedJourney r) => Column(
     children: [
       for (var i = 0; i < r.points.length; i++)
         ListTile(
+          contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
             radius: 16,
-            child: Text(String.fromCharCode(65 + i)),
+            backgroundColor: AppColors.primarySurface,
+            child: Text(
+              String.fromCharCode(65 + i),
+              style: const TextStyle(color: AppColors.primaryDark),
+            ),
           ),
           title: Text(r.points[i].name),
           subtitle: Text(
-            '${r.points[i].arrival == null ? 'Horario no compartido' : 'Llegada estimada: ${EcuadorClock.format(r.points[i].arrival)}'} · ${stopStateLabel(r.points[i].state)}',
+            '${r.points[i].arrival == null ? 'Horario no compartido' : EcuadorClock.format(r.points[i].arrival)} · ${stopStateLabel(r.points[i].state)}',
           ),
         ),
     ],
   );
+
   Widget locationStatus(SharedJourney r) {
     final live = r.visibleLocation(model.now);
-    return Padding(
-      padding: const EdgeInsets.all(8),
-      child: Text(
-        live == null
-            ? (r.updated == null
-                  ? 'Ubicación no compartida o señal caducada.'
-                  : 'Señal no vigente. Última actualización: ${EcuadorClock.format(r.updated)}.')
-            : 'Última ubicación: ${EcuadorClock.format(r.updated)}:${EcuadorClock.wall(r.updated!).second.toString().padLeft(2, '0')} · puede ser aproximada.',
+    return Text(
+      r.state != 'en_curso'
+          ? 'Sin ubicación en vivo: recorrido ${executionStateLabel(r.state).toLowerCase()}.'
+          : live == null
+          ? (r.updated == null
+                ? 'Ubicación no compartida.'
+                : 'Ubicación no vigente. Última actualización: ${EcuadorClock.format(r.updated)}.')
+          : 'Actualizada: ${EcuadorClock.format(r.updated)}:${EcuadorClock.wall(r.updated!).second.toString().padLeft(2, '0')} · aproximada',
+      style: Theme.of(context).textTheme.bodySmall,
+    );
+  }
+
+  Widget detail(SharedJourney r) {
+    if (r.points.isEmpty) {
+      return const JourneyFeedback('No hay visitas comerciales autorizadas.');
+    }
+    return LayoutBuilder(
+      builder: (context, bounds) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Stack(
+              children: [
+                FlutterMap(
+                  key: ValueKey(r.id),
+                  mapController: map,
+                  options: MapOptions(
+                    initialCenter: r.points.first.point,
+                    initialZoom: 13,
+                    onMapReady: () {
+                      if (!mounted ||
+                          selected != r.id ||
+                          !model.rows.any((row) => row.id == r.id)) {
+                        return;
+                      }
+                      final locations = r.points.map((p) => p.point).toList();
+                      final current = r.visibleLocation(model.now);
+                      if (current != null) locations.add(current);
+                      if (locations.length > 1) {
+                        map.fitCamera(
+                          CameraFit.bounds(
+                            bounds: LatLngBounds.fromPoints(locations),
+                            padding: const EdgeInsets.all(40),
+                            maxZoom: 16,
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  children: [
+                    if (widget.showTiles)
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.agro.app.proyecto_agro',
+                      ),
+                    MarkerLayer(
+                      markers: [
+                        for (var i = 0; i < r.points.length; i++)
+                          Marker(
+                            point: r.points[i].point,
+                            width: 34,
+                            height: 34,
+                            child: CircleAvatar(
+                              backgroundColor: AppColors.primary,
+                              child: Text(
+                                String.fromCharCode(65 + i),
+                                style: const TextStyle(
+                                  color: AppColors.surface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (r.visibleLocation(model.now) case final point?)
+                          Marker(
+                            point: point,
+                            width: 28,
+                            height: 28,
+                            child: const CircleAvatar(
+                              key: Key('shared-producer-location'),
+                              backgroundColor: AppColors.info,
+                              child: Icon(
+                                Icons.agriculture,
+                                size: 18,
+                                color: AppColors.surface,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                const Positioned(left: 8, bottom: 8, child: MapAttribution()),
+              ],
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: bounds.maxHeight * .38),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    r.producer,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      AgroTag(
+                        executionStateLabel(r.state),
+                        muted: r.state != 'en_curso',
+                      ),
+                      Text(r.title),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  locationStatus(r),
+                  points(r),
+                ],
+              ),
+            ),
+          ),
+          if (r.state == 'programada' || r.state == 'en_curso')
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: FilledButton(
+                onPressed: () => _request(r),
+                child: const Text('Solicitar visita'),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget detail(SharedJourney r) => Column(
-    children: [
-      ListTile(
-        title: Text('${r.producer} · ${r.title}'),
-        subtitle: Text(executionStateLabel(r.state)),
-      ),
-      Expanded(
-        child: Stack(
+  Widget _producerRow(SharedJourney r) {
+    final visit = _nextVisit(r);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        tileColor: AppColors.surface,
+        shape: const RoundedRectangleBorder(borderRadius: AgroUi.corners),
+        title: Text(r.producer, style: Theme.of(context).textTheme.titleMedium),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            FlutterMap(
-              key: ValueKey(r.id),
-              mapController: map,
-              options: MapOptions(
-                initialCenter: r.points.first.point,
-                initialZoom: 13,
-                onMapReady: () {
-                  final locations = r.points.map((p) => p.point).toList();
-                  final current = r.visibleLocation(model.now);
-                  if (current != null) locations.add(current);
-                  if (locations.length > 1) {
-                    map.fitCamera(
-                      CameraFit.bounds(
-                        bounds: LatLngBounds.fromPoints(locations),
-                        padding: const EdgeInsets.all(40),
-                        maxZoom: 16,
-                      ),
-                    );
-                  }
-                },
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                if (widget.showTiles)
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.agro.app.proyecto_agro',
-                  ),
-                MarkerLayer(
-                  markers: [
-                    for (var i = 0; i < r.points.length; i++)
-                      Marker(
-                        point: r.points[i].point,
-                        width: 34,
-                        height: 34,
-                        child: CircleAvatar(
-                          backgroundColor: AppColors.primary,
-                          child: Text(
-                            String.fromCharCode(65 + i),
-                            style: const TextStyle(color: AppColors.surface),
-                          ),
-                        ),
-                      ),
-                    if (r.visibleLocation(model.now) case final p?)
-                      Marker(
-                        point: p,
-                        width: 28,
-                        height: 28,
-                        child: const CircleAvatar(
-                          backgroundColor: AppColors.info,
-                          child: Icon(
-                            Icons.agriculture,
-                            size: 18,
-                            color: AppColors.surface,
-                          ),
-                        ),
-                      ),
-                  ],
+                AgroTag(
+                  executionStateLabel(r.state),
+                  muted: r.state != 'en_curso',
+                ),
+                Text(
+                  visit?.arrival == null
+                      ? 'Horario no compartido'
+                      : EcuadorClock.format(visit!.arrival),
                 ),
               ],
             ),
-            const Positioned(left: 8, bottom: 8, child: MapAttribution()),
+            if (visit != null) Text(visit.name),
+            Text(
+              '${r.points.length} visitas comerciales',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
         ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => setState(() => selected = r.id),
       ),
-      locationStatus(r),
-      Flexible(child: SingleChildScrollView(child: points(r))),
-    ],
-  );
+    );
+  }
+
   @override
   Widget build(BuildContext context) =>
       JourneyDesign(builder: _buildJourneyContent);
@@ -226,7 +333,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                       padding: const EdgeInsets.all(16),
                       children: [
                         const Text(
-                          'Solo visitas comerciales autorizadas por cada productor. No se muestra su recorrido privado.',
+                          'Solo visitas comerciales autorizadas por cada productor.',
                         ),
                         if (model.loading)
                           const AgroBrandLoading('Cargando…', compact: true),
@@ -242,49 +349,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                           const JourneyFeedback(
                             'No hay recorridos compartidos disponibles.',
                           ),
-                        for (final r in model.rows)
-                          Card(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                ListTile(
-                                  title: Text(r.producer),
-                                  subtitle: Text(r.title),
-                                  trailing: Chip(
-                                    label: Text(executionStateLabel(r.state)),
-                                  ),
-                                ),
-                                points(r),
-                                if (r.state == 'programada' ||
-                                    r.state == 'en_curso')
-                                  TextButton.icon(
-                                    onPressed: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => VisitRequestForm(
-                                          journey: r,
-                                          showTiles: widget.showTiles,
-                                        ),
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.add_location_alt_outlined,
-                                    ),
-                                    label: const Text(
-                                      'Solicitar visita comercial',
-                                    ),
-                                  ),
-                                locationStatus(r),
-                                TextButton(
-                                  onPressed: () =>
-                                      setState(() => selected = r.id),
-                                  child: const Text(
-                                    'Ver puntos autorizados en mapa',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                        for (final r in model.rows) _producerRow(r),
                       ],
                     ),
                   ),

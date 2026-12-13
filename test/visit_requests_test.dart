@@ -1,7 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/features/producer_routes/data/models/visit_request.dart';
 import 'package:proyecto_agro/features/producer_routes/data/models/producer_journey.dart';
 import 'package:proyecto_agro/features/producer_routes/data/repositories/visit_requests_repository.dart';
@@ -10,6 +16,29 @@ import 'package:proyecto_agro/features/producer_routes/presentation/viewmodels/v
 import 'package:proyecto_agro/features/producer_routes/presentation/views/visit_requests_view.dart';
 import 'package:proyecto_agro/features/chat/utils/chat_notification_route.dart';
 import 'package:proyecto_agro/core/constants/app_routes.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:proyecto_agro/features/producer_routes/data/models/shared_journey.dart';
+import 'package:proyecto_agro/features/producer_routes/presentation/views/visit_request_form.dart';
+
+import 'journey_sharing_test.dart' show publicData;
+
+class _PublicService extends SupabaseService {
+  _PublicService(this.testClient);
+  final SupabaseClient testClient;
+  String? owner = 'producer';
+  @override
+  SupabaseClient get client => testClient;
+  @override
+  User? get currentUser => owner == null
+      ? null
+      : User(
+          id: owner!,
+          appMetadata: {},
+          userMetadata: {},
+          aud: 'authenticated',
+          createdAt: '2026-01-01T00:00:00Z',
+        );
+}
 
 const requestId = '00000000-0000-0000-0000-000000000070';
 Map<String, dynamic> row({
@@ -35,6 +64,8 @@ class Repo extends VisitRequestsRepository {
   int reads = 0, operations = 0;
   bool unavailable = false, fail = false;
   String? lastId;
+  String? lastAction;
+  Map<String, dynamic>? created;
   List<VisitRequest> records = [VisitRequest.fromMap(row())];
   Completer<List<VisitRequest>>? pending;
   @override
@@ -56,12 +87,208 @@ class Repo extends VisitRequestsRepository {
     String action, {
     DateTime? time,
   }) async {
+    lastAction = action;
     operations++;
     records = [VisitRequest.fromMap(row(state: 'aceptada'))];
+  }
+
+  @override
+  Future<void> create({
+    required String id,
+    required String sharedId,
+    required String name,
+    required double latitude,
+    required double longitude,
+    required DateTime time,
+    required int minutes,
+  }) async {
+    operations++;
+    created = {
+      'id': id,
+      'shared': sharedId,
+      'name': name,
+      'latitude': latitude,
+      'longitude': longitude,
+      'time': time,
+      'minutes': minutes,
+    };
   }
 }
 
 void main() {
+  testWidgets(
+    'contraparte pública y horario alternativo se responden con confirmación para ambos roles',
+    (tester) async {
+      for (final actor in ['producer', 'buyer']) {
+        final repo = Repo()..actor = actor;
+        repo.records = [
+          VisitRequest.fromMap({
+            ...row(
+              state: 'alternativa',
+              proposer: actor == 'producer' ? 'buyer' : 'producer',
+            ),
+            'nombre_comprador': 'Compradora pública',
+            'nombre_productor': 'Productor público',
+          }),
+        ];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: VisitRequestsView(repository: repo, showTiles: false),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            actor == 'producer'
+                ? 'Comprador · Compradora pública'
+                : 'Productor · Productor público',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Horario alternativo'), findsOneWidget);
+        await tester.tap(find.byTooltip('Opciones de visita Tienda de prueba'));
+        await tester.pumpAndSettle();
+        expect(find.text('Proponer otro horario'), findsOneWidget);
+        expect(find.text('Rechazar'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Aceptar horario'));
+        await tester.pumpAndSettle();
+        expect(repo.operations, 0);
+        await tester.tap(find.text('Confirmar'));
+        await tester.pumpAndSettle();
+        expect(repo.lastAction, 'aceptar');
+        expect(find.text('Aceptada'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await repo.events.close();
+      }
+    },
+  );
+
+  testWidgets(
+    'solicitud conserva mapa, horario futuro y envío con teclado y texto ampliado',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = Repo()..actor = 'buyer';
+      final journey = SharedJourney(
+        Map<String, dynamic>.from((publicData()['recorridos'] as List).first),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(2),
+              viewInsets: const EdgeInsets.only(bottom: 240),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: VisitRequestForm(
+            journey: journey,
+            repository: repo,
+            showTiles: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      const selected = LatLng(-1.7, -78.6);
+      tester.widget<FlutterMap>(find.byType(FlutterMap)).options.onTap!(
+        const TapPosition(Offset.zero, Offset.zero),
+        selected,
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(TextFormField));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'Mi tienda');
+      await tester.pumpAndSettle();
+      expect(find.text('Enviar solicitud').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Enviar solicitud'));
+      await tester.pumpAndSettle();
+      expect(repo.operations, 1);
+      expect(repo.created!['name'], 'Mi tienda');
+      expect(repo.created!['latitude'], selected.latitude);
+      expect(repo.created!['longitude'], selected.longitude);
+      expect(
+        (repo.created!['time'] as DateTime).isAfter(DateTime.now()),
+        isTrue,
+      );
+      expect(repo.created!['minutes'], 15);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await repo.events.close();
+    },
+  );
+  test('nombres públicos en lote, respaldo por rol y descarte al cambiar de cuenta', () async {
+    late _PublicService service;
+    var profiles = 0, denied = false, logout = false;
+    final queries = <http.Request>[];
+    final client = SupabaseClient(
+      'https://test.supabase.co',
+      'test-public-key',
+      httpClient: MockClient((request) async {
+        if (request.url.path.endsWith('/rpc/rec06_listar')) {
+          return http.Response(
+            jsonEncode([
+              row(),
+              {...row(), 'id_solicitud': 'other'},
+            ]),
+            200,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        queries.add(request);
+        final counterpart = service.owner == 'producer' ? 'buyer' : 'producer';
+        profiles++;
+        if (logout) service.owner = null;
+        if (denied) {
+          return http.Response(
+            '{"code":"42501","message":"denied"}',
+            403,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode([
+            {'id_usuario': counterpart, 'nombre_publico': 'Nombre público'},
+          ]),
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    service = _PublicService(client);
+    addTearDown(client.dispose);
+    final repo = VisitRequestsRepository(service: service);
+    final producer = await repo.list();
+    expect(queries.length, 1);
+    expect(queries.single.url.path, endsWith('/perfiles_contacto_publicos'));
+    expect(queries.single.method, 'GET');
+    expect(
+      queries.single.url.queryParameters['select'],
+      'id_usuario,nombre_publico',
+    );
+    expect(queries.single.url.queryParameters['id_usuario'], contains('buyer'));
+    expect(
+      queries.single.url.queryParameters['id_usuario'],
+      isNot(contains('producer')),
+    );
+    expect(producer.length, 2);
+    expect(producer.every((r) => r.buyerName == 'Nombre público'), isTrue);
+    expect(profiles, 1);
+    service.owner = 'buyer';
+    expect((await repo.list()).first.producerName, 'Nombre público');
+    denied = true;
+    expect((await repo.list()).first.producerName, isNull);
+    denied = false;
+    logout = true;
+    await expectLater(repo.list(), throwsStateError);
+  });
   test('Alternativas requieren aceptación de la contraparte y estados terminales bloquean acciones', () {
     final pending = VisitRequest.fromMap(row());
     expect(pending.canAccept('producer'), isTrue);
@@ -178,6 +405,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Aceptar'), findsNothing);
+    await tester.tap(find.byTooltip('Opciones de visita Tienda de prueba'));
+    await tester.pumpAndSettle();
     expect(find.text('Cancelar solicitud'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await buyer.events.close();

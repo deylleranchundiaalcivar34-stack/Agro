@@ -1,3 +1,4 @@
+import '../widgets/journey_feedback.dart';
 import '../widgets/journey_design.dart';
 
 import 'package:flutter/material.dart';
@@ -67,6 +68,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
   }
 
   Future<void> save() async {
+    if (model.busy || model.loading) return;
     if (!form.currentState!.validate()) return;
     if (selected == null || !time.isAfter(DateTime.now())) {
       setState(
@@ -74,6 +76,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
       );
       return;
     }
+    setState(() => validation = null);
     final ok = await model.run(
       () => model.repository.create(
         id: id,
@@ -105,82 +108,123 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
           },
         ),
         body: SafeArea(
-          child: Form(
-            key: form,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(
-                  'Para ${widget.journey.producer}',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const Text(
-                  'Comparte únicamente un punto comercial. Solo este productor recibirá sus datos.',
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: name,
-                  enabled: !model.busy,
-                  maxLength: 80,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre del lugar comercial',
-                  ),
-                  validator: (v) => v == null || v.trim().isEmpty
-                      ? 'Escribe un nombre.'
-                      : null,
-                ),
-                const Text('Toca el mapa para elegir dónde recibir la visita.'),
-                SizedBox(
-                  height: 230,
-                  child: MapPointPicker(
-                    controller: map,
-                    initialCenter: widget.journey.points.first.point,
-                    initialZoom: 14,
-                    onMapReady: () {},
-                    showTiles: widget.showTiles,
-                    selectedPoint: selected,
-                    onSelect: (p) {
-                      if (!model.busy) setState(() => selected = p);
-                    },
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.schedule),
-                  title: const Text('Horario solicitado · Ecuador'),
-                  subtitle: Text(EcuadorClock.format(time)),
-                  trailing: const Icon(Icons.edit_outlined),
-                  onTap: model.busy
-                      ? null
-                      : () async {
-                          final value = await pickVisitTime(context, time);
-                          if (value != null && mounted) {
-                            setState(() => time = value);
-                          }
-                        },
-                ),
-                VisitDurationSelector(
-                  enabled: !model.busy,
-                  value: minutes,
-                  onChanged: (v) {
-                    if (!model.busy) setState(() => minutes = v);
-                  },
-                ),
-                if (validation != null) Text(validation!),
-                if (model.error != null)
-                  Text(
-                    model.error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+          child: Column(
+            children: [
+              Expanded(
+                child: Form(
+                  key: form,
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Para ${widget.journey.producer}',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Selecciona tu lugar comercial. Solo este productor recibirá la ubicación.',
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: (MediaQuery.sizeOf(context).height * .36)
+                              .clamp(200.0, 320.0),
+                          child: IgnorePointer(
+                            ignoring: model.busy,
+                            child: Semantics(
+                              label: 'Ubicación de la visita comercial',
+                              hint: 'Toca el mapa para seleccionar el lugar.',
+                              child: MapPointPicker(
+                                controller: map,
+                                initialCenter:
+                                    widget.journey.points.firstOrNull?.point ??
+                                    const LatLng(-1.67, -78.65),
+                                initialZoom: 14,
+                                onMapReady: () {},
+                                showTiles: widget.showTiles,
+                                selectedPoint: selected,
+                                onSelect: (p) {
+                                  if (!model.busy) {
+                                    setState(() {
+                                      selected = p;
+                                      validation = null;
+                                    });
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.schedule),
+                          title: const Text('Fecha y hora · Ecuador'),
+                          subtitle: Text(EcuadorClock.format(time)),
+                          trailing: const Icon(Icons.edit_outlined),
+                          onTap: model.busy
+                              ? null
+                              : () async {
+                                  final value = await pickVisitTime(
+                                    context,
+                                    time,
+                                  );
+                                  if (value != null && mounted && !model.busy) {
+                                    setState(() {
+                                      time = value;
+                                      validation = null;
+                                    });
+                                  }
+                                },
+                        ),
+                        TextFormField(
+                          controller: name,
+                          enabled: !model.busy,
+                          maxLength: 80,
+                          textCapitalization: TextCapitalization.sentences,
+                          textInputAction: TextInputAction.done,
+                          decoration: const InputDecoration(
+                            labelText: 'Nombre del lugar comercial',
+                            counterText: '',
+                          ),
+                          validator: (v) => v == null || v.trim().isEmpty
+                              ? 'Escribe un nombre.'
+                              : null,
+                        ),
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          enabled: !model.busy,
+                          title: Text('Permanencia · $minutes min'),
+                          children: [
+                            VisitDurationSelector(
+                              enabled: !model.busy,
+                              value: minutes,
+                              onChanged: (v) {
+                                if (!model.busy) setState(() => minutes = v);
+                              },
+                            ),
+                          ],
+                        ),
+                        if (validation ?? model.error case final error?)
+                          JourneyFeedback(error, isError: true),
+                      ],
                     ),
                   ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: model.busy ? null : save,
-                  child: Text(model.busy ? 'Enviando…' : 'Enviar solicitud'),
                 ),
-              ],
-            ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: model.busy || model.loading ? null : save,
+                    child: Text(model.busy ? 'Enviando…' : 'Enviar solicitud'),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

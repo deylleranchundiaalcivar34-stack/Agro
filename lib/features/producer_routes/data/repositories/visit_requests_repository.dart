@@ -37,10 +37,48 @@ class VisitRequestsRepository {
     }
   }
 
-  Future<List<VisitRequest>> list({String? id}) async => [
-    for (final row in await _rpc('rec06_listar', {'p_id': id}) as List)
-      VisitRequest.fromMap(Map<String, dynamic>.from(row)),
-  ];
+  Future<List<VisitRequest>> list({String? id}) async {
+    final owner = account;
+    final rows = [
+      for (final row in await _rpc('rec06_listar', {'p_id': id}) as List)
+        Map<String, dynamic>.from(row),
+    ];
+    final ids = {
+      for (final row in rows)
+        (row['id_comprador'] == owner
+                ? row['id_productor']
+                : row['id_comprador'])
+            as String,
+    };
+    final names = <String, String>{};
+    // Solo nombres públicos de participantes de solicitudes autorizadas; sin teléfonos.
+    if (ids.isNotEmpty) {
+      try {
+        final profiles = await _service.client
+            .from('perfiles_contacto_publicos')
+            .select('id_usuario,nombre_publico')
+            .inFilter('id_usuario', ids.toList())
+            .timeout(const Duration(seconds: 3));
+        for (final profile in profiles) {
+          final name = (profile['nombre_publico'] as String?)?.trim();
+          if (name != null && name.isNotEmpty) {
+            names[profile['id_usuario'] as String] = name;
+          }
+        }
+      } catch (_) {
+        /* Un nombre no disponible no bloquea las solicitudes. */
+      }
+    }
+    if (account != owner) throw StateError('La sesión cambió.');
+    return [
+      for (final row in rows)
+        VisitRequest.fromMap({
+          ...row,
+          'nombre_comprador': names[row['id_comprador']],
+          'nombre_productor': names[row['id_productor']],
+        }),
+    ];
+  }
 
   Future<void> _mutate(String name, Map<String, dynamic> params) async {
     final owner = account;

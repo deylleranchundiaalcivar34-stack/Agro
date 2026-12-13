@@ -1,3 +1,6 @@
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_ui.dart';
+import '../widgets/journey_feedback.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
 import '../widgets/journey_design.dart';
 
@@ -76,11 +79,15 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
       final confirmed = await showJourneyDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Confirmar respuesta'),
+          title: Text(switch (action) {
+            'aceptar' => '¿Aceptar visita?',
+            'rechazar' => '¿Rechazar visita?',
+            _ => '¿Cancelar visita?',
+          }),
           content: Text(
             action == 'cancelar'
                 ? 'Se cancelará la visita de ${r.name}. Si fue incorporada, se retirará del recorrido guardado y se avisará a la otra parte. Las salidas ya generadas conservarán su historial.'
-                : '$action la solicitud de ${r.name}.',
+                : '${r.name} · ${EcuadorClock.format(r.time)}',
           ),
           actions: [
             TextButton(
@@ -89,6 +96,9 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
+              style: action == 'aceptar'
+                  ? null
+                  : JourneyDesign.destructiveFilled,
               child: const Text('Confirmar'),
             ),
           ],
@@ -166,70 +176,134 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
     }
   }
 
+  Future<void> _action(VisitRequest r, String action) async {
+    if (model.busy || model.loading) return;
+    if (action == 'map') {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              _VisitLocation(request: r, showTiles: widget.showTiles),
+        ),
+      );
+    } else {
+      await respond(r, action);
+    }
+  }
+
   Widget card(VisitRequest r) {
-    final actor = model.repository.account,
-        responding = r.canAccept(actor ?? '');
+    final actor = model.repository.account ?? '',
+        responding = r.canAccept(model.repository.account ?? '');
     final enabled = !model.busy && !model.loading;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(r.name, style: Theme.of(context).textTheme.titleMedium),
-            Text(VisitRequest.labels[r.state] ?? r.state),
-            Text('${EcuadorClock.format(r.time)} · ${r.minutes} min · Ecuador'),
-            if (r.incorporated)
-              const Text(
-                'Incorporada. Al cancelar se retira del recorrido guardado. Las salidas ya generadas conservan su historial.',
+    final producer = actor == r.producerId;
+    final role = producer ? 'Comprador' : 'Productor';
+    final name = producer ? r.buyerName : r.producerName;
+    final (icon, color) = switch (r.state) {
+      'aceptada' => (Icons.check_circle_outline, AppColors.primary),
+      'rechazada' => (Icons.cancel_outlined, AppColors.error),
+      'cancelada' => (Icons.block, AppColors.textSecondary),
+      'alternativa' => (Icons.event_repeat_outlined, AppColors.info),
+      _ => (Icons.schedule, AppColors.warningText),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  name == null || name.isEmpty ? role : '$role · $name',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
-            Wrap(
-              spacing: 8,
-              children: [
-                TextButton.icon(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => _VisitLocation(
-                        request: r,
-                        showTiles: widget.showTiles,
+              PopupMenuButton<String>(
+                tooltip: 'Opciones de visita ${r.name}',
+                enabled: enabled,
+                onSelected: (action) => _action(r, action),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'map',
+                    child: Text('Ver ubicación'),
+                  ),
+                  if (responding) ...[
+                    PopupMenuItem(
+                      value: 'alternativa',
+                      child: Text(
+                        r.state == 'alternativa'
+                            ? 'Proponer otro horario'
+                            : 'Proponer horario',
                       ),
                     ),
-                  ),
-                  icon: const Icon(Icons.place_outlined),
-                  label: const Text('Ver ubicación'),
-                ),
-                if (responding) ...[
-                  FilledButton(
-                    onPressed: enabled ? () => respond(r, 'aceptar') : null,
-                    child: const Text('Aceptar'),
-                  ),
-                  TextButton(
-                    onPressed: enabled ? () => respond(r, 'rechazar') : null,
-                    child: const Text('Rechazar'),
-                  ),
-                  TextButton(
-                    onPressed: enabled ? () => respond(r, 'alternativa') : null,
-                    child: const Text('Proponer horario'),
-                  ),
+                    const PopupMenuItem(
+                      value: 'rechazar',
+                      child: Text(
+                        'Rechazar',
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    ),
+                  ],
+                  if (r.canCancel(actor))
+                    const PopupMenuItem(
+                      value: 'cancelar',
+                      child: Text(
+                        'Cancelar solicitud',
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    ),
                 ],
-                if (r.canCancel(actor ?? ''))
-                  TextButton(
-                    onPressed: enabled ? () => respond(r, 'cancelar') : null,
-                    child: const Text('Cancelar solicitud'),
-                  ),
-                if (r.state == 'aceptada' &&
-                    actor == r.producerId &&
-                    !r.incorporated)
-                  FilledButton.icon(
-                    onPressed: enabled ? () => incorporate(r) : null,
-                    icon: const Icon(Icons.add_road),
-                    label: const Text('Incorporar y recalcular'),
-                  ),
-              ],
+              ),
+            ],
+          ),
+          Text(r.name),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Icon(icon, color: color, size: 20),
+              AgroTag(
+                VisitRequest.labels[r.state] ?? r.state,
+                muted: r.state != 'aceptada',
+                multiline: true,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text('${EcuadorClock.format(r.time)} · ${r.minutes} min · Ecuador'),
+          if (r.state == 'alternativa')
+            Text(
+              r.proposerId == actor
+                  ? 'Esperando respuesta al horario propuesto'
+                  : 'Te han propuesto este horario',
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(color: AppColors.info),
             ),
-          ],
-        ),
+          if (r.incorporated) const Text('Incorporada al recorrido guardado.'),
+          if (responding)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton(
+                onPressed: enabled ? () => respond(r, 'aceptar') : null,
+                child: Text(
+                  r.state == 'alternativa' ? 'Aceptar horario' : 'Aceptar',
+                ),
+              ),
+            ),
+          if (r.state == 'aceptada' && producer && !r.incorporated)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.icon(
+                onPressed: enabled ? () => incorporate(r) : null,
+                icon: const Icon(Icons.add_road),
+                label: const Text('Incorporar y recalcular'),
+              ),
+            ),
+          const Divider(),
+        ],
       ),
     );
   }
@@ -272,7 +346,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
               padding: const EdgeInsets.all(16),
               children: [
                 const Text(
-                  'Visitas privadas entre comprador y productor. Los horarios son acordados; la llegada depende del recorrido.',
+                  'Visitas privadas · horarios acordados entre ambas partes.',
                 ),
                 if (model.loading || model.busy)
                   const AgroBrandLoading('Cargando…', compact: true),
@@ -280,16 +354,14 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
                   const Text(
                     'Solicitudes pendientes de habilitación en el servidor.',
                   ),
-                if (model.error != null)
-                  Text(
-                    model.error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                if (model.error ?? model.realtimeError case final error?)
+                  JourneyFeedback(
+                    error,
+                    isError: true,
+                    onRetry: model.busy || model.loading ? null : model.load,
                   ),
-                if (model.realtimeError != null) Text(model.realtimeError!),
                 if (!model.loading && model.rows.isEmpty && !model.unavailable)
-                  const Text(
+                  const JourneyFeedback(
                     'No hay solicitudes disponibles para esta cuenta.',
                   ),
                 for (final r in model.rows) card(r),
@@ -338,6 +410,7 @@ class _VisitLocationState extends State<_VisitLocation> {
           onSelect: (_) {},
           selectedPoint: widget.request.point,
           showTiles: widget.showTiles,
+          readOnly: true,
         ),
       ),
     ),

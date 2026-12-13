@@ -158,6 +158,48 @@ Future<void> flush() async {
 
 void main() {
   testWidgets(
+    'detalle compartido conserva mapa y oculta el GPS caducado incluso con texto ampliado',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = _Repo();
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(2),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: SharedJourneysView(repository: repo, showTiles: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Productor público'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Productor público'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shared-producer-location')), findsOneWidget);
+      expect(tester.getSize(find.byType(FlutterMap)).height, greaterThan(200));
+      expect(find.byType(PolylineLayer), findsNothing);
+      final stale = publicData();
+      stale['recorridos'][0]['ubicacion']['caduca_at'] = startTime
+          .subtract(const Duration(seconds: 1))
+          .toIso8601String();
+      repo.pendingList = Completer<Map<String, dynamic>>()..complete(stale);
+      await tester.tap(find.byTooltip('Actualizar visitas'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('shared-producer-location')), findsNothing);
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await repo.events.close();
+    },
+  );
+  testWidgets(
     'compartición conserva aplicar y revocar con teclado y texto ampliado',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
@@ -532,8 +574,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Ver puntos autorizados en mapa'));
-      await tester.tap(find.text('Ver puntos autorizados en mapa'));
+      await tester.ensureVisible(find.text('Productor público'));
+      await tester.tap(find.text('Productor público'));
       await tester.pumpAndSettle();
       expect(find.byType(FlutterMap), findsOneWidget);
       expect(find.byType(PolylineLayer), findsNothing);
