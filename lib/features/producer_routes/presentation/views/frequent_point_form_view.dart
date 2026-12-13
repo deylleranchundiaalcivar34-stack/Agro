@@ -1,3 +1,5 @@
+import '../../../../core/constants/app_durations.dart';
+import '../widgets/journey_feedback.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
 import '../widgets/journey_design.dart';
 
@@ -44,6 +46,7 @@ class FrequentPointFormView extends StatefulWidget {
 
 class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   final _form = GlobalKey<FormState>();
+  final _saveMessage = GlobalKey();
   final _guard = GlobalKey<UnsavedChangesGuardState>();
   late String _baseline;
   String get _signature => jsonEncode([
@@ -225,6 +228,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
         _saving = false;
         _saveError = 'Los campos ampliados requieren la migración pendiente de aprobación.';
       });
+      _revealSaveError();
       return;
     }
     final saved = await widget.model.save(
@@ -238,7 +242,11 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
       _saving = false;
       if (!saved) _saveError = 'No se pudo guardar el punto. Intenta de nuevo.';
     });
-    if (saved) await _guard.currentState?.leave(saved: true);
+    if (saved) {
+      await _guard.currentState?.leave(saved: true);
+    } else {
+      _revealSaveError();
+    }
   }
 
   @override
@@ -252,6 +260,30 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
   @override
   Widget build(BuildContext context) =>
       JourneyDesign(builder: _buildJourneyContent);
+
+  void _revealSaveError() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _saveMessage.currentContext;
+      if (mounted && target != null) {
+        Scrollable.ensureVisible(
+          target,
+          duration: AppDurations.resolve(
+            context,
+            const Duration(milliseconds: 180),
+          ),
+        );
+      }
+    });
+  }
+
+  String get _areaLabel => _province == null
+      ? 'Sin identificar'
+      : [
+          for (final p in _catalog.where((p) => p.code == _province)) ...[
+            for (final c in p.cantons.where((c) => c.code == _canton)) c.name,
+            p.name,
+          ],
+        ].join(', ');
 
   Widget _buildJourneyContent(BuildContext context) => UnsavedChangesGuard(
     key: _guard,
@@ -267,6 +299,8 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
             child: Form(
               key: _form,
               child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -277,119 +311,77 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                       maxLength: 80,
                       maxLengthEnforcement: MaxLengthEnforcement.enforced,
                       textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.done,
                       decoration: const InputDecoration(
                         labelText: 'Nombre o alias',
+                        counterText: '',
                       ),
                       validator: (value) => (value?.trim().isEmpty ?? true)
                           ? 'Escribe un nombre.'
                           : null,
                     ),
-                    const SizedBox(height: 12),
-                    if (!_checking && !widget.model.metadataReady)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 12),
-                        child: Text(
-                          'Campos ampliados en vista previa: pendientes de habilitación para guardarlos.',
+                    const SizedBox(height: 8),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          'Ubicación',
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
-                      ),
-                    AgroSelectField<String>(
-                      initialValue: _type,
-                      decoration: const InputDecoration(
-                        labelText: 'Tipo de lugar',
-                      ),
-                      options: [
-                        for (final e in placeTypes.entries)
-                          AgroSelectOption(e.key, e.value),
+                        TextButton.icon(
+                          onPressed: _locating || _saving ? null : _useLocation,
+                          icon: _locating
+                              ? const SizedBox(
+                                  width: 24,
+                                  child: AgroBrandProgress(width: 24),
+                                )
+                              : const Icon(Icons.my_location),
+                          label: const Text('Usar mi ubicación'),
+                        ),
                       ],
-                      onChanged: _saving
-                          ? null
-                          : (v) => setState(() => _type = v ?? 'otro'),
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _reference,
-                      maxLength: 240,
-                      enabled: !_saving,
-                      decoration: const InputDecoration(
-                        labelText: 'Referencia (opcional)',
-                        hintText: 'Ej. Frente al parque central',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Toca el mapa para marcar el lugar. El punto es privado.',
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _locating || _saving ? null : _useLocation,
-                        icon: _locating
-                            ? const SizedBox.square(
-                                dimension: 16,
-                                child: AgroBrandProgress(width: 24),
-                              )
-                            : const Icon(Icons.my_location),
-                        label: const Text('Usar mi ubicación'),
-                      ),
                     ),
                     if (_mapError case final error?)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          error,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                      )
-                    else
-                      const SizedBox.shrink(),
+                      JourneyFeedback(error, isError: true),
                     SizedBox(
-                      height: (MediaQuery.sizeOf(context).height * 0.32).clamp(
+                      height: (MediaQuery.sizeOf(context).height * .36).clamp(
                         200.0,
                         320.0,
                       ),
                       child: IgnorePointer(
                         ignoring: _saving,
-                        child: MapPointPicker(
-                          controller: _map,
-                          initialCenter: _point ?? const LatLng(-1.67, -78.65),
-                          initialZoom: _point == null ? 8.5 : 15,
-                          onMapReady: () => _mapReady = true,
-                          onSelect: _select,
-                          selectedPoint: _point,
-                          showTiles: widget.showTiles,
+                        child: Semantics(
+                          label: 'Seleccionar ubicación del punto',
+                          hint:
+                              'Toca el mapa para colocar o mover el marcador.',
+                          child: MapPointPicker(
+                            controller: _map,
+                            initialCenter:
+                                _point ?? const LatLng(-1.67, -78.65),
+                            initialZoom: _point == null ? 8.5 : 15,
+                            onMapReady: () => _mapReady = true,
+                            onSelect: _select,
+                            selectedPoint: _point,
+                            showTiles: widget.showTiles,
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Text(
-                      _point == null
-                          ? 'Selecciona una ubicación'
-                          : 'Ubicación seleccionada',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 12),
-                    InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Provincia y cantón',
-                      ),
-                      child: Text(
-                        _province == null
-                            ? 'Sin identificar'
-                            : [
-                                for (final p in _catalog.where(
-                                  (p) => p.code == _province,
-                                )) ...[
-                                  for (final c in p.cantons.where(
-                                    (c) => c.code == _canton,
-                                  ))
-                                    c.name,
-                                  p.name,
-                                ],
-                              ].join(', '),
+                    Semantics(
+                      container: true,
+                      label: 'Provincia y cantón detectados automáticamente',
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Provincia y cantón',
+                        ),
+                        child: Text(
+                          _point == null
+                              ? 'Selecciona un punto en el mapa'
+                              : _areaLabel,
+                        ),
                       ),
                     ),
                     if (_areaStatus case final status?)
@@ -401,11 +393,71 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                         ),
                       ),
                     const SizedBox(height: 16),
-                    VisitDurationSelector(
-                      value: _minutes,
-                      enabled: !_saving,
-                      onChanged: (v) => setState(() => _minutes = v),
+                    AgroSelectField<String>(
+                      initialValue: _type,
+                      decoration: InputDecoration(
+                        labelText: 'Tipo de lugar',
+                        prefixIcon: Icon(placeIcon(_type)),
+                      ),
+                      options: [
+                        for (final e in placeTypes.entries)
+                          AgroSelectOption(e.key, e.value),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (v) => setState(() => _type = v ?? 'otro'),
                     ),
+                    const SizedBox(height: 8),
+                    ExpansionTile(
+                      title: const Text('Referencia y duración'),
+                      tilePadding: EdgeInsets.zero,
+                      enabled: !_saving,
+                      initiallyExpanded:
+                          widget.point?.details.reference != null ||
+                          _minutes > 0,
+                      maintainState: true,
+                      onExpansionChanged: (expanded) {
+                        if (!expanded) FocusScope.of(context).unfocus();
+                      },
+                      children: [
+                        TextFormField(
+                          controller: _reference,
+                          maxLength: 240,
+                          enabled: !_saving,
+                          minLines: 1,
+                          maxLines: 3,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(
+                            labelText: 'Referencia (opcional)',
+                            hintText: 'Ej. Frente al parque central',
+                            counterText: '',
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        VisitDurationSelector(
+                          value: _minutes,
+                          enabled: !_saving,
+                          onChanged: (v) => setState(() => _minutes = v),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                    if (!_checking && !widget.model.metadataReady)
+                      const JourneyFeedback(
+                        'Los campos ampliados aún no se pueden guardar en el servidor.',
+                        icon: Icons.info_outline,
+                      ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Lugar privado · solo tú puedes verlo.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (_saveError case final error?)
+                      Padding(
+                        key: _saveMessage,
+                        padding: const EdgeInsets.only(top: 8),
+                        child: JourneyFeedback(error, isError: true),
+                      ),
                   ],
                 ),
               ),
@@ -413,28 +465,26 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_saveError case final error?)
-                  Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                FilledButton(
-                  onPressed: _saving || _locating || _checking || _resolvingArea
-                      ? null
-                      : _save,
-                  child: _saving
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: AgroBrandProgress(width: 24),
-                        )
-                      : const Text('Guardar punto'),
-                ),
-              ],
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _saving || _locating || _checking || _resolvingArea
+                    ? null
+                    : _save,
+                child: _saving
+                    ? const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            child: AgroBrandProgress(width: 24),
+                          ),
+                          SizedBox(width: 12),
+                          Flexible(child: Text('Guardando…')),
+                        ],
+                      )
+                    : const Text('Guardar punto'),
+              ),
             ),
           ),
         ],

@@ -14,6 +14,7 @@ class MapPointPicker extends StatelessWidget {
     required this.onSelect,
     this.selectedPoint,
     this.showTiles = true,
+    this.readOnly = false,
   });
 
   final MapController controller;
@@ -23,6 +24,7 @@ class MapPointPicker extends StatelessWidget {
   final ValueChanged<LatLng> onSelect;
   final LatLng? selectedPoint;
   final bool showTiles;
+  final bool readOnly;
 
   void _zoom(double delta) {
     final camera = controller.camera;
@@ -43,7 +45,7 @@ class MapPointPicker extends StatelessWidget {
               minZoom: 6,
               maxZoom: 18,
               onMapReady: onMapReady,
-              onTap: (_, point) => onSelect(point),
+              onTap: readOnly ? null : (_, point) => onSelect(point),
             ),
             children: [
               if (showTiles)

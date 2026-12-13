@@ -62,6 +62,20 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
     );
   }
 
+  Future<void> _openLocation(FrequentPoint point) async {
+    final edit = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FrequentPointLocation(
+          point: point,
+          showTiles: widget.showTiles,
+          allowEditing: true,
+        ),
+      ),
+    );
+    if (mounted && edit == true && !_model.writing) _openForm(point);
+  }
+
   Future<void> _confirmRemoval(FrequentPoint point) async {
     final confirmed = await showJourneyDialog<bool>(
       context: context,
@@ -75,7 +89,7 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            style: JourneyDesign.destructiveFilled,
             child: const Text('Eliminar'),
           ),
         ],
@@ -119,22 +133,24 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
           );
         }
         return ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(16),
           children: [
-            AgroPanel(
-              color: AppColors.primarySurface,
-              child: Row(
-                children: [
-                  const Icon(Icons.lock_outline, color: AppColors.primary),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Tus lugares, solo para ti',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
+            Row(
+              children: [
+                const Icon(
+                  Icons.lock_outline,
+                  size: 18,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Solo tú puedes ver estos lugares.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             FilledButton.icon(
@@ -146,7 +162,23 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
             TextField(
               controller: _search,
               onChanged: (_) => setState(() {}),
-              decoration: AgroUi.search('Buscar un lugar guardado'),
+              textInputAction: TextInputAction.search,
+              decoration:
+                  AgroUi.search(
+                    'Buscar un lugar guardado',
+                    action: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Limpiar búsqueda',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() => _search.clear()),
+                          ),
+                  ).copyWith(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                  ),
             ),
             const SizedBox(height: 16),
             if (_model.points.isEmpty)
@@ -169,9 +201,13 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
                 _search.text.trim().toLowerCase(),
               ),
             ))
-              Card(
-                margin: const EdgeInsets.only(bottom: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
+                  tileColor: AppColors.surface,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AgroUi.corners,
+                  ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 4,
@@ -187,40 +223,18 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
                     point.name,
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
-                  onTap: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => FrequentPointLocation(
-                        point: point,
-                        showTiles: widget.showTiles,
-                      ),
-                    ),
-                  ),
+                  onTap: _model.writing ? null : () => _openLocation(point),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         '${placeTypes[point.details.type] ?? 'Otro'} · ${pointArea(point, _catalog)}',
                       ),
-                      if (point.details.reference case final reference?)
+                      if (point.details.visitMinutes > 0)
                         Text(
-                          reference,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                          '${point.details.visitMinutes} min de visita',
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(Icons.schedule, size: 14),
-                          const SizedBox(width: 4),
-                          Text(
-                            point.details.visitMinutes > 0
-                                ? '${point.details.visitMinutes} min de visita'
-                                : 'Duración sin especificar',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
                     ],
                   ),
                   trailing: PopupMenuButton<String>(
@@ -232,15 +246,7 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
                       } else if (action == 'delete') {
                         _confirmRemoval(point);
                       } else {
-                        Navigator.push<void>(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => FrequentPointLocation(
-                              point: point,
-                              showTiles: widget.showTiles,
-                            ),
-                          ),
-                        );
+                        _openLocation(point);
                       }
                     },
                     itemBuilder: (_) => const [
@@ -248,7 +254,10 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
                       PopupMenuItem(value: 'edit', child: Text('Editar punto')),
                       PopupMenuItem(
                         value: 'delete',
-                        child: Text('Eliminar punto'),
+                        child: Text(
+                          'Eliminar punto',
+                          style: TextStyle(color: AppColors.error),
+                        ),
                       ),
                     ],
                   ),
