@@ -1,4 +1,6 @@
 import 'auth_transition.dart';
+import 'navigation.dart';
+import '../../features/producer_routes/presentation/views/journey_planner_view.dart';
 
 import 'package:latlong2/latlong.dart';
 
@@ -282,40 +284,54 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.visitRequests,
-        builder: (_, state) => VisitRequestsView(
-          requestId: state.uri.queryParameters['solicitud'],
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: VisitRequestsView(
+            requestId: state.uri.queryParameters['solicitud'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.frequentPoints,
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: const FrequentPointsView(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.newFrequentPoint,
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: FrequentPointCreateView(
+            coordinates: state.extra is LatLng ? state.extra as LatLng : null,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.journeyPlanner,
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: JourneyPlannerView(
+            initialPoint: state.extra is LatLng ? state.extra as LatLng : null,
+          ),
         ),
       ),
       GoRoute(
         path: AppRoutes.producerRoutes,
+        redirect: (_, state) => state.uri.queryParameters['crear'] == '1'
+            ? AppRoutes.journeyPlanner
+            : null,
         pageBuilder: (context, state) => _accountTransition(
           context: context,
           state: state,
           child: ProducerRoutesView(
-            openPlanner: state.uri.queryParameters['crear'] == '1',
             initialPoint: state.extra is LatLng ? state.extra as LatLng : null,
           ),
         ),
-        routes: [
-          GoRoute(
-            path: 'puntos-frecuentes',
-            pageBuilder: (context, state) => _accountTransition(
-              context: context,
-              state: state,
-              child: const FrequentPointsView(),
-            ),
-          ),
-          GoRoute(
-            path: 'crear',
-            redirect: (_, state) => '${AppRoutes.producerRoutes}?crear=1',
-          ),
-          GoRoute(
-            path: 'nuevo-punto',
-            builder: (_, state) => FrequentPointCreateView(
-              coordinates: state.extra is LatLng ? state.extra as LatLng : null,
-            ),
-          ),
-        ],
       ),
       GoRoute(
         path: AppRoutes.profileOrders,
@@ -517,14 +533,8 @@ class AppRouter {
     return CustomTransitionPage(
       key: state.pageKey,
       child: child,
-      transitionDuration: AppDurations.resolve(
-        context,
-        AppDurations.routeTransition,
-      ),
-      reverseTransitionDuration: AppDurations.resolve(
-        context,
-        AppDurations.routeTransition,
-      ),
+      transitionDuration: AppDurations.resolve(context, Duration.zero),
+      reverseTransitionDuration: AppDurations.resolve(context, Duration.zero),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         if (MediaQuery.disableAnimationsOf(context)) return child;
         return FadeTransition(opacity: animation, child: child);
@@ -547,22 +557,7 @@ class AppRouter {
       transitionDuration: duration,
       reverseTransitionDuration: duration,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (MediaQuery.disableAnimationsOf(context)) return child;
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(.025, 0),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          ),
-        );
+        return agroPageTransition(context, animation, child);
       },
     );
   }
@@ -584,22 +579,7 @@ class AppRouter {
         AppDurations.routeTransition,
       ),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (MediaQuery.disableAnimationsOf(context)) return child;
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(.035, 0),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          ),
-        );
+        return agroPageTransition(context, animation, child);
       },
     );
   }

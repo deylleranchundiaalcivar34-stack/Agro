@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/behavior/device_features.dart';
+import '../../../../core/widgets/agro_brand_loading.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/permission_notice.dart';
 import '../../../../core/network/supabase_service.dart';
@@ -27,7 +28,9 @@ class ProfileDataView extends StatelessWidget {
     if (profile == null) {
       return const ProfileSubpage(
         title: 'Mis datos',
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(
+          child: AgroBrandLoading('Cargando perfil…', compact: true),
+        ),
       );
     }
 

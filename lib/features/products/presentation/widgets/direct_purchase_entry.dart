@@ -1,3 +1,5 @@
+import '../../../../core/router/navigation.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -87,7 +89,7 @@ class _AccountPurchaseEntryState extends State<_AccountPurchaseEntry> {
     );
     try {
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => DirectPurchaseView(model: model)),
+        AgroPageRoute(builder: (_) => DirectPurchaseView(model: model)),
       );
     } finally {
       if (mounted) {

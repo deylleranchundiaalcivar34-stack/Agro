@@ -1,3 +1,4 @@
+import '../../../../core/router/navigation.dart';
 import '../widgets/journey_design.dart';
 import '../widgets/journey_feedback.dart';
 import '../../data/models/journey_schedule.dart';
@@ -10,7 +11,6 @@ import '../viewmodels/journey_execution_viewmodel.dart';
 import 'journey_share_form.dart';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -29,13 +29,11 @@ class ProducerRoutesView extends StatefulWidget {
     this.repository,
     this.scheduleRepository,
     this.showTiles = true,
-    this.openPlanner = false,
     this.initialPoint,
   });
   final ProducerJourneysRepository? repository;
   final JourneyScheduleRepository? scheduleRepository;
   final bool showTiles;
-  final bool openPlanner;
   final LatLng? initialPoint;
   @override
   State<ProducerRoutesView> createState() => _ProducerRoutesViewState();
@@ -50,17 +48,14 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   );
   late final _execution = JourneyExecutionViewModel(_schedules.repository);
   int _section = 3;
+  bool _planning = false;
+  bool _openingExecution = false;
   @override
   void initState() {
     super.initState();
     _model.load();
     _schedules.load();
     _execution.load();
-    if (widget.openPlanner) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _plan();
-      });
-    }
   }
 
   @override
@@ -72,61 +67,78 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   }
 
   Future<void> _plan({JourneyDraft? draft, int? index}) async {
-    final result = await Navigator.push<JourneyDraft>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => JourneyPlannerView(
-          draft: draft,
-          showTiles: widget.showTiles,
-          initialPoint: widget.initialPoint,
-          journeysRepository: _model.repository,
+    if (_planning) return;
+    _planning = true;
+    try {
+      final result = await pushPageOnce<JourneyDraft>(
+        context,
+        AgroPageRoute(
+          builder: (_) => JourneyPlannerView(
+            draft: draft,
+            showTiles: widget.showTiles,
+            initialPoint: widget.initialPoint,
+            journeysRepository: _model.repository,
+          ),
         ),
-      ),
-    );
-    if (mounted && result != null) {
-      if (result.id != null) {
-        if (index != null) _model.drafts.removeAt(index);
-        await _model.load();
-        if (!mounted) return;
-      } else {
-        _model.keep(result, index: index);
-      }
-      setState(
-        () =>
-            _section = result.id == null || result.calculation == null ? 1 : 3,
       );
+      if (mounted && result != null) {
+        if (result.id != null) {
+          if (index != null) _model.drafts.removeAt(index);
+          await _model.load();
+          if (!mounted) return;
+        } else {
+          _model.keep(result, index: index);
+        }
+        setState(
+          () => _section = result.id == null || result.calculation == null
+              ? 1
+              : 3,
+        );
+      }
+    } finally {
+      _planning = false;
     }
   }
 
   String _date(DateTime? d) =>
       d == null ? 'Sin fecha de salida' : EcuadorClock.format(d);
   Future<void> _openExecution({String? id, String? journeyId}) async {
-    if (_execution.loading || _execution.saving || _execution.uncertain) return;
-    if (journeyId != null) {
-      await _execution.start(journeyId: journeyId);
-    } else if (id != null &&
-        (_execution.execution?.id != id ||
-            _execution.execution?.state == 'programada')) {
-      await _execution.load(id: id);
-      if (_execution.execution?.id == id &&
-          _execution.execution?.state == 'programada') {
-        await _execution.start(executionId: id);
-      }
+    if (_openingExecution ||
+        _execution.loading ||
+        _execution.saving ||
+        _execution.uncertain) {
+      return;
     }
-    if (!mounted) return;
-    if (_execution.execution != null &&
-        !_execution.uncertain &&
-        (id == null || _execution.execution!.id == id)) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => JourneyExecutionView(
-            model: _execution,
-            showTiles: widget.showTiles,
+    _openingExecution = true;
+    try {
+      if (journeyId != null) {
+        await _execution.start(journeyId: journeyId);
+      } else if (id != null &&
+          (_execution.execution?.id != id ||
+              _execution.execution?.state == 'programada')) {
+        await _execution.load(id: id);
+        if (_execution.execution?.id == id &&
+            _execution.execution?.state == 'programada') {
+          await _execution.start(executionId: id);
+        }
+      }
+      if (!mounted) return;
+      if (_execution.execution != null &&
+          !_execution.uncertain &&
+          (id == null || _execution.execution!.id == id)) {
+        await pushPageOnce(
+          context,
+          AgroPageRoute(
+            builder: (_) => JourneyExecutionView(
+              model: _execution,
+              showTiles: widget.showTiles,
+            ),
           ),
-        ),
-      );
-      if (mounted) await Future.wait([_execution.load(), _schedules.load()]);
+        );
+        if (mounted) await Future.wait([_execution.load(), _schedules.load()]);
+      }
+    } finally {
+      _openingExecution = false;
     }
   }
 
@@ -197,9 +209,9 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     ProducerJourney journey, {
     JourneySchedule? existing,
   }) async {
-    await Navigator.push(
+    await pushPageOnce(
       context,
-      MaterialPageRoute(
+      AgroPageRoute(
         builder: (_) => JourneyScheduleForm(
           journey: journey,
           model: _schedules,
@@ -231,9 +243,9 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
       );
       return;
     }
-    await Navigator.push(
+    await pushPageOnce(
       context,
-      MaterialPageRoute(builder: (_) => JourneyShareForm(execution: e)),
+      AgroPageRoute(builder: (_) => JourneyShareForm(execution: e)),
     );
   }
 
@@ -248,9 +260,9 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     ProducerJourney plan, {
     JourneySchedule? schedule,
   }) async {
-    await Navigator.push(
+    await pushPageOnce(
       context,
-      MaterialPageRoute(
+      AgroPageRoute(
         builder: (_) => JourneyWeatherView(
           readStops: () => plan.stops,
           readArrivals: () => plannedJourneyArrivals(
@@ -429,7 +441,8 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     ),
   );
   List<Widget> _scheduleCards() => [
-    if (_schedules.loading)
+    if (_schedules.loading &&
+        (!_model.loading || _model.next != null || _schedules.next != null))
       const AgroBrandLoading('Cargando programaciones…', compact: true),
     if (_schedules.unavailable)
       const Text(
@@ -520,9 +533,9 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   ];
   Widget _empty(String title, String body) =>
       JourneyFeedback(body, title: title);
-  Future<void> _viewPlan(ProducerJourney journey) => Navigator.push<void>(
+  Future<void> _viewPlan(ProducerJourney journey) => pushPageOnce<void>(
     context,
-    MaterialPageRoute(
+    AgroPageRoute(
       builder: (_) => JourneyPlannerView(
         readOnly: true,
         showTiles: widget.showTiles,
@@ -699,12 +712,12 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                 runSpacing: 8,
                 children: [
                   TextButton.icon(
-                    onPressed: () => context.push(AppRoutes.frequentPoints),
+                    onPressed: () => context.pushOnce(AppRoutes.frequentPoints),
                     icon: const Icon(Icons.bookmarks_outlined),
                     label: const Text('Puntos frecuentes'),
                   ),
                   TextButton.icon(
-                    onPressed: () => context.push(AppRoutes.visitRequests),
+                    onPressed: () => context.pushOnce(AppRoutes.visitRequests),
                     icon: const Icon(Icons.event_available_outlined),
                     label: const Text('Solicitudes de visita'),
                   ),

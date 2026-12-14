@@ -1,3 +1,4 @@
+import '../../../../core/router/navigation.dart';
 import '../viewmodels/catalogue_paging_viewmodel.dart';
 // Catalogo adaptable con busqueda local, filtros por categoria y acceso al detalle de cada lote.
 
@@ -575,9 +576,9 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                 product: product,
                                 imageHeight: imageHeight,
                                 showVisibility: mine,
-                                onTap: () => context.push(path),
+                                onTap: () => context.pushOnce(path),
                                 onEdit: mine
-                                    ? () => context.push('$path/edit')
+                                    ? () => context.pushOnce('$path/edit')
                                     : null,
                               );
                             },

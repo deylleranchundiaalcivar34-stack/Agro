@@ -1,3 +1,4 @@
+import '../../../../core/router/navigation.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
@@ -70,9 +71,9 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
           .firstOrNull ??
       r.points.firstOrNull;
 
-  Future<void> _request(SharedJourney r) => Navigator.push(
+  Future<void> _request(SharedJourney r) => pushPageOnce(
     context,
-    MaterialPageRoute(
+    AgroPageRoute(
       builder: (_) => VisitRequestForm(journey: r, showTiles: widget.showTiles),
     ),
   );
@@ -306,9 +307,9 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
               IconButton(
                 tooltip: 'Mis solicitudes de visita',
                 icon: const Icon(Icons.event_available_outlined),
-                onPressed: () => Navigator.push(
+                onPressed: () => pushPageOnce(
                   context,
-                  MaterialPageRoute(
+                  AgroPageRoute(
                     builder: (_) =>
                         VisitRequestsView(showTiles: widget.showTiles),
                   ),

@@ -1,3 +1,4 @@
+import '../../../../core/router/navigation.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../widgets/journey_feedback.dart';
@@ -245,9 +246,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   );
 
   Future<void> _weather() async {
-    await Navigator.push(
+    await pushPageOnce(
       context,
-      MaterialPageRoute(
+      AgroPageRoute(
         builder: (_) => JourneyWeatherView(
           readStops: () => model.execution?.plan.stops ?? [],
           readArrivals: () =>
@@ -471,9 +472,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
   }
 
   Future<void> _editSharing(JourneyExecution e) async {
-    await Navigator.push(
+    await pushPageOnce(
       context,
-      MaterialPageRoute(
+      AgroPageRoute(
         builder: (_) =>
             JourneyShareForm(execution: e, repository: _sharing.repository),
       ),

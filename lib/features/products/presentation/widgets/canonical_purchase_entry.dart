@@ -1,5 +1,6 @@
+import '../../../../core/router/navigation.dart';
+
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/constants/app_routes.dart';
@@ -57,7 +58,7 @@ class _CanonicalPurchaseEntryState extends State<CanonicalPurchaseEntry> {
         seenPrice: price,
         unit: product?.unit?.value,
       );
-      if (mounted) context.push('${AppRoutes.chatList}/$room');
+      if (mounted) context.pushOnce('${AppRoutes.chatList}/$room');
     } catch (error) {
       if (!mounted) return;
       final code = error is PostgrestException ? error.code : null;

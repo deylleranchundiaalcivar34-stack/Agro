@@ -1,3 +1,4 @@
+import '../../../../core/router/navigation.dart';
 import '../widgets/journey_design.dart';
 import '../widgets/journey_feedback.dart';
 
@@ -50,9 +51,9 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
   }
 
   void _openForm([FrequentPoint? point]) {
-    Navigator.push<void>(
+    pushPageOnce<void>(
       context,
-      MaterialPageRoute(
+      AgroPageRoute(
         builder: (_) => FrequentPointFormView(
           model: _model,
           point: point,
@@ -63,9 +64,9 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
   }
 
   Future<void> _openLocation(FrequentPoint point) async {
-    final edit = await Navigator.push<bool>(
+    final edit = await pushPageOnce<bool>(
       context,
-      MaterialPageRoute(
+      AgroPageRoute(
         builder: (_) => FrequentPointLocation(
           point: point,
           showTiles: widget.showTiles,

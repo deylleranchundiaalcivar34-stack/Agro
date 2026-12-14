@@ -1,6 +1,7 @@
+import '../../../../core/router/navigation.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -92,7 +93,7 @@ class _PermissionTipState extends State<_PermissionTip> {
                     TextButton(
                       onPressed: () {
                         _dismiss();
-                        context.push(AppRoutes.profileSecurity);
+                        context.pushOnce(AppRoutes.profileSecurity);
                       },
                       style: TextButton.styleFrom(
                         foregroundColor: ink,

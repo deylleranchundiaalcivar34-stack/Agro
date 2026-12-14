@@ -1,5 +1,6 @@
+import '../../../../core/router/navigation.dart';
+
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -18,7 +19,7 @@ class ProfileNotificationsAction extends StatelessWidget {
       value: unread > 0 ? '$unread sin leer' : null,
       child: IconButton(
         tooltip: 'Notificaciones',
-        onPressed: () => context.push(AppRoutes.profileNotifications),
+        onPressed: () => context.pushOnce(AppRoutes.profileNotifications),
         icon: Badge(
           isLabelVisible: unread > 0,
           label: ExcludeSemantics(child: Text(unread > 99 ? '99+' : '$unread')),

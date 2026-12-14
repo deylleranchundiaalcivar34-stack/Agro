@@ -1,3 +1,5 @@
+import '../../../../core/router/navigation.dart';
+
 import 'dart:async';
 
 import '../widgets/agro_map_panel.dart';
@@ -1091,7 +1093,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                   leading: const Icon(Icons.add_location_alt_outlined),
                   title: const Text('Guardar punto frecuente'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push(
+                  onTap: () => context.pushOnce(
                     AppRoutes.newFrequentPoint,
                     extra: _mapCamera?.center,
                   ),
@@ -1100,7 +1102,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                   leading: const Icon(Icons.route_outlined),
                   title: const Text('Crear recorrido'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push(
+                  onTap: () => context.pushOnce(
                     AppRoutes.journeyPlanner,
                     extra: _mapCamera?.center,
                   ),
@@ -1109,7 +1111,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                   leading: const Icon(Icons.bookmarks_outlined),
                   title: const Text('Mis recorridos'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push(AppRoutes.producerRoutes),
+                  onTap: () => context.pushOnce(AppRoutes.producerRoutes),
                 ),
               ],
             )
@@ -1120,11 +1122,13 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                   leading: const Icon(Icons.route_outlined),
                   title: const Text('Recorridos compartidos'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context, rootNavigator: true).push(
-                    MaterialPageRoute(
+                  onTap: () => pushPageOnce(
+                    context,
+                    AgroPageRoute(
                       builder: (_) =>
                           SharedJourneysView(showTiles: widget.showTiles),
                     ),
+                    rootNavigator: true,
                   ),
                 ),
               ),

@@ -1,3 +1,4 @@
+import '../../../../core/router/navigation.dart';
 import '../widgets/journey_feedback.dart';
 import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../widgets/journey_design.dart';
@@ -630,9 +631,9 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
   }
 
   Future<void> _weather() async {
-    await Navigator.push(
+    await pushPageOnce(
       context,
-      MaterialPageRoute(
+      AgroPageRoute(
         builder: (_) => JourneyWeatherView(
           readStops: () => _model.stops,
           readArrivals: () => [

@@ -1,3 +1,4 @@
+import '../../../../core/router/navigation.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../widgets/journey_feedback.dart';
@@ -156,9 +157,9 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
     });
     if (!found || !mounted) return;
     model.visible(false);
-    await Navigator.push(
+    await pushPageOnce(
       context,
-      MaterialPageRoute(
+      AgroPageRoute(
         builder: (_) => JourneyPlannerView(
           draft: JourneyDraft(
             id: updated!.id,
@@ -179,9 +180,9 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
   Future<void> _action(VisitRequest r, String action) async {
     if (model.busy || model.loading) return;
     if (action == 'map') {
-      await Navigator.push(
+      await pushPageOnce(
         context,
-        MaterialPageRoute(
+        AgroPageRoute(
           builder: (_) =>
               _VisitLocation(request: r, showTiles: widget.showTiles),
         ),

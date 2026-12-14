@@ -236,11 +236,9 @@ class _MainNavigationViewState extends State<MainNavigationView> {
 
   /// Cambia la rama mediante el destino seleccionado.
   void _onTabSelected(int index) {
+    if (index == widget.navigationShell.currentIndex) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    widget.navigationShell.goBranch(
-      index,
-      initialLocation: index == widget.navigationShell.currentIndex,
-    );
+    widget.navigationShell.goBranch(index, initialLocation: false);
   }
 
   @override

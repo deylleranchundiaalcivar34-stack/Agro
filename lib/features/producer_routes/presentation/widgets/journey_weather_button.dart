@@ -1,3 +1,4 @@
+import '../../../../core/router/navigation.dart';
 import 'journey_feedback.dart';
 import 'journey_design.dart';
 
@@ -38,7 +39,7 @@ class JourneyWeatherButton extends StatelessWidget {
     label: const Text('Clima por parada'),
     onPressed: () => Navigator.push(
       context,
-      MaterialPageRoute(
+      AgroPageRoute(
         builder: (_) => JourneyWeatherView(
           readStops: readStops,
           readArrivals: readArrivals,

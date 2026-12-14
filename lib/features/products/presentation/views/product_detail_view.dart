@@ -1,3 +1,4 @@
+import '../../../../core/router/navigation.dart';
 // Detalle del lote y acciones disponibles para su propietario o una cuenta compradora.
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import '../widgets/product_photo_gallery.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
+import '../../../../core/widgets/agro_brand_loading.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../chat/presentation/widgets/contact_producer_button.dart';
@@ -82,7 +84,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
+            child: AgroBrandLoading('Cargando producto…', compact: true),
           );
         }
         final product = snapshot.data;
@@ -115,7 +117,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
           },
           onQuantity: () => _editQuantity(product.id),
           onEdit: () async {
-            await context.push<bool>(
+            await context.pushOnce<bool>(
               '${AppRoutes.products}/${product.id}/edit',
             );
             if (!context.mounted) return;
@@ -132,7 +134,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
 
   /// Abre la edicion reducida y vuelve a consultar el producto al regresar.
   Future<void> _editQuantity(String productId) async {
-    await context.push<bool>(
+    await context.pushOnce<bool>(
       '${AppRoutes.products}/$productId/edit?quantity=1',
     );
     if (!mounted) return;
@@ -252,7 +254,7 @@ class _DetailState extends State<_Detail> {
                               snapshot.connectionState != ConnectionState.done,
                           onTap: readOnly || snapshot.data == null
                               ? null
-                              : () => context.push(
+                              : () => context.pushOnce(
                                   AppRoutes.publicProducerProfile.replaceFirst(
                                     ':producerId',
                                     product.producerId,

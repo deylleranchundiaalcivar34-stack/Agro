@@ -1,3 +1,5 @@
+import '../../../../core/router/navigation.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -12,8 +14,11 @@ import 'public_profile_avatar.dart';
 /// Presenta los accesos de la cuenta en el menu lateral.
 class AccountNavigationDrawer extends StatelessWidget {
   const AccountNavigationDrawer({super.key});
+  static bool _visible = false;
 
   static void open(BuildContext context) {
+    if (_visible) return;
+    _visible = true;
     showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -23,7 +28,7 @@ class AccountNavigationDrawer extends StatelessWidget {
         alignment: AlignmentDirectional.centerEnd,
         child: AccountNavigationDrawer(),
       ),
-    );
+    ).whenComplete(() => _visible = false);
   }
 
   @override
@@ -235,9 +240,10 @@ class AccountNavigationDrawer extends StatelessWidget {
 }
 
 void _openDestination(BuildContext context, String route) {
+  if (ModalRoute.of(context)?.isCurrent != true) return;
   final router = GoRouter.of(context);
   Navigator.of(context).pop();
-  router.push(route);
+  router.pushOnce(route);
 }
 
 Future<void> confirmSignOut(BuildContext context) async {
