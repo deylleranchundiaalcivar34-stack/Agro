@@ -110,6 +110,9 @@ void main() {
   testWidgets(
     'distingue GPS apagado, permiso denegado y actualización al regresar',
     (tester) async {
+      final semantics = tester.ensureSemantics();
+      SharedPreferences.setMockInitialValues({});
+      await DeviceFeatures.instance.load();
       final location = _TestLocation()
         ..permission = LocationPermission.denied
         ..gps = false;
@@ -136,9 +139,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Restringido por el dispositivo'), findsOneWidget);
-      expect(find.text('Apagado · independiente del permiso'), findsOneWidget);
+      expect(find.text('GPS apagado · Configurar'), findsOneWidget);
       expect(location.permissionRequests, 0);
-      await tester.tap(find.text('Ajustes'));
+      await tester.tap(find.text('Ubicación'));
       await tester.pumpAndSettle();
       expect(location.openedSettings, 1);
       expect(location.permissionRequests, 0);
@@ -149,8 +152,9 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(find.text('Permitido'), findsOneWidget);
-      expect(find.text('Encendido'), findsOneWidget);
+      expect(find.text('GPS apagado · Configurar'), findsNothing);
       expect(location.permissionRequests, 0);
+      semantics.dispose();
     },
   );
 
@@ -227,7 +231,7 @@ void main() {
   );
 
   testWidgets(
-    'las viñetas guardan cambios sin abrir ajustes ni pedir permisos',
+    'los interruptores no simulan revocación y conservan la preferencia de fotos',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       await DeviceFeatures.instance.load();
@@ -250,15 +254,15 @@ void main() {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         final tile = find.widgetWithText(SwitchListTile, label);
-        expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+        expect(tester.widget<SwitchListTile>(tile).value, label == 'Ubicación');
       }
-      expect(location.openedSettings, 0);
+      expect(location.openedSettings, 1);
       expect(location.permissionRequests, 0);
 
       final reloaded = DeviceFeatures();
       addTearDown(reloaded.dispose);
       await reloaded.load();
-      expect(reloaded.isEnabled(DeviceFeature.location), isFalse);
+      expect(reloaded.isEnabled(DeviceFeature.location), isTrue);
       expect(reloaded.isEnabled(DeviceFeature.photos), isFalse);
       expect(
         await ProductStorageService().seleccionarImagen(
@@ -270,10 +274,12 @@ void main() {
       expect(await ProductStorageService().seleccionarImagen(), isNull);
       expect(await ProductStorageService().seleccionarAvatar(), isNull);
 
-      await tester.ensureVisible(find.text('Abrir ajustes del teléfono'));
-      await tester.tap(find.text('Abrir ajustes del teléfono'));
+      await tester.ensureVisible(
+        find.text('Administrar permisos del dispositivo'),
+      );
+      await tester.tap(find.text('Administrar permisos del dispositivo'));
       await tester.pumpAndSettle();
-      expect(location.openedSettings, 1);
+      expect(location.openedSettings, 2);
       expect(location.permissionRequests, 0);
     },
   );
@@ -296,17 +302,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Acceso a ubicación'), findsOneWidget);
+    expect(find.text('Ubicación'), findsOneWidget);
     expect(find.text('Cámara y galería'), findsOneWidget);
-    expect(
-      find.text('Elige una foto para tu perfil administrativo.'),
-      findsOneWidget,
-    );
+    expect(find.text('Foto del perfil'), findsOneWidget);
     expect(location.permissionChecks, greaterThan(0));
     expect(location.permissionRequests, 0);
 
-    await tester.ensureVisible(find.text('Abrir ajustes del teléfono'));
-    await tester.tap(find.text('Abrir ajustes del teléfono'));
+    await tester.ensureVisible(
+      find.text('Administrar permisos del dispositivo'),
+    );
+    await tester.tap(find.text('Administrar permisos del dispositivo'));
     await tester.pumpAndSettle();
     expect(location.openedSettings, 1);
     expect(location.permissionChecks, greaterThan(0));

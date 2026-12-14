@@ -172,45 +172,6 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
     }
   }
 
-  Widget _systemTile(
-    DeviceFeature feature,
-    String title,
-    IconData icon,
-    bool? allowed,
-  ) {
-    final state = _states[feature.name];
-    final granted = allowed == true;
-    final label = granted
-        ? DevicePermissionState.granted.label
-        : state?.label ??
-              (allowed == false
-                  ? DevicePermissionState.denied.label
-                  : DevicePermissionState.unavailable.label);
-    return ListTile(
-      leading: Icon(icon, color: AppColors.primary),
-      title: Text(title),
-      subtitle: Text(label),
-      trailing: TextButton(
-        onPressed: _busy
-            ? null
-            : () => _systemAction(() async {
-                if (granted || state == DevicePermissionState.unavailable) {
-                  await _openSettings();
-                } else {
-                  await _authorize(feature);
-                }
-              }),
-        child: Text(
-          granted ||
-                  state == DevicePermissionState.restricted ||
-                  state == DevicePermissionState.permanentlyDenied
-              ? 'Ajustes'
-              : 'Permitir',
-        ),
-      ),
-    );
-  }
-
   Future<void> _openSettings() async {
     try {
       if (await Geolocator.openAppSettings()) return;
@@ -226,7 +187,7 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Widget _featureTile(
+  Widget _permissionTile(
     DeviceFeature feature, {
     required IconData icon,
     required String title,
@@ -236,12 +197,79 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
     listenable: _features,
     builder: (context, child) {
       final enabled = _features.isEnabled(feature);
+      final picker = feature == DeviceFeature.photos;
+      final active = enabled && (picker || systemAllowed == true);
+      final state = _states[feature.name];
+      final status = !enabled
+          ? 'Pausado en AGRO+'
+          : picker
+          ? 'Habilitado · selector del sistema'
+          : systemAllowed == true
+          ? 'Permitido'
+          : state?.label ??
+                (systemAllowed == false ? 'Denegado' : 'Comprobando permiso…');
+      final text = Theme.of(context).textTheme;
       return SwitchListTile.adaptive(
-        secondary: Icon(icon, color: AppColors.primary),
-        title: Text(title),
-        subtitle: Text(description),
-        value: enabled,
-        onChanged: _busy ? null : (value) => _setFeature(feature, value),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
+        secondary: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: AppColors.primarySurface,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, size: 22, color: AppColors.primary),
+        ),
+        title: Text(
+          title,
+          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                description,
+                style: text.bodySmall?.copyWith(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                status,
+                style: text.bodySmall?.copyWith(
+                  color: active ? AppColors.primary : AppColors.textSecondary,
+                ),
+              ),
+              if (feature == DeviceFeature.location && _gps == false)
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _systemAction(() async {
+                          if (!await DevicePermissions.openSettings(gps: true)) {
+                            _showMessage(
+                              'Activa el GPS en los ajustes del teléfono.',
+                            );
+                          }
+                        }),
+                  child: const Text('GPS apagado · Configurar'),
+                ),
+            ],
+          ),
+        ),
+        value: active,
+        onChanged: _busy
+            ? null
+            : (value) {
+                // Android revokes runtime permissions in Settings, never optimistically.
+                if (!picker && !value) {
+                  unawaited(_systemAction(_openSettings));
+                } else {
+                  unawaited(_setFeature(feature, value));
+                }
+              },
       );
     },
   );
@@ -249,123 +277,73 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
   @override
   Widget build(BuildContext context) {
     if (!_mobile) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Permisos del sistema',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Estado real del teléfono. Compartir tu ubicación requiere una autorización independiente.',
-        ),
-        const SizedBox(height: 12),
-        _systemTile(
-          DeviceFeature.location,
-          'Acceso a ubicación',
-          Icons.location_on_outlined,
-          _locationAllowed,
-        ),
-        ListTile(
-          leading: const Icon(Icons.gps_fixed, color: AppColors.primary),
-          title: const Text('GPS del teléfono'),
-          subtitle: Text(
-            _gps == null
-                ? 'No se pudo comprobar'
-                : _gps!
-                ? 'Encendido'
-                : 'Apagado · independiente del permiso',
+    const divider = Divider(height: 1, indent: 16, endIndent: 16);
+    return Card(
+      margin: EdgeInsets.zero,
+      color: AppColors.surface,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: AppColors.divider),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+            child: Text(
+              'Permisos de la aplicación',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
           ),
-          trailing: TextButton(
-            onPressed: _busy
-                ? null
-                : () => _systemAction(() async {
-                    if (!await DevicePermissions.openSettings(gps: true)) {
-                      _showMessage(
-                        'Activa la ubicación en los ajustes del teléfono.',
-                      );
-                    }
-                  }),
-            child: const Text('Configurar'),
+          _permissionTile(
+            DeviceFeature.location,
+            icon: Icons.location_on_outlined,
+            title: 'Ubicación',
+            description: 'Mapas y recorridos',
+            systemAllowed: _locationAllowed,
           ),
-        ),
-        if (_pushAvailable)
-          _systemTile(
-            DeviceFeature.notifications,
-            'Avisos del sistema',
-            Icons.notifications_outlined,
-            _notificationsAllowed,
+          divider,
+          _permissionTile(
+            DeviceFeature.photos,
+            icon: Icons.photo_camera_outlined,
+            title: 'Cámara y galería',
+            description: widget.isAdministrator
+                ? 'Foto del perfil'
+                : 'Fotografías de productos y perfil',
           ),
-        const ListTile(
-          leading: Icon(Icons.photo_library_outlined, color: AppColors.primary),
-          title: Text('Acceso a cámara y fotografías'),
-          subtitle: Text(
-            'Se autoriza al tomar o elegir una foto con el selector del sistema. No se solicita acceso a toda tu galería.',
+          if (_pushAvailable) ...[
+            divider,
+            _permissionTile(
+              DeviceFeature.notifications,
+              icon: Icons.notifications_outlined,
+              title: 'Notificaciones',
+              description: 'Mensajes, pedidos y visitas',
+              systemAllowed: _notificationsAllowed,
+            ),
+          ],
+          divider,
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 4,
+            ),
+            leading: const Icon(
+              Icons.settings_outlined,
+              size: 20,
+              color: AppColors.textSecondary,
+            ),
+            title: const Text('Administrar permisos del dispositivo'),
+            trailing: const Icon(
+              Icons.open_in_new,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
+            onTap: _busy ? null : () => _systemAction(_openSettings),
           ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Preferencias de AGRO+',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Permite o pausa funciones en la app. Apagarlas no revoca los permisos del sistema.',
-        ),
-        const SizedBox(height: 12),
-        Card(
-          margin: EdgeInsets.zero,
-          color: AppColors.surface,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            side: const BorderSide(color: AppColors.divider),
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Column(
-            children: [
-              ...[
-                _featureTile(
-                  DeviceFeature.location,
-                  icon: Icons.location_on_outlined,
-                  title: 'Ubicación',
-                  description: 'Encuentra productores cerca de ti en Mapa.',
-                  systemAllowed: _locationAllowed,
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-              ],
-              if (_pushAvailable) ...[
-                _featureTile(
-                  DeviceFeature.notifications,
-                  icon: Icons.notifications_outlined,
-                  title: 'Notificaciones',
-                  description: widget.isAdministrator
-                      ? 'Permite recibir avisos de Administración cuando estén disponibles.'
-                      : 'Recibe avisos de nuevos mensajes.',
-                  systemAllowed: _notificationsAllowed,
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-              ],
-              _featureTile(
-                DeviceFeature.photos,
-                icon: Icons.photo_camera_outlined,
-                title: 'Cámara y galería',
-                description: widget.isAdministrator
-                    ? 'Elige una foto para tu perfil administrativo.'
-                    : 'Toma fotos y elige imágenes en Agro+.',
-              ),
-            ],
-          ),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            onPressed: _busy ? null : () => _systemAction(_openSettings),
-            icon: const Icon(Icons.settings_outlined),
-            label: const Text('Abrir ajustes del teléfono'),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
