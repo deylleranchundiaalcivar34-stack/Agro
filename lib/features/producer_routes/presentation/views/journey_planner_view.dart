@@ -253,6 +253,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
         context: context,
         useSafeArea: true,
         showDragHandle: true,
+        elevation: 0,
         builder: (c) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -322,6 +323,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
       context: context,
       useSafeArea: true,
       showDragHandle: true,
+      elevation: 0,
       builder: (c) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [

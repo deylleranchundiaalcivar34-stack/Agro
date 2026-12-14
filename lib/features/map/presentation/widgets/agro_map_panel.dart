@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_durations.dart';
@@ -28,15 +30,18 @@ class AgroMapPanel extends StatelessWidget {
       final compact = (144 / bounds.maxHeight)
           .clamp(.28, maximum)
           .clamp(min, maximum);
-      void toggle() {
+      double dragStartY = 0, dragLastY = 0, dragStartExtent = 0;
+      void resize(bool expand) {
         if (!controller.isAttached) return;
         FocusScope.of(context).unfocus();
         final current = controller.size;
-        final next = current < compact - .02
-            ? compact
-            : current < maximum - .02
-            ? maximum
-            : min;
+        final sizes = expand
+            ? [min, compact, maximum]
+            : [maximum, compact, min];
+        final next = sizes.firstWhere(
+          (size) => expand ? size > current + .02 : size < current - .02,
+          orElse: () => expand ? maximum : min,
+        );
         final duration = AppDurations.resolve(
           context,
           const Duration(milliseconds: 220),
@@ -62,6 +67,9 @@ class AgroMapPanel extends StatelessWidget {
         snap: true,
         snapSizes: [if (compact > min && compact < maximum) compact],
         builder: (context, scroll) => Material(
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
           color: AppColors.surface,
           clipBehavior: Clip.antiAlias,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -75,16 +83,28 @@ class AgroMapPanel extends StatelessWidget {
                 children: [
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
+                    onVerticalDragStart: (details) {
+                      dragStartY = dragLastY = details.globalPosition.dy;
+                      dragStartExtent = controller.isAttached
+                          ? controller.size
+                          : compact;
+                    },
                     onVerticalDragUpdate: (d) {
+                      dragLastY = d.globalPosition.dy;
                       if (controller.isAttached) {
                         controller.jumpTo(
-                          (controller.size - d.delta.dy / bounds.maxHeight)
+                          (dragStartExtent +
+                                  (dragStartY - dragLastY) / bounds.maxHeight)
                               .clamp(min, maximum),
                         );
                       }
                     },
-                    onVerticalDragEnd: (_) {
+                    onVerticalDragEnd: (details) {
                       if (!controller.isAttached) return;
+                      if (details.velocity.pixelsPerSecond.dy.abs() > 250) {
+                        resize(dragStartY > dragLastY);
+                        return;
+                      }
                       final sizes = [min, compact, maximum]
                         ..sort(
                           (a, b) => (a - controller.size).abs().compareTo(
@@ -105,18 +125,42 @@ class AgroMapPanel extends StatelessWidget {
                         );
                       }
                     },
-                    child: Semantics(
-                      button: true,
-                      label: 'Desplegar o minimizar $title',
-                      child: InkWell(
-                        onTap: toggle,
+                    child: Focus(
+                      onKeyEvent: (_, event) {
+                        if (event is KeyDownEvent &&
+                            (event.logicalKey == LogicalKeyboardKey.arrowUp ||
+                                event.logicalKey ==
+                                    LogicalKeyboardKey.arrowDown)) {
+                          resize(
+                            event.logicalKey == LogicalKeyboardKey.arrowUp,
+                          );
+                          return KeyEventResult.handled;
+                        }
+                        return KeyEventResult.ignored;
+                      },
+                      child: Semantics(
+                        container: true,
+                        label: 'Desplegar o minimizar $title',
+                        onIncrease: () => resize(true),
+                        onDecrease: () => resize(false),
+                        customSemanticsActions: {
+                          const CustomSemanticsAction(
+                            label: 'Expandir panel',
+                          ): () =>
+                              resize(true),
+                          const CustomSemanticsAction(
+                            label: 'Contraer panel',
+                          ): () =>
+                              resize(false),
+                        },
                         child: SizedBox(
+                          key: const Key('agro-map-panel-handle'),
                           height: panelBounds.maxHeight.clamp(0, 48),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Container(
-                                width: 34,
+                                width: 32,
                                 height: panelBounds.maxHeight.clamp(0, 4),
                                 decoration: BoxDecoration(
                                   color: AppColors.divider,

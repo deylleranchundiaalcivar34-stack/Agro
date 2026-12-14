@@ -669,6 +669,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      elevation: 0,
       shape: _sheetShape,
       sheetAnimationStyle: _sheetMotion(context),
       backgroundColor: AppColors.surface,
@@ -816,6 +817,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       context: context,
       backgroundColor: AppColors.surface,
       showDragHandle: true,
+      elevation: 0,
       shape: _sheetShape,
       sheetAnimationStyle: _sheetMotion(context),
       builder: (sheetContext) => SafeArea(
@@ -933,6 +935,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       useSafeArea: true,
       isScrollControlled: true,
       showDragHandle: true,
+      elevation: 0,
       backgroundColor: AppColors.surface,
       shape: _sheetShape,
       sheetAnimationStyle: _sheetMotion(context),

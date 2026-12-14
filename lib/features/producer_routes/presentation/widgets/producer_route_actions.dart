@@ -15,6 +15,7 @@ class ProducerRouteActions extends StatelessWidget {
       context: context,
       useSafeArea: true,
       showDragHandle: true,
+      elevation: 0,
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
         child: Column(
