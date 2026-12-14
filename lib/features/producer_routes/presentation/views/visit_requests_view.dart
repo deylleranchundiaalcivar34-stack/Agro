@@ -345,10 +345,8 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
-                const Text(
-                  'Visitas privadas · horarios acordados entre ambas partes.',
-                ),
-                if (model.loading || model.busy)
+                const Text('Tus solicitudes son privadas.'),
+                if (model.rows.isEmpty && (model.loading || model.busy))
                   const AgroBrandLoading('Cargando…', compact: true),
                 if (model.unavailable)
                   const Text(

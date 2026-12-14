@@ -104,7 +104,9 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     if (_execution.loading || _execution.saving || _execution.uncertain) return;
     if (journeyId != null) {
       await _execution.start(journeyId: journeyId);
-    } else if (id != null) {
+    } else if (id != null &&
+        (_execution.execution?.id != id ||
+            _execution.execution?.state == 'programada')) {
       await _execution.load(id: id);
       if (_execution.execution?.id == id &&
           _execution.execution?.state == 'programada') {
@@ -518,6 +520,28 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   ];
   Widget _empty(String title, String body) =>
       JourneyFeedback(body, title: title);
+  Future<void> _viewPlan(ProducerJourney journey) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => JourneyPlannerView(
+        readOnly: true,
+        showTiles: widget.showTiles,
+        draft: JourneyDraft(
+          id: journey.id,
+          title: journey.title,
+          stops: journey.stops,
+          departure: journey.departure,
+          calculation: journey.calculation,
+        ),
+        onStart: journey.status == 'cancelado' || _startingBlocked
+            ? null
+            : () => _openExecution(journeyId: journey.id),
+        onSchedule: journey.status == 'cancelado'
+            ? null
+            : () => _schedule(journey),
+      ),
+    ),
+  );
   Future<void> _planAction(ProducerJourney journey, String action) async {
     if (action == 'schedule') {
       await _schedule(journey);
@@ -614,14 +638,14 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
             child: TextButton.icon(
               onPressed: j.calculation == null
                   ? () => _planAction(j, 'edit')
-                  : j.status == 'cancelado' || _startingBlocked
-                  ? null
-                  : () => _openExecution(journeyId: j.id),
+                  : () => _viewPlan(j),
               icon: Icon(
-                j.calculation == null ? Icons.edit_outlined : Icons.play_arrow,
+                j.calculation == null
+                    ? Icons.edit_outlined
+                    : Icons.map_outlined,
               ),
               label: Text(
-                j.calculation == null ? 'Editar borrador' : 'Iniciar recorrido',
+                j.calculation == null ? 'Editar borrador' : 'Ver recorrido',
               ),
             ),
           ),
@@ -692,7 +716,9 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
-              if (_model.loading)
+              if ((_model.loading || _schedules.loading) &&
+                  _schedules.next == null &&
+                  _model.next == null)
                 const AgroBrandLoading(
                   'Cargando tus recorridos…',
                   compact: true,
@@ -704,7 +730,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
               else
                 _empty(
                   'Sin salidas programadas',
-                  'Puedes empezar organizando un borrador con tus paradas.',
+                  'Calcula y guarda un recorrido para programarlo.',
                 ),
               if (_model.error case final error?)
                 Padding(
@@ -718,24 +744,28 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
               const SizedBox(height: 16),
               Text('Tus planes', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final i in [3, 1, 0, 2])
-                    ChoiceChip(
-                      label: Text(
-                        [
-                          'Programaciones',
-                          'Borradores',
-                          'Historial',
-                          'Guardados',
-                        ][i],
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final i in [3, 1, 0, 2])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(
+                            [
+                              'Programaciones',
+                              'Borradores',
+                              'Historial',
+                              'Guardados',
+                            ][i],
+                          ),
+                          selected: _section == i,
+                          onSelected: (_) => setState(() => _section = i),
+                        ),
                       ),
-                      selected: _section == i,
-                      onSelected: (_) => setState(() => _section = i),
-                    ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 12),
               if (_section == 1) ...[
@@ -792,7 +822,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   _section == 2
                       ? 'Sin recorridos anteriores'
                       : 'Aún no hay recorridos en esta sección',
-                  'Los planes guardados aparecerán aquí. Crea un recorrido para organizar tus próximas visitas.',
+                  'Crea tu primer recorrido con el botón superior.',
                 ),
             ],
           ),

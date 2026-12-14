@@ -43,6 +43,9 @@ class JourneyPlannerView extends StatefulWidget {
     this.journeysRepository,
     this.routeRepository,
     this.recalculateOnOpen = false,
+    this.readOnly = false,
+    this.onStart,
+    this.onSchedule,
   });
   final JourneyDraft? draft;
   final LatLng? initialPoint;
@@ -51,6 +54,8 @@ class JourneyPlannerView extends StatefulWidget {
   final ProducerJourneysRepository? journeysRepository;
   final JourneyRouteRepository? routeRepository;
   final bool recalculateOnOpen;
+  final bool readOnly;
+  final VoidCallback? onStart, onSchedule;
   @override
   State<JourneyPlannerView> createState() => _JourneyPlannerViewState();
 }
@@ -81,8 +86,10 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     super.initState();
     DeviceFeatures.instance.addListener(_locationPreferenceChanged);
     _model.addListener(_changed);
-    _model.checkPersistence(_repository);
-    if (widget.recalculateOnOpen) _model.calculate(_routeRepository);
+    if (!widget.readOnly) _model.checkPersistence(_repository);
+    if (!widget.readOnly && widget.recalculateOnOpen) {
+      _model.calculate(_routeRepository);
+    }
   }
 
   void _changed() {
@@ -147,7 +154,8 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
   }
 
   Future<void> _exit([JourneyDraft? result]) async {
-    if (result == null &&
+    if (!widget.readOnly &&
+        result == null &&
         (_model.stops.isNotEmpty || _title.text.trim().isNotEmpty)) {
       final discard = await showJourneyDialog<bool>(
         context: context,
@@ -446,7 +454,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     final offset = Offset(
       0,
       -_map.camera.nonRotatedSize.y *
-          (_panel.isAttached ? _panel.size : .28) /
+          (_panel.isAttached ? _panel.size : .36) /
           2,
     );
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -656,15 +664,19 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
         title: Text(
           _model.title.trim().isEmpty ? 'Nombre del recorrido' : _model.title,
         ),
-        trailing: const Icon(Icons.edit_outlined),
-        onTap: _model.saving || _model.calculating ? null : _rename,
+        trailing: widget.readOnly ? null : const Icon(Icons.edit_outlined),
+        onTap: widget.readOnly || _model.saving || _model.calculating
+            ? null
+            : _rename,
       ),
       Wrap(
         spacing: 8,
         runSpacing: 4,
         children: [
           TextButton.icon(
-            onPressed: _model.saving || _model.calculating ? null : _departure,
+            onPressed: widget.readOnly || _model.saving || _model.calculating
+                ? null
+                : _departure,
             icon: const Icon(Icons.schedule),
             label: Text(
               _model.departure == null
@@ -702,6 +714,30 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
   );
 
   Widget _footer() {
+    if (widget.readOnly) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.end,
+          children: [
+            if (widget.onSchedule != null)
+              OutlinedButton.icon(
+                onPressed: widget.onSchedule,
+                icon: const Icon(Icons.event_outlined),
+                label: const Text('Programar salida'),
+              ),
+            if (widget.onStart != null)
+              FilledButton.icon(
+                onPressed: widget.onStart,
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Iniciar recorrido'),
+              ),
+          ],
+        ),
+      );
+    }
     final calculate = _model.stops.length >= 2 && _model.calculation == null;
     final busy = _model.saving || _model.calculating || _reading;
     return Padding(
@@ -776,36 +812,37 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     child: Scaffold(
       backgroundColor: AppColors.background,
       appBar: AgroPageAppBar(
-        title: 'Crear recorrido',
+        title: widget.readOnly ? _model.title : 'Crear recorrido',
         actions: [
-          PopupMenuButton<String>(
-            tooltip: 'Opciones del recorrido',
-            enabled: !_model.saving && !_model.calculating && !_reading,
-            onSelected: _option,
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 'name',
-                child: Text('Nombre del recorrido'),
-              ),
-              const PopupMenuItem(
-                value: 'departure',
-                child: Text('Hora de salida'),
-              ),
-              const PopupMenuItem(
-                value: 'weather',
-                child: Text('Clima por parada'),
-              ),
-              PopupMenuItem(
-                value: 'save',
-                enabled: _model.persistent || _model.canKeep,
-                child: Text(
-                  _model.calculation == null
-                      ? 'Guardar borrador'
-                      : 'Guardar calculado',
+          if (!widget.readOnly)
+            PopupMenuButton<String>(
+              tooltip: 'Opciones del recorrido',
+              enabled: !_model.saving && !_model.calculating && !_reading,
+              onSelected: _option,
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'name',
+                  child: Text('Nombre del recorrido'),
                 ),
-              ),
-            ],
-          ),
+                const PopupMenuItem(
+                  value: 'departure',
+                  child: Text('Hora de salida'),
+                ),
+                const PopupMenuItem(
+                  value: 'weather',
+                  child: Text('Clima por parada'),
+                ),
+                PopupMenuItem(
+                  value: 'save',
+                  enabled: _model.persistent || _model.canKeep,
+                  child: Text(
+                    _model.calculation == null
+                        ? 'Guardar borrador'
+                        : 'Guardar calculado',
+                  ),
+                ),
+              ],
+            ),
         ],
         onBack: () {
           if (!_model.saving) _exit();
@@ -826,9 +863,13 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                         const LatLng(-1.67, -78.65),
                     initialZoom: 10,
                     onMapReady: () {
-                      _ready = true;
-                      _fit();
-                      _initialLocation();
+                      if (!mounted) return;
+                      setState(() => _ready = true);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted) return;
+                        _fit();
+                        _initialLocation();
+                      });
                     },
                     onPositionChanged: (_, gesture) {
                       if (gesture) {
@@ -910,7 +951,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                   bottom:
                       8 +
                       bounds.maxHeight *
-                          (_panel.isAttached ? _panel.size : .28),
+                          (_panel.isAttached ? _panel.size : .36),
                   child: const MapAttribution(),
                 ),
               ),
@@ -921,7 +962,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                   bottom:
                       12 +
                       bounds.maxHeight *
-                          (_panel.isAttached ? _panel.size : .28),
+                          (_panel.isAttached ? _panel.size : .36),
                   child: FloatingActionButton.small(
                     heroTag: 'journey-locate',
                     tooltip: 'Volver a mi ubicación',
@@ -991,7 +1032,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                     ),
                     itemCount: _model.stops.length,
                     onReorderItem: (oldIndex, newIndex) {
-                      if (!_model.saving) {
+                      if (!widget.readOnly && !_model.saving) {
                         _model.move(oldIndex, newIndex - oldIndex);
                       }
                     },
@@ -999,13 +1040,15 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                       final stop = _model.stops[i];
                       return JourneyStopTile(
                         key: ValueKey(stop),
+                        readOnly: widget.readOnly,
                         stop: stop,
                         extraInfo: _stopInfo(i),
                         index: i,
                         count: _model.stops.length,
                         label: _model.label(i),
                         role: _model.role(i),
-                        enabled: !_model.saving && !_reading,
+                        enabled:
+                            !widget.readOnly && !_model.saving && !_reading,
                         onAction: (action) => _action(i, action),
                       );
                     },

@@ -14,12 +14,14 @@ class JourneyStopTile extends StatelessWidget {
     required this.enabled,
     required this.onAction,
     this.extraInfo,
+    this.readOnly = false,
   });
   final JourneyStop stop;
   final String? extraInfo;
   final int index, count;
   final String label, role;
   final bool enabled;
+  final bool readOnly;
   final ValueChanged<String> onAction;
   @override
   Widget build(BuildContext context) => Material(
@@ -107,55 +109,57 @@ class JourneyStopTile extends StatelessWidget {
                 ),
               ),
             ),
-            ReorderableDragStartListener(
-              index: index,
-              enabled: enabled,
-              child: Semantics(
-                label: 'Arrastrar parada $label',
-                hint: 'También puedes reordenar desde Opciones de parada.',
-                child: SizedBox(
-                  width: 48,
-                  child: Tooltip(
-                    message: 'Arrastrar parada $label',
-                    child: const Icon(Icons.drag_indicator, size: 20),
+            if (!readOnly)
+              ReorderableDragStartListener(
+                index: index,
+                enabled: enabled,
+                child: Semantics(
+                  label: 'Arrastrar parada $label',
+                  hint: 'También puedes reordenar desde Opciones de parada.',
+                  child: SizedBox(
+                    width: 48,
+                    child: Tooltip(
+                      message: 'Arrastrar parada $label',
+                      child: const Icon(Icons.drag_indicator, size: 20),
+                    ),
                   ),
                 ),
               ),
-            ),
-            Center(
-              child: PopupMenuButton<String>(
-                tooltip: 'Opciones de parada $label',
-                enabled: enabled,
-                onSelected: onAction,
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'edit',
-                    child: Text('Editar nombre y duración'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'location',
-                    child: Text('Cambiar ubicación en mapa'),
-                  ),
-                  if (index > 0)
+            if (!readOnly)
+              Center(
+                child: PopupMenuButton<String>(
+                  tooltip: 'Opciones de parada $label',
+                  enabled: enabled,
+                  onSelected: onAction,
+                  itemBuilder: (_) => [
                     const PopupMenuItem(
-                      value: 'up',
-                      child: Text('Mover arriba'),
+                      value: 'edit',
+                      child: Text('Editar nombre y duración'),
                     ),
-                  if (index < count - 1)
                     const PopupMenuItem(
-                      value: 'down',
-                      child: Text('Mover abajo'),
+                      value: 'location',
+                      child: Text('Cambiar ubicación en mapa'),
                     ),
-                  const PopupMenuItem(
-                    value: 'remove',
-                    child: Text(
-                      'Eliminar parada',
-                      style: TextStyle(color: AppColors.error),
+                    if (index > 0)
+                      const PopupMenuItem(
+                        value: 'up',
+                        child: Text('Mover arriba'),
+                      ),
+                    if (index < count - 1)
+                      const PopupMenuItem(
+                        value: 'down',
+                        child: Text('Mover abajo'),
+                      ),
+                    const PopupMenuItem(
+                      value: 'remove',
+                      child: Text(
+                        'Eliminar parada',
+                        style: TextStyle(color: AppColors.error),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             const SizedBox(width: 8),
           ],
         ),

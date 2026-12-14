@@ -30,8 +30,13 @@ ProducerJourney plan(String name, {bool calculated = true}) {
 
 class _Plans extends ProducerJourneysRepository {
   JourneyDraft? saved;
+  int capabilityReads = 0;
   @override
-  Future<bool> supportsDrafts() async => true;
+  Future<bool> supportsDrafts() async {
+    capabilityReads++;
+    return true;
+  }
+
   @override
   Future<void> saveDraft(JourneyDraft draft) async {
     saved = draft;
@@ -92,7 +97,61 @@ class _Routes extends JourneyRouteRepository {
   }
 }
 
+Future<void> reveal(
+  WidgetTester tester,
+  Finder finder,
+  double delta, {
+  Finder? scrollable,
+}) => tester.scrollUntilVisible(
+  finder,
+  delta,
+  scrollable: scrollable ?? find.byType(Scrollable).first,
+);
+
 void main() {
+  testWidgets(
+    'consulta del recorrido usa paradas y cálculo guardados sin consultas ni edición',
+    (tester) async {
+      final original = plan('Visita comercial');
+      final repository = _Plans(), routes = _Routes();
+      var starts = 0, schedules = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: JourneyPlannerView(
+            readOnly: true,
+            showTiles: false,
+            journeysRepository: repository,
+            routeRepository: routes,
+            draft: JourneyDraft(
+              id: original.id,
+              title: original.title,
+              stops: original.stops,
+              calculation: original.calculation,
+            ),
+            onStart: () => starts++,
+            onSchedule: () => schedules++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.capabilityReads, 0);
+      expect(routes.calls, 0);
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.byType(PolylineLayer), findsOneWidget);
+      expect(find.byTooltip('Opciones de parada A'), findsNothing);
+      expect(find.byTooltip('Arrastrar parada A'), findsNothing);
+      expect(find.text('Añadir parada'), findsNothing);
+      await tester.tap(find.text('Programar salida'));
+      await tester.pumpAndSettle();
+      expect(schedules, 1);
+      await tester.tap(find.text('Iniciar recorrido'));
+      await tester.pumpAndSettle();
+      expect(starts, 1);
+      expect(repository.saved, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets(
     'menú de programación conserva suspensión y cancelación con confirmación',
     (tester) async {
@@ -107,7 +166,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
+      await reveal(
+        tester,
         find.byTooltip('Opciones de programación Próxima visita'),
         120,
       );
@@ -119,11 +179,12 @@ void main() {
       await tester.tap(find.text('Suspender'));
       await tester.pumpAndSettle();
       expect(schedules.state, 'suspendida');
-      await tester.scrollUntilVisible(find.text('Programaciones'), 100);
+      await reveal(tester, find.text('Programaciones'), 100);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Programaciones'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
+      await reveal(
+        tester,
         find.byTooltip('Opciones de programación Próxima visita'),
         120,
       );
@@ -160,16 +221,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Recorrido activo'), findsOneWidget);
       expect(find.text('Continuar: Ruta de prueba'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Próxima salida'), 160);
+      await reveal(tester, find.text('Próxima salida'), 160);
       await tester.pumpAndSettle();
       expect(find.text('Próxima visita'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Plan guardado'), 160);
+      await reveal(tester, find.text('Plan guardado'), 160);
       await tester.pumpAndSettle();
       expect(find.text('Borrador pendiente'), findsNothing);
       await tester.ensureVisible(find.text('Borradores'));
       await tester.tap(find.text('Borradores'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Borrador pendiente'), 120);
+      await reveal(tester, find.text('Borrador pendiente'), 120);
       expect(find.text('Plan guardado'), findsNothing);
       await tester.ensureVisible(find.text('Programaciones'));
       await tester.tap(find.text('Programaciones'));
@@ -181,10 +242,7 @@ void main() {
       await tester.ensureVisible(find.text('Historial'));
       await tester.tap(find.text('Historial'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Ver ejecución y tiempos reales'),
-        120,
-      );
+      await reveal(tester, find.text('Ver ejecución y tiempos reales'), 120);
       expect(find.text('Finalizado'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -204,7 +262,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
+      await reveal(
+        tester,
         find.byTooltip('Opciones del recorrido Plan guardado'),
         150,
       );
@@ -302,7 +361,8 @@ void main() {
       panel.controller.jumpTo(.5);
       await tester.pumpAndSettle();
       expect(panel.controller.size, .5);
-      await tester.scrollUntilVisible(
+      await reveal(
+        tester,
         find.text('Calcular recorrido'),
         140,
         scrollable: find

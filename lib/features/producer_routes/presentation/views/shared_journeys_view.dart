@@ -156,6 +156,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                         urlTemplate:
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                         userAgentPackageName: 'com.agro.app.proyecto_agro',
+                        tileDisplay: const TileDisplay.instantaneous(),
                       ),
                     MarkerLayer(
                       markers: [
@@ -334,10 +335,8 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                     child: ListView(
                       padding: const EdgeInsets.all(16),
                       children: [
-                        const Text(
-                          'Solo visitas comerciales autorizadas por cada productor.',
-                        ),
-                        if (model.loading)
+                        const Text('Solo visitas comerciales autorizadas.'),
+                        if (model.loading && model.rows.isEmpty)
                           const AgroBrandLoading('Cargando…', compact: true),
                         if (model.unavailable)
                           const Text(

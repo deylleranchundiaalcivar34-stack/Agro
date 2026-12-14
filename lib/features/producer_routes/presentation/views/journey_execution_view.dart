@@ -61,6 +61,16 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
     duration: const Duration(milliseconds: 500),
   );
   VoidCallback? _cameraMove;
+  Object? _mapKey;
+  Widget? _mapSurface;
+  Widget _keepMap(Object key, Widget Function() build) {
+    if (_mapKey != key || _mapSurface == null) {
+      _mapKey = key;
+      _mapSurface = build();
+    }
+    return _mapSurface!;
+  }
+
   bool _mapReady = false, _foreground = true, _visible = true;
   JourneyExecutionViewModel get model => widget.model;
   @override
@@ -553,82 +563,87 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
               builder: (context, bounds) => Stack(
                 children: [
                   Positioned.fill(
-                    child: FlutterMap(
-                      mapController: _map,
-                      options: MapOptions(
-                        initialCenter:
-                            e.plan.stops.firstOrNull?.point ??
-                            const LatLng(-1.67, -78.65),
-                        initialZoom: 13,
-                        onMapReady: () {
-                          _mapReady = true;
-                          _fitRoute(e, bounds.maxHeight);
-                        },
-                        onPositionChanged: (_, gesture) {
-                          if (gesture) {
-                            _camera.stop();
-                            _gps.explore();
-                          }
-                        },
-                      ),
-                      children: [
-                        if (widget.showTiles)
-                          TileLayer(
-                            tileProvider: OsmTileProvider(),
-                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                            userAgentPackageName: 'com.agro.app.proyecto_agro',
-                          ),
-                        if (e.plan.calculation case final calculation?)
-                          PolylineLayer(
-                            polylines: [
-                              Polyline(
-                                points: calculation.route.points,
-                                color: AppColors.primary,
-                                strokeWidth: 5,
-                              ),
-                            ],
-                          ),
-                        MarkerLayer(
-                          markers: [
-                            for (var i = 0; i < e.plan.stops.length; i++)
-                              Marker(
-                                point: e.plan.stops[i].point,
-                                width: 36,
-                                height: 36,
-                                child: CircleAvatar(
-                                  backgroundColor:
-                                      i < e.actualStops.length &&
-                                          e.actualStops[i].state == 'omitida'
-                                      ? AppColors.textSecondary
-                                      : AppColors.primary,
-                                  child: Text(
-                                    String.fromCharCode(65 + i),
-                                    style: const TextStyle(
-                                      color: AppColors.surface,
+                    child: _keepMap(
+                      (e, bounds.maxHeight, Theme.of(context)),
+                      () => FlutterMap(
+                        mapController: _map,
+                        options: MapOptions(
+                          initialCenter:
+                              e.plan.stops.firstOrNull?.point ??
+                              const LatLng(-1.67, -78.65),
+                          initialZoom: 13,
+                          onMapReady: () {
+                            _mapReady = true;
+                            _fitRoute(e, bounds.maxHeight);
+                          },
+                          onPositionChanged: (_, gesture) {
+                            if (gesture) {
+                              _camera.stop();
+                              _gps.explore();
+                            }
+                          },
+                        ),
+                        children: [
+                          if (widget.showTiles)
+                            TileLayer(
+                              tileProvider: OsmTileProvider(),
+                              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              userAgentPackageName:
+                                  'com.agro.app.proyecto_agro',
+                              tileDisplay: const TileDisplay.instantaneous(),
+                            ),
+                          if (e.plan.calculation case final calculation?)
+                            PolylineLayer(
+                              polylines: [
+                                Polyline(
+                                  points: calculation.route.points,
+                                  color: AppColors.primary,
+                                  strokeWidth: 5,
+                                ),
+                              ],
+                            ),
+                          MarkerLayer(
+                            markers: [
+                              for (var i = 0; i < e.plan.stops.length; i++)
+                                Marker(
+                                  point: e.plan.stops[i].point,
+                                  width: 36,
+                                  height: 36,
+                                  child: CircleAvatar(
+                                    backgroundColor:
+                                        i < e.actualStops.length &&
+                                            e.actualStops[i].state == 'omitida'
+                                        ? AppColors.textSecondary
+                                        : AppColors.primary,
+                                    child: Text(
+                                      String.fromCharCode(65 + i),
+                                      style: const TextStyle(
+                                        color: AppColors.surface,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                        ListenableBuilder(
-                          listenable: _gps,
-                          builder: (_, _) => PolylineLayer(
-                            polylines: [
-                              if (_gps.alternative case final route?)
-                                Polyline(
-                                  points: route.route.points,
-                                  color: AppColors.primary,
-                                  strokeWidth: 6,
-                                ),
                             ],
                           ),
-                        ),
-                        JourneyGpsLayer(
-                          model: _gps,
-                          onAnimatedPosition: _followPosition,
-                        ),
-                      ],
+                          ListenableBuilder(
+                            listenable: _gps,
+                            builder: (_, _) => PolylineLayer(
+                              polylines: [
+                                if (_gps.alternative case final route?)
+                                  Polyline(
+                                    points: route.route.points,
+                                    color: AppColors.primary,
+                                    strokeWidth: 6,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          JourneyGpsLayer(
+                            model: _gps,
+                            onAnimatedPosition: _followPosition,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const Positioned(top: 8, left: 8, child: MapAttribution()),
