@@ -20,6 +20,7 @@ import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/agro_select_field.dart';
+import '../../../../core/widgets/unsaved_changes_guard.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
 
@@ -46,6 +47,16 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   XFile? _selectedImage;
   bool _isSelectingImage = false;
   DateTime? _harvest;
+  bool get _dirty =>
+      _name.text.isNotEmpty ||
+      _description.text.isNotEmpty ||
+      _quantity.text.isNotEmpty ||
+      _price.text.isNotEmpty ||
+      _category != null ||
+      _unit != null ||
+      _selectedImage != null ||
+      _harvest != null ||
+      _initialPhase != ProductInitialPhase.preorder;
   @override
   void initState() {
     super.initState();
@@ -143,203 +154,208 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         body: const Center(child: Text('Esta accion es para productores.')),
       );
     }
-    return ProductScaffold(
-      backgroundColor: AppColors.background,
-      appBar: const AgroPageAppBar(title: 'Publicar producto'),
-      body: Consumer<ProductsViewModel>(
-        builder: (context, vm, _) => SafeArea(
-          child: Form(
-            key: _key,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: [
-                Text(
-                  'Un lote, informacion clara',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Se mostrara en ${_initialPhase.label} a compradores con sesion iniciada.',
-                  style: GoogleFonts.inter(color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 24),
-                AgroSelectField<ProductInitialPhase>(
-                  initialValue: _initialPhase,
-                  decoration: const InputDecoration(labelText: 'Fase inicial'),
-                  options: [
-                    for (final phase in ProductInitialPhase.values)
-                      AgroSelectOption(phase, phase.label),
-                  ],
-                  onChanged: vm.isSubmitting
-                      ? null
-                      : (phase) {
-                          if (phase != null) {
-                            setState(() => _initialPhase = phase);
-                          }
-                        },
-                ),
-                const SizedBox(height: 24),
-                // Identificacion del lote y categoria agricola para su clasificacion.
-                const ProductSectionHeading(
-                  'Informacion del producto',
-                  subtitle: 'Los campos indicados como obligatorios deben completarse.',
-                ),
-                ProductNameField(
-                  controller: _name,
-                  search: vm.searchProductNames,
-                  enabled: !vm.isSubmitting,
-                  onNameChanged: () => setState(() {
-                    _category = null;
-                    _categoryFromCatalogue = false;
-                  }),
-                  onSearchingChanged: (searching) =>
-                      setState(() => _searchingProduct = searching),
-                  onCategoryResolved: (id) => setState(() {
-                    _category = id;
-                    _categoryFromCatalogue = true;
-                  }),
-                  onSuggestionSelected: () {
-                    context.read<UsageAnalytics?>()?.record(
-                      UsageEvent.autocompleteSelected,
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-                AgroSelectField<int>(
-                  validator: (value) =>
-                      value == null ? 'Selecciona una categoría.' : null,
-                  initialValue: _category,
-                  decoration: InputDecoration(
-                    labelText: 'Categoría agrícola',
-                    helperText: _searchingProduct
-                        ? 'Esperando el resultado de la búsqueda…'
-                        : _categoryFromCatalogue
-                        ? 'Asignada por el catálogo agrícola'
-                        : 'Obligatorio',
-                    helperMaxLines: 2,
-                    prefixIcon: const Icon(Icons.category_outlined),
-                  ),
-                  options: [
-                    for (final category in vm.categories)
-                      AgroSelectOption(category.id, category.name),
-                  ],
-                  onChanged:
-                      vm.isSubmitting ||
-                          _searchingProduct ||
-                          _categoryFromCatalogue ||
-                          vm.catalogueStatus == ProductsStatus.loading
-                      ? null
-                      : (value) => setState(() => _category = value),
-                ),
-                const SizedBox(height: 16),
-                // La descripción es opcional y se comparte entre ambas fases iniciales.
-                TextFormField(
-                  controller: _description,
-                  minLines: 2,
-                  maxLines: 5,
-                  maxLength: 500,
-                  decoration: const InputDecoration(
-                    labelText: 'Descripción del producto',
-                    helperText: 'Describe las características, calidad o condiciones de tu producto',
-                    helperMaxLines: 3,
-                  ),
-                  validator: (value) => (value?.runes.length ?? 0) > 500
-                      ? 'Máximo 500 caracteres.'
-                      : null,
-                ),
-                const SizedBox(height: 16),
-                // Cantidad y unidad comparten la validacion con el formulario de edicion.
-                const ProductSectionHeading('Disponibilidad y precio'),
-                ProductQuantityFields(
-                  controller: _quantity,
-                  unit: _unit,
-                  onUnitChanged: (unit) => setState(() => _unit = unit),
-                  enabled: !vm.isSubmitting,
-                ),
-                const SizedBox(height: 16),
-                // Precio unitario y fecha estimada de cosecha opcional.
-                TextFormField(
-                  controller: _price,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Precio unitario (USD)',
-                    helperText: 'Obligatorio · Precio por unidad seleccionada',
-                    prefixIcon: Icon(Icons.payments_outlined),
-                    hintText: '0.00',
-                  ),
-                  validator: _nonNegative,
-                ),
-                const SizedBox(height: 16),
-                if (_initialPhase == ProductInitialPhase.preorder)
-                  OutlinedButton.icon(
-                    onPressed: vm.isSubmitting ? null : _pickDate,
-                    icon: const Icon(Icons.calendar_today_outlined),
-                    label: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _harvest == null
-                            ? 'Fecha estimada de cosecha (opcional)'
-                            : 'Cosecha estimada: ${_date(_harvest!)}',
-                      ),
+    return UnsavedChangesGuard(
+      isDirty: () => _dirty,
+      isBusy: () =>
+          context.read<ProductsViewModel>().isSubmitting || _isSelectingImage,
+      builder: (context, back) => ProductScaffold(
+        backgroundColor: AppColors.background,
+        appBar: AgroPageAppBar(title: 'Publicar producto', onBack: back),
+        body: Consumer<ProductsViewModel>(
+          builder: (context, vm, _) => SafeArea(
+            child: Form(
+              key: _key,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                children: [
+                  Text(
+                    'Un lote, informacion clara',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                const SizedBox(height: 16),
-                // Seleccion y vista previa; se impide publicar mientras se lee la imagen.
-                const ProductSectionHeading(
-                  'Fotografia',
-                  subtitle: 'Opcional · Una imagen clara ayuda a presentar tu producto.',
-                ),
-                ProductImagePicker(
-                  enabled: !vm.isSubmitting,
-                  onLoadingChanged: (loading) {
-                    setState(() => _isSelectingImage = loading);
-                  },
-                  onChanged: (image) {
-                    setState(() {
-                      _selectedImage = image;
-                    });
-                  },
-                ),
-                const SizedBox(height: 16),
-                // Un resultado incierto requiere revisar las publicaciones antes de repetir el alta.
-                if (vm.publicationRequiresReview)
+                  const SizedBox(height: 6),
                   Text(
-                    vm.errorMessage ??
-                        'Revisa tus publicaciones antes de volver a publicar.',
+                    'Se mostrara en ${_initialPhase.label} a compradores con sesion iniciada.',
+                    style: GoogleFonts.inter(color: AppColors.textSecondary),
                   ),
-                FilledButton.icon(
-                  onPressed:
-                      vm.isSubmitting ||
-                          _searchingProduct ||
-                          _isSelectingImage ||
-                          vm.publicationRequiresReview
-                      ? null
-                      : _submit,
-                  icon: vm.isSubmitting
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.surface,
-                          ),
-                        )
-                      : const Icon(Icons.publish_outlined),
-                  label: Text(
-                    vm.isSubmitting ? 'Publicando...' : 'Publicar producto',
+                  const SizedBox(height: 24),
+                  AgroSelectField<ProductInitialPhase>(
+                    initialValue: _initialPhase,
+                    decoration: const InputDecoration(
+                      labelText: 'Fase inicial',
+                    ),
+                    options: [
+                      for (final phase in ProductInitialPhase.values)
+                        AgroSelectOption(phase, phase.label),
+                    ],
+                    onChanged: vm.isSubmitting
+                        ? null
+                        : (phase) {
+                            if (phase != null) {
+                              setState(() => _initialPhase = phase);
+                            }
+                          },
                   ),
-                ),
-                TextButton(
-                  onPressed: vm.isSubmitting
-                      ? null
-                      : () => context.go(AppRoutes.products),
-                  child: const Text('Cancelar'),
-                ),
-              ],
+                  const SizedBox(height: 24),
+                  // Identificacion del lote y categoria agricola para su clasificacion.
+                  const ProductSectionHeading(
+                    'Informacion del producto',
+                    subtitle: 'Los campos indicados como obligatorios deben completarse.',
+                  ),
+                  ProductNameField(
+                    controller: _name,
+                    search: vm.searchProductNames,
+                    enabled: !vm.isSubmitting,
+                    onNameChanged: () => setState(() {
+                      _category = null;
+                      _categoryFromCatalogue = false;
+                    }),
+                    onSearchingChanged: (searching) =>
+                        setState(() => _searchingProduct = searching),
+                    onCategoryResolved: (id) => setState(() {
+                      _category = id;
+                      _categoryFromCatalogue = true;
+                    }),
+                    onSuggestionSelected: () {
+                      context.read<UsageAnalytics?>()?.record(
+                        UsageEvent.autocompleteSelected,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  AgroSelectField<int>(
+                    validator: (value) =>
+                        value == null ? 'Selecciona una categoría.' : null,
+                    initialValue: _category,
+                    decoration: InputDecoration(
+                      labelText: 'Categoría agrícola',
+                      helperText: _searchingProduct
+                          ? 'Esperando el resultado de la búsqueda…'
+                          : _categoryFromCatalogue
+                          ? 'Asignada por el catálogo agrícola'
+                          : 'Obligatorio',
+                      helperMaxLines: 2,
+                      prefixIcon: const Icon(Icons.category_outlined),
+                    ),
+                    options: [
+                      for (final category in vm.categories)
+                        AgroSelectOption(category.id, category.name),
+                    ],
+                    onChanged:
+                        vm.isSubmitting ||
+                            _searchingProduct ||
+                            _categoryFromCatalogue ||
+                            vm.catalogueStatus == ProductsStatus.loading
+                        ? null
+                        : (value) => setState(() => _category = value),
+                  ),
+                  const SizedBox(height: 16),
+                  // La descripción es opcional y se comparte entre ambas fases iniciales.
+                  TextFormField(
+                    controller: _description,
+                    minLines: 2,
+                    maxLines: 5,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'Descripción del producto',
+                      helperText: 'Describe las características, calidad o condiciones de tu producto',
+                      helperMaxLines: 3,
+                    ),
+                    validator: (value) => (value?.runes.length ?? 0) > 500
+                        ? 'Máximo 500 caracteres.'
+                        : null,
+                  ),
+                  const SizedBox(height: 16),
+                  // Cantidad y unidad comparten la validacion con el formulario de edicion.
+                  const ProductSectionHeading('Disponibilidad y precio'),
+                  ProductQuantityFields(
+                    controller: _quantity,
+                    unit: _unit,
+                    onUnitChanged: (unit) => setState(() => _unit = unit),
+                    enabled: !vm.isSubmitting,
+                  ),
+                  const SizedBox(height: 16),
+                  // Precio unitario y fecha estimada de cosecha opcional.
+                  TextFormField(
+                    controller: _price,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Precio unitario (USD)',
+                      helperText:
+                          'Obligatorio · Precio por unidad seleccionada',
+                      prefixIcon: Icon(Icons.payments_outlined),
+                      hintText: '0.00',
+                    ),
+                    validator: _nonNegative,
+                  ),
+                  const SizedBox(height: 16),
+                  if (_initialPhase == ProductInitialPhase.preorder)
+                    OutlinedButton.icon(
+                      onPressed: vm.isSubmitting ? null : _pickDate,
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _harvest == null
+                              ? 'Fecha estimada de cosecha (opcional)'
+                              : 'Cosecha estimada: ${_date(_harvest!)}',
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  // Seleccion y vista previa; se impide publicar mientras se lee la imagen.
+                  const ProductSectionHeading(
+                    'Fotografia',
+                    subtitle: 'Opcional · Una imagen clara ayuda a presentar tu producto.',
+                  ),
+                  ProductImagePicker(
+                    enabled: !vm.isSubmitting,
+                    onLoadingChanged: (loading) {
+                      setState(() => _isSelectingImage = loading);
+                    },
+                    onChanged: (image) {
+                      setState(() {
+                        _selectedImage = image;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  // Un resultado incierto requiere revisar las publicaciones antes de repetir el alta.
+                  if (vm.publicationRequiresReview)
+                    Text(
+                      vm.errorMessage ?? 'Revisa tus publicaciones antes de volver a publicar.',
+                    ),
+                  FilledButton.icon(
+                    onPressed:
+                        vm.isSubmitting ||
+                            _searchingProduct ||
+                            _isSelectingImage ||
+                            vm.publicationRequiresReview
+                        ? null
+                        : _submit,
+                    icon: vm.isSubmitting
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.surface,
+                            ),
+                          )
+                        : const Icon(Icons.publish_outlined),
+                    label: Text(
+                      vm.isSubmitting ? 'Publicando...' : 'Publicar producto',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: vm.isSubmitting ? null : back,
+                    child: const Text('Cancelar'),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

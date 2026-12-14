@@ -1108,8 +1108,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                   leading: const Icon(Icons.route_outlined),
                   title: const Text('Recorridos compartidos'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.push(
-                    context,
+                  onTap: () => Navigator.of(context, rootNavigator: true).push(
                     MaterialPageRoute(
                       builder: (_) =>
                           SharedJourneysView(showTiles: widget.showTiles),

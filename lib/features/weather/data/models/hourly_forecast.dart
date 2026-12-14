@@ -31,7 +31,8 @@ class HourlyForecast {
   final Map<int, HourlyWeather> hours;
   bool stale(DateTime now) =>
       now.difference(fetchedAt) >= const Duration(hours: 1) ||
-      now.isBefore(fetchedAt);
+      // El reloj de la ejecución proviene del servidor; admite desfase leve.
+      fetchedAt.difference(now) > const Duration(minutes: 5);
   HourlyWeather? at(DateTime arrival) =>
       hours[arrival.toUtc().millisecondsSinceEpoch ~/ 3600000];
 

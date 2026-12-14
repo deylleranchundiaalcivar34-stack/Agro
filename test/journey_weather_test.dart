@@ -70,6 +70,21 @@ class FakeHourly extends OpenMeteoHourlyRepository {
 
 void main() {
   test(
+    'edad del pronóstico tolera desfase leve sin ocultar datos antiguos',
+    () {
+      final forecast = HourlyForecast(fetchedAt: initial, hours: {});
+      expect(
+        forecast.stale(initial.subtract(const Duration(seconds: 30))),
+        isFalse,
+      );
+      expect(
+        forecast.stale(initial.subtract(const Duration(minutes: 6))),
+        isTrue,
+      );
+      expect(forecast.stale(initial.add(const Duration(hours: 1))), isTrue);
+    },
+  );
+  test(
     'la misma parada recupera errores y renueva una serie caducada',
     () async {
       var now = initial, calls = 0;

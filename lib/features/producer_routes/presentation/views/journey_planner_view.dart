@@ -934,6 +934,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
               ),
               AgroMapPanel(
                 controller: _panel,
+                initialExtent: .36,
                 title: _choosing
                     ? 'Toca el mapa para elegir'
                     : 'Paradas · ${_model.stops.length}/12',
