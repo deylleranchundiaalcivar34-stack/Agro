@@ -117,7 +117,7 @@ class _ProductImagePickerState extends State<ProductImagePicker> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'No se pudo seleccionar la imagen. Revisa los permisos de la galeria.',
+            'No se pudo abrir la imagen. Intenta nuevamente o elige otra foto.',
           ),
         ),
       );

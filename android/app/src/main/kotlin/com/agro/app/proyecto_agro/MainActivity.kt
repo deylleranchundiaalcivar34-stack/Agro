@@ -42,6 +42,21 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agro/device_permissions")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "read") {
+                    result.notImplemented()
+                } else {
+                    result.success(mapOf(
+                        "location" to permissionState(android.Manifest.permission.ACCESS_COARSE_LOCATION),
+                        "notifications" to if (android.os.Build.VERSION.SDK_INT >= 33)
+                            permissionState("android.permission.POST_NOTIFICATIONS")
+                            else if (getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) "granted" else "denied",
+                        "camera" to permissionState(android.Manifest.permission.CAMERA),
+                        "photos" to "notRequired",
+                    ))
+                }
+            }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "agro/admin_report_files",
@@ -69,6 +84,29 @@ class MainActivity : FlutterFragmentActivity() {
                 share(report, result)
             }
         }
+    }
+
+    private fun permissionState(permission: String): String {
+        return try {
+            @Suppress("DEPRECATION")
+            val declared = packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions
+            if (declared?.contains(permission) != true) return "notRequired"
+            if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return "granted"
+            val requested = getSharedPreferences("agro_permission_requests", MODE_PRIVATE).getBoolean(permission, false)
+            when {
+                packageManager.isPermissionRevokedByPolicy(permission, packageName) -> "restricted"
+                shouldShowRequestPermissionRationale(permission) -> "denied"
+                requested -> "permanentlyDenied"
+                else -> "pending"
+            }
+        } catch (_: Exception) { "unavailable" }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        val editor = getSharedPreferences("agro_permission_requests", MODE_PRIVATE).edit()
+        permissions.forEach { editor.putBoolean(it, true) }
+        editor.apply()
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     private fun save(report: Report, result: MethodChannel.Result) {

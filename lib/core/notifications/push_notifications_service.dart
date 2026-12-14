@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../behavior/device_features.dart';
+import '../behavior/device_permissions.dart';
 import '../network/supabase_service.dart';
 
 typedef PushNotificationTap = void Function(Map<String, dynamic> data);
@@ -15,6 +17,16 @@ class PushNotificationsService {
   PushNotificationsService._();
 
   static final PushNotificationsService instance = PushNotificationsService._();
+
+  static bool hasSystemAuthorization(
+    AuthorizationStatus status,
+    DevicePermissionState? native,
+  ) =>
+      (status == AuthorizationStatus.authorized ||
+          status == AuthorizationStatus.provisional) &&
+      (native == null ||
+          native == DevicePermissionState.unavailable ||
+          native == DevicePermissionState.granted);
 
   SupabaseService? _supabase;
   PushNotificationTap? _onTap;
@@ -27,6 +39,8 @@ class PushNotificationsService {
   StreamSubscription<RemoteMessage>? _openedSubscription;
   String? _registeredInstallationId;
   bool _initialized = false;
+  bool _systemAllowed = false;
+  AppLifecycleListener? _lifecycle;
   final _seenForegroundEvents = <String>{};
 
   bool get _supportsFcm =>
@@ -48,12 +62,15 @@ class PushNotificationsService {
   }) async {
     if (!_supportsFcm || _initialized || Firebase.apps.isEmpty) return;
     _initialized = true;
+    _lifecycle = AppLifecycleListener(
+      onResume: () => unawaited(registerIfAllowed()),
+    );
     _supabase = SupabaseService();
     _onTap = onTap;
     _onForegroundNotification = onForegroundNotification;
 
     _foregroundSubscription = FirebaseMessaging.onMessage.listen((message) {
-      if (_enabled) {
+      if (_enabled && _systemAllowed) {
         final eventId = message.data['event_id'];
         if (eventId is String && eventId.isNotEmpty) {
           if (!_seenForegroundEvents.add(eventId)) return;
@@ -71,7 +88,9 @@ class PushNotificationsService {
       if (user == null) return;
       unawaited(
         _serialize(() async {
-          if (_enabled && _supabase?.currentUser?.id == user.id) {
+          if (_enabled &&
+              _systemAllowed &&
+              _supabase?.currentUser?.id == user.id) {
             await _saveToken(installationId, user.id);
           }
         }),
@@ -84,7 +103,8 @@ class PushNotificationsService {
       if (user == null) return;
       unawaited(
         _serialize(() async {
-          if (!_enabled && _supabase?.currentUser?.id == user.id) {
+          if ((!_enabled || !_systemAllowed) &&
+              _supabase?.currentUser?.id == user.id) {
             await _deleteToken(installationId, user.id);
           }
         }),
@@ -111,12 +131,20 @@ class PushNotificationsService {
 
     final messaging = FirebaseMessaging.instance;
     if (!_enabled) {
+      _systemAllowed = false;
       await messaging.setAutoInitEnabled(false);
       await _removeRegistration(user.id);
       return;
     }
     final settings = await messaging.getNotificationSettings();
     final status = settings.authorizationStatus;
+    final native = (await DevicePermissions.readAndroid())['notifications'];
+    _systemAllowed = hasSystemAuthorization(status, native);
+    if (!_systemAllowed) {
+      await messaging.setAutoInitEnabled(false);
+      await _removeRegistration(user.id);
+      return;
+    }
     if (_enabled &&
         (status == AuthorizationStatus.authorized ||
             status == AuthorizationStatus.provisional)) {
@@ -160,6 +188,8 @@ class PushNotificationsService {
   });
 
   Future<void> dispose() async {
+    _lifecycle?.dispose();
+    _lifecycle = null;
     await _authSubscription?.cancel();
     await _tokenSubscription?.cancel();
     await _unregisteredSubscription?.cancel();
@@ -167,6 +197,7 @@ class PushNotificationsService {
     await _openedSubscription?.cancel();
     _seenForegroundEvents.clear();
     _initialized = false;
+    _systemAllowed = false;
   }
 }
 

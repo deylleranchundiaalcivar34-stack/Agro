@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../../../core/behavior/device_features.dart';
+import '../../../../core/behavior/device_permissions.dart';
 
 enum JourneyGpsAccess {
   allowed,
@@ -23,12 +24,9 @@ class JourneyLocationSource {
     if (!await Geolocator.isLocationServiceEnabled()) {
       return JourneyGpsAccess.serviceOff;
     }
-    var permission = await Geolocator.checkPermission();
+    final permission = await DevicePermissions.location(request: request);
     if (!_features.isEnabled(DeviceFeature.location)) {
       return JourneyGpsAccess.disabledInApp;
-    }
-    if (request && permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
     }
     if (!_features.isEnabled(DeviceFeature.location)) {
       return JourneyGpsAccess.disabledInApp;

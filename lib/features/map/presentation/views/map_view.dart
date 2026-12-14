@@ -10,6 +10,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+
+import '../../../../core/behavior/device_permissions.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -408,7 +411,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     if (_locating) return;
     _locating = true;
     try {
-      final permission = await Geolocator.checkPermission();
+      final permission = await DevicePermissions.location(
+        request: userRequested,
+      );
       final allowed =
           permission == LocationPermission.whileInUse ||
           permission == LocationPermission.always;
@@ -419,6 +424,8 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           showPermissionNotice(
             context,
             'Permite la ubicación del teléfono para buscar cerca de ti.',
+            actionLabel: 'Abrir ajustes',
+            onAction: Geolocator.openAppSettings,
           );
         }
         return;
@@ -496,7 +503,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           'Activa la ubicación del dispositivo para calcular la ruta.',
         );
       }
-      final permission = await Geolocator.checkPermission();
+      final permission = await DevicePermissions.location(request: true);
       if (permission != LocationPermission.whileInUse &&
           permission != LocationPermission.always) {
         if (mounted) {
@@ -504,6 +511,8 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           showPermissionNotice(
             context,
             'Permite la ubicación del teléfono para calcular la ruta.',
+            actionLabel: 'Abrir ajustes',
+            onAction: Geolocator.openAppSettings,
           );
         }
         return;
