@@ -8,7 +8,7 @@ sugerencia o corrige los campos manualmente antes de publicar.
 ## Orden para aprobar y desplegar
 
 1. Revisar y aplicar la migración
-   `supabase/migrations/20261216170000_limitar_reconocimiento_producto.sql`.
+   `supabase/migrations/20261216170405_limitar_reconocimiento_producto.sql`.
    Crea la reserva atómica de cinco análisis por minuto y usuario. La función
    devolverá 503 hasta que esta migración esté aplicada.
 2. Un propietario debe verificar en **Supabase Secrets** que existe
