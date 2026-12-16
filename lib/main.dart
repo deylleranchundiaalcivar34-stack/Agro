@@ -13,6 +13,7 @@ import 'core/analytics/usage_analytics.dart';
 import 'core/network/supabase_service.dart';
 import 'core/behavior/device_features.dart';
 import 'core/constants/app_colors.dart';
+import 'core/constants/public_configuration.dart';
 import 'core/services/agro_vision_service.dart';
 import 'core/widgets/agro_ui.dart';
 import 'features/auth/data/repositories/profile_repository.dart';
@@ -58,9 +59,13 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
       });
   Future<void> _loadServices() async {
     // El APK solo recibe la configuración pública del cliente de Supabase.
-    final url = const String.fromEnvironment('SUPABASE_URL').trim();
-    final anonKey = const String.fromEnvironment('SUPABASE_ANON_KEY').trim();
-    if (url.isEmpty || anonKey.isEmpty) {
+    final url = PublicConfiguration.supabaseUrl.trim();
+    final anonKey = PublicConfiguration.supabaseAnonKey.trim();
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        anonKey.isEmpty) {
       throw const MissingStartupConfiguration();
     }
 
