@@ -35,7 +35,7 @@ GRANT EXECUTE ON FUNCTION public.agro_reservar_llamada_gemini() TO service_role;
 CREATE FUNCTION public.agro_resolver_producto_imagen(p_nombre text)
 RETURNS TABLE(nombre text, id_categoria integer, nombre_categoria text)
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
-  SELECT DISTINCT p.nombre, p.id_categoria, c.nombre_categoria
+  SELECT DISTINCT p.nombre, p.id_categoria, c.nombre_categoria::text
   FROM public.productos_referencia p
   JOIN public.categorias_agricolas c ON c.id_categoria = p.id_categoria
   WHERE p.estado = 'aprobado'

@@ -1,9 +1,9 @@
 # Despliegue pendiente: reconocimiento de productos
 
-**Actualización pendiente de aprobación:** el código local añade validación estricta
-y presupuesto global. Antes de desplegarlo, seguir
+**Actualización autorizada y desplegada en v8:** el código añade validación estricta
+y presupuesto global. El registro de despliegue está en
 [GEMINI_VALIDACION_PROPUESTA.md](GEMINI_VALIDACION_PROPUESTA.md), incluida su nueva
-migración y el archivo `validation.ts`. La v7 sigue activa; las instrucciones de
+migración y el archivo `validation.ts`. La v8 está activa; las instrucciones de
 abajo documentan su despliegue anterior.
 
 La app envía una foto JPEG de hasta 4 MiB a `recognize-product` tras iniciar sesión.

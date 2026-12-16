@@ -230,7 +230,7 @@ Deno.serve(async (request: Request) => {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!serviceKey) return reply(503, { error: "Recognition budget is unavailable." });
     let geminiResponse: Response | undefined;
-    const models = selectModels(Deno.env.get("GEMINI_TERTIARY_MODEL"));
+    const models = selectModels();
     const deadline = Date.now() + 35_000;
     for (const model of models) {
       if (Date.now() >= deadline - 1000) return reply(504, { error: "Recognition timed out." });
