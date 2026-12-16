@@ -403,6 +403,105 @@ void main() {
     );
   });
 
+  // Aislar el historial en una aplicación que conserva el idioma predeterminado.
+  Future<void> openHistory(
+    WidgetTester tester,
+    ProductInventoryHistoryViewModel model,
+  ) async {
+    final auth = _Auth(UserRole.producer);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      _app(
+        ProductInventoryHistoryView(
+          productName: 'Mora',
+          phaseName: 'Venta directa',
+          ownerId: 'owner',
+          enabled: true,
+          createModel: () => model,
+        ),
+        auth,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // Simular el transporte en UTC de dos registros contiguos a la medianoche.
+  testWidgets('HAB-06.2 distingue ambos lados de la medianoche local', (
+    tester,
+  ) async {
+    final before = DateTime(2026, 11, 30, 23, 59);
+    final after = DateTime(2026, 12, 1, 0, 1);
+    await openHistory(
+      tester,
+      ProductInventoryHistoryViewModel(
+        readStock: () async => _stock(),
+        readHistory: (_, _, _, _) async => InventoryHistoryPage.fromMap({
+          'movimientos': [
+            for (final (id, instant) in [('2', after), ('1', before)])
+              {..._row(id), 'registrado_en': instant.toUtc().toIso8601String()},
+          ],
+          'cursor': null,
+        }),
+      ),
+    );
+    final context = tester.element(find.text('Intervalo de fechas'));
+    expect(Localizations.localeOf(context), const Locale('es', 'EC'));
+    final format = MaterialLocalizations.of(context);
+    for (final (instant, month) in [(before, 'nov'), (after, 'dic')]) {
+      final day = format.formatMediumDate(instant);
+      expect(day.toLowerCase(), contains(month));
+      final time = format.formatTimeOfDay(TimeOfDay.fromDateTime(instant));
+      expect(
+        find.textContaining('$day $time\nSaldo posterior'),
+        findsOneWidget,
+      );
+    }
+  });
+
+  // El diálogo se abre en el navegador raíz, fuera del árbol del historial.
+  testWidgets('HAB-06.2 calendario en español y fin exclusivo local', (
+    tester,
+  ) async {
+    DateTime? start;
+    DateTime? until;
+    await openHistory(
+      tester,
+      ProductInventoryHistoryViewModel(
+        readStock: () async => _stock(),
+        readHistory: (_, from, to, _) async {
+          start = from;
+          until = to;
+          return const InventoryHistoryPage([], null);
+        },
+      ),
+    );
+    final interval = find.text('Intervalo de fechas');
+    final format = MaterialLocalizations.of(tester.element(interval));
+    final root = tester.element(find.byType(ProductInventoryHistoryView));
+    expect(Localizations.localeOf(root).languageCode, 'en');
+    await tester.tap(interval);
+    await tester.pumpAndSettle();
+    final dialog = tester.element(find.byType(DateRangePickerDialog));
+    expect(Localizations.localeOf(dialog), const Locale('es', 'EC'));
+    expect(find.text('Guardar'), findsOneWidget);
+    expect(
+      MaterialLocalizations.of(dialog).formatMonthYear(DateTime(2026, 12)),
+      contains('diciembre'),
+    );
+    final first = DateTime(2025, 12, 30);
+    final last = DateTime(2025, 12, 31);
+    Navigator.of(dialog).pop(DateTimeRange(start: first, end: last));
+    await tester.pumpAndSettle();
+    expect(start, first);
+    expect(until, DateTime(2026, 1, 1));
+    expect(
+      find.text(
+        '${format.formatCompactDate(first)} – ${format.formatCompactDate(last)}',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('presenta carga, error, vacío y legado', (tester) async {
     final auth = _Auth(UserRole.producer);
     var incorporated = true;
@@ -490,6 +589,16 @@ void main() {
       80,
     );
     expect(find.text('Canal: Feria'), findsOneWidget);
+    // La fecha efectiva es un día civil y no admite desplazamientos horarios.
+    final format = MaterialLocalizations.of(
+      tester.element(find.text('Canal: Feria')),
+    );
+    expect(
+      find.text(
+        'Fecha efectiva: ${format.formatMediumDate(DateTime(2026, 12, 1))}',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Importe calculado: USD 6,90'), findsOneWidget);
     final correction = find.text('Corrección de venta externa · +1,25 kg');
     await tester.scrollUntilVisible(correction, 100);

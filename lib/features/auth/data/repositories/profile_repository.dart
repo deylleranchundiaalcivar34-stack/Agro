@@ -29,17 +29,21 @@ class ProfileRepository {
     String? avatarUrl;
     if (includeAvatar) {
       try {
-        final publicProfile = await _supabaseService.client
-            .from('perfiles_contacto_publicos')
-            .select('avatar_url')
-            .eq('id_usuario', user.id)
-            .maybeSingle();
-        avatarUrl = publicProfile?['avatar_url'] as String?;
+        avatarUrl = await getAvatarUrl(user.id);
       } catch (_) {
         // An optional public avatar must not block a valid account sign-in.
       }
     }
     return UserProfile.fromMap({...data, 'avatar_url': avatarUrl});
+  }
+
+  Future<String?> getAvatarUrl(String userId) async {
+    final row = await _supabaseService.client
+        .from('perfiles_contacto_publicos')
+        .select('avatar_url')
+        .eq('id_usuario', userId)
+        .maybeSingle();
+    return row?['avatar_url'] as String?;
   }
 
   Future<UserProfile> updateCurrentRole(String role) async {
@@ -50,10 +54,22 @@ class ProfileRepository {
     final user = _supabaseService.currentUser;
     if (user == null) throw StateError('No hay una sesion activa.');
 
-    // La base de datos verifica la sesión y bloquea la fila del perfil propio.
+    // El cambio de tipo queda suspendido hasta que exista el contrato instalado.
+    throw UnsupportedError('El cambio de tipo de cuenta no está disponible.');
+  }
+
+  Future<UserProfile> updateCurrentAdminData({
+    required String firstName,
+    required String lastName,
+    required String? avatarUrl,
+  }) async {
     final data = await _supabaseService.client.rpc<Map<String, dynamic>>(
-      'agro_cambiar_tipo_propio',
-      params: {'p_tipo': role},
+      'agro_admin_actualizar_mi_perfil',
+      params: {
+        'p_nombres': firstName.trim(),
+        'p_apellidos': lastName.trim(),
+        'p_avatar_url': avatarUrl,
+      },
     );
     return UserProfile.fromMap(data);
   }

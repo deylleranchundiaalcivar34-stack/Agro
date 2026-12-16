@@ -106,7 +106,13 @@ function preparar() {
     'CREATE POLICY mensajes_insert_sender_participant ON public.mensajes FOR INSERT TO authenticated',
     ' WITH CHECK (id_remitente=auth.uid() AND private.can_access_chat(id_chat));',
   ].join('\n'));
-  for (const nombre of migraciones) archivo('supabase/migrations/' + nombre);
+  // El fixture necesita el DDL de inventario, cuyos archivos activos son marcadores.
+  for (const nombre of migraciones) {
+    const ruta = nombre.startsWith('202612')
+      ? 'supabase/historico_no_ejecutar/int-04.1/'
+      : 'supabase/migrations/';
+    archivo(ruta + nombre);
+  }
 
   const historico = h(1) + '/' + u(3) + '/foto.webp';
   sql([

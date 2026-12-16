@@ -1,0 +1,32 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/app_routes.dart';
+import '../viewmodels/profile_notifications_viewmodel.dart';
+
+class ProfileNotificationsAction extends StatelessWidget {
+  const ProfileNotificationsAction({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = context.select<ProfileNotificationsViewModel?, int>(
+      (inbox) => inbox?.unreadCount ?? 0,
+    );
+    return Semantics(
+      value: unread > 0 ? '$unread sin leer' : null,
+      child: IconButton(
+        tooltip: 'Notificaciones',
+        onPressed: () => context.push(AppRoutes.profileNotifications),
+        icon: Badge(
+          isLabelVisible: unread > 0,
+          label: ExcludeSemantics(child: Text(unread > 99 ? '99+' : '$unread')),
+          backgroundColor: AppColors.warning,
+          textColor: AppColors.textPrimary,
+          child: const Icon(Icons.notifications_none_rounded),
+        ),
+      ),
+    );
+  }
+}

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/widgets/agro_page_app_bar.dart';
@@ -20,6 +21,7 @@ class ProductInventoryHistoryView extends StatefulWidget {
     required this.ownerId,
     required this.createModel,
     this.inventory,
+    this.initialFilter = InventoryHistoryFilter.all,
     this.enabled = inventoryEnabled,
   });
 
@@ -28,6 +30,7 @@ class ProductInventoryHistoryView extends StatefulWidget {
   final String ownerId;
   final ProductInventoryHistoryViewModel Function() createModel;
   final ProductInventoryViewModel? inventory;
+  final InventoryHistoryFilter initialFilter;
   final bool enabled;
 
   @override
@@ -37,6 +40,7 @@ class ProductInventoryHistoryView extends StatefulWidget {
 
 class _ProductInventoryHistoryViewState
     extends State<ProductInventoryHistoryView> {
+  static const _locale = Locale('es', 'EC');
   ProductInventoryHistoryViewModel? _model;
   late final AuthViewModel _auth;
   DateTimeRange? _dates;
@@ -55,7 +59,7 @@ class _ProductInventoryHistoryViewState
     _auth = context.read<AuthViewModel>();
     _auth.addListener(_discardOnSessionChange);
     if (_authorized(_auth)) {
-      _model = widget.createModel()..refresh();
+      _model = widget.createModel()..selectFilter(widget.initialFilter);
     }
   }
 
@@ -75,10 +79,15 @@ class _ProductInventoryHistoryViewState
   }
 
   // El último día incluye todas sus horas también en cambios de horario local.
-  Future<void> _pickDates(ProductInventoryHistoryViewModel model) async {
+  Future<void> _pickDates(
+    BuildContext historyContext,
+    ProductInventoryHistoryViewModel model,
+  ) async {
     final now = DateTime.now();
     final range = await showDateRangePicker(
-      context: context,
+      // El diálogo se abre en otra ruta y necesita los delegados del historial.
+      context: historyContext,
+      locale: _locale,
       firstDate: DateTime(2000),
       lastDate: now,
       initialDateRange: _dates,
@@ -195,14 +204,20 @@ class _ProductInventoryHistoryViewState
   Widget build(BuildContext context) {
     final authorized = context.select<AuthViewModel, bool>(_authorized);
     final model = _model;
-    return ProductScaffold(
-      appBar: const AgroPageAppBar(title: 'Historial de inventario'),
-      body: !authorized || model == null
-          ? const Center(child: Text('Historial no disponible.'))
-          : ListenableBuilder(
-              listenable: Listenable.merge([model, widget.inventory]),
-              builder: (context, _) => _history(context, model),
-            ),
+    // Limitar el español de Ecuador a esta pantalla, sin cambiar MaterialApp.
+    return Localizations.override(
+      context: context,
+      locale: _locale,
+      delegates: GlobalMaterialLocalizations.delegates,
+      child: ProductScaffold(
+        appBar: const AgroPageAppBar(title: 'Historial de inventario'),
+        body: !authorized || model == null
+            ? const Center(child: Text('Historial no disponible.'))
+            : ListenableBuilder(
+                listenable: Listenable.merge([model, widget.inventory]),
+                builder: (context, _) => _history(context, model),
+              ),
+      ),
     );
   }
 
@@ -258,7 +273,7 @@ class _ProductInventoryHistoryViewState
                     },
                   ),
                   OutlinedButton.icon(
-                    onPressed: () => _pickDates(model),
+                    onPressed: () => _pickDates(context, model),
                     icon: const Icon(Icons.date_range_outlined),
                     label: Text(
                       dates == null
@@ -346,6 +361,7 @@ class _MovementTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Solo el instante de registro se convierte. La fecha efectiva conserva su día.
     final date = item.date.toLocal();
     final format = MaterialLocalizations.of(context);
     String amount(double value) =>

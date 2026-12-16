@@ -56,7 +56,7 @@ async function main() {
   const db = new PGlite();
   try {
     await db.exec(esquema);
-    const migration = read('supabase/migrations/20261204000000_base_inventario.sql');
+    const migration = read('supabase/historico_no_ejecutar/int-04.1/20261204000000_base_inventario.sql');
     // Una concesión por otro rol sobre una secuencia debe abortar la instalación.
     await db.exec(`
       CREATE ROLE inventario_privilegio_heredado;
@@ -104,7 +104,7 @@ async function main() {
     await testNegotiation(db);
     await testExternalSales(db);
     await testDirectPurchase(db);
-    await db.exec(read('supabase/migrations/20261205000003_negociacion_condiciones.sql'));
+    await db.exec(read('supabase/historico_no_ejecutar/int-04.1/20261205000003_negociacion_condiciones.sql'));
     const conditions = await db.exec(read('agents/pruebas_negociacion_condiciones_etapa_03_3_4.sql'));
     assert(conditions.some(({ rows }) => rows.some((row) => row.resultado === 'Condiciones comerciales superadas')));
     console.log('PGlite: condiciones comerciales confirmadas y recibos compatibles.');
@@ -114,7 +114,7 @@ async function main() {
       GRANT EXECUTE ON FUNCTION private.agro_negociacion_escribir_v2(text,uuid,uuid,uuid,integer,numeric,text,numeric,text,uuid,uuid)
         TO negociacion_heredada;
     `);
-    await db.exec(read('supabase/migrations/20261206000000_endurecer_firmas_comerciales.sql'));
+    await db.exec(read('supabase/historico_no_ejecutar/int-04.1/20261206000000_endurecer_firmas_comerciales.sql'));
     const hybrid = await db.exec(read('agents/pruebas_integracion_hibrida_etapa_03_3_5.sql'));
     assert(hybrid.some(({ rows }) => rows.some((row) => row.resultado === 'Integración híbrida superada')));
     const { rows: [afterHybrid] } = await db.query(`
@@ -132,8 +132,8 @@ async function main() {
 
 // Verifica instalación, permisos efectivos y lectura reversible del historial.
 async function testInventoryHistory(db) {
-  const migration = read('supabase/migrations/20261204000001_historial_inventario.sql');
-  const receipts = read('supabase/migrations/20261204000002_recibo_inventario.sql');
+  const migration = read('supabase/historico_no_ejecutar/int-04.1/20261204000001_historial_inventario.sql');
+  const receipts = read('supabase/historico_no_ejecutar/int-04.1/20261204000002_recibo_inventario.sql');
   await db.exec(`
     GRANT inventario_privilegio_heredado TO anon;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public
@@ -200,7 +200,7 @@ async function testCommercialPhases(db) {
   ];
   for (const [file, phase, args, hash] of definitions) {
     const name = `public.agro_pasar_a_${phase}`;
-    const source = read(`supabase/migrations/${file}`).replace(/\r\n/g, '\n');
+    const source = read(`supabase/historico_no_ejecutar/${file}`).replace(/\r\n/g, '\n');
     const start = source.lastIndexOf('CREATE ', source.indexOf(`FUNCTION ${name}(`));
     const bodyStart = source.indexOf('AS $$', start) + 5;
     const bodyEnd = source.indexOf('$$;', bodyStart);
@@ -252,7 +252,7 @@ async function testNegotiation(db) {
     ALTER DEFAULT PRIVILEGES IN SCHEMA private
       GRANT EXECUTE ON FUNCTIONS TO negociacion_heredada;
   `);
-  const migration = read('supabase/migrations/20261205000000_negociacion_comercial.sql');
+  const migration = read('supabase/historico_no_ejecutar/int-04.1/20261205000000_negociacion_comercial.sql');
   await assert.rejects(db.exec(migration), { code: '42501' });
   await db.exec('ROLLBACK');
   const { rows: [failed] } = await db.query(`
@@ -288,7 +288,7 @@ async function testNegotiation(db) {
 
 // Valida la extensión sobre la misma línea base, incluidas ACL y reversión.
 async function testExternalSales(db) {
-  const migration = read('supabase/migrations/20261205000001_ventas_externas.sql');
+  const migration = read('supabase/historico_no_ejecutar/int-04.1/20261205000001_ventas_externas.sql');
   await db.exec(`
     ALTER DEFAULT PRIVILEGES IN SCHEMA private
       GRANT SELECT ON TABLES TO negociacion_heredada;
@@ -329,7 +329,7 @@ async function testExternalSales(db) {
 
 // Comprueba permisos y compatibilidad de recibos creados antes de añadir el origen.
 async function testDirectPurchase(db) {
-  const migration = read('supabase/migrations/20261205000002_compra_directa.sql');
+  const migration = read('supabase/historico_no_ejecutar/int-04.1/20261205000002_compra_directa.sql');
   await db.exec(`
     INSERT INTO public.usuarios VALUES
       ('10000000-0000-0000-0000-000000000004','buyer'),

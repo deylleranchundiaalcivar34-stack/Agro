@@ -294,13 +294,7 @@ void main() {
       final vm = ProductsViewModel(
         productsRepository: ProductsRepository(supabaseService: supabase),
       );
-      final auth = AuthViewModel(
-        supabaseService: supabase,
-        profileRepository: ProfileRepository(supabaseService: supabase),
-      );
       addTearDown(vm.dispose);
-      addTearDown(auth.dispose);
-      await auth.initialLoad;
       for (final mode in [
         'owner',
         'buyer',
@@ -310,7 +304,13 @@ void main() {
         'depleted',
         'incorporated',
       ]) {
-        auth.setRole(mode == 'buyer' ? UserRole.buyer : UserRole.producer);
+        role = mode == 'buyer' ? 'buyer' : 'producer';
+        final auth = AuthViewModel(
+          supabaseService: supabase,
+          profileRepository: ProfileRepository(supabaseService: supabase),
+        );
+        addTearDown(auth.dispose);
+        await auth.initialLoad;
         final data = {
           ...row,
           if (mode == 'foreign') 'id_productor': 'other',

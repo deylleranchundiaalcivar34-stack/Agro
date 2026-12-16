@@ -16,7 +16,7 @@ enum UserRole { producer, buyer, admin }
 enum AdminNavigationMode { administrator, producer }
 
 const adminCommercialWriteNotice =
-    'Esta acción todavía no está disponible para administradores en modo productor.';
+    'Esta acción no está disponible en una vista de solo consulta.';
 
 /// Convierte los roles entre sus etiquetas y valores persistidos.
 extension UserRoleExtension on UserRole {
@@ -95,7 +95,6 @@ class AuthViewModel extends ChangeNotifier {
   AdminNavigationMode _adminMode = AdminNavigationMode.administrator;
   int _profileRequest = 0;
   int _sessionRevision = 0;
-  bool _changingRole = false;
   ({String userId, Future<void> future})? _pendingProfile;
 
   AuthStatus get status => _status;
@@ -112,7 +111,8 @@ class AuthViewModel extends ChangeNotifier {
   bool get _hasAdminProfile =>
       _profile?.role == UserRole.admin.value &&
       _profile?.id == _supabaseService.currentUser?.id;
-  bool get canSwitchAdminMode => isAuthenticated && _hasAdminProfile;
+  bool get isVerifiedAdministrator => isAuthenticated && _hasAdminProfile;
+  bool get canSwitchAdminMode => isVerifiedAdministrator;
 
   // La edición administrativa se activa cuando Supabase está validado.
   bool get isAdminProfileReadOnly =>
@@ -132,47 +132,24 @@ class AuthViewModel extends ChangeNotifier {
   }
 
   void setRole(UserRole role) {
-    if (_hasAdminProfile || role == UserRole.admin) return;
+    if (isAuthenticated || _hasAdminProfile || role == UserRole.admin) return;
     _selectedRole = role;
     notifyListeners();
   }
 
-  /// Actualiza el rol de la cuenta y rechaza la asignacion de administrador.
+  /// Confirma el rol vigente. El cambio persistido requiere una RPC desplegada.
   Future<bool> updateUserRole(UserRole role) async {
-    final userId = _supabaseService.currentUser?.id;
-    final revision = _sessionRevision;
-    if (_hasAdminProfile ||
-        userId == null ||
-        !isAuthenticated ||
-        _changingRole) {
+    final profile = _profile;
+    if (!isAuthenticated ||
+        profile == null ||
+        profile.id != _supabaseService.currentUser?.id ||
+        _hasAdminProfile) {
       return false;
     }
-    if (role == UserRole.admin) {
-      _errorMessage =
-          'El rol administrador solo puede ser asignado internamente.';
-      return false;
-    }
-
-    _changingRole = true;
-    try {
-      final saved = await _profileRepository.updateCurrentRole(role.value);
-      if (!_isSameSession(userId, revision) || saved.id != userId) return false;
-      _profile = saved.copyWith(avatarUrl: _profile?.avatarUrl);
-      _selectedRole = UserRoleExtension.fromValue(saved.role);
-      _errorMessage = null;
-      _setAuthenticated();
-      return true;
-    } catch (error) {
-      if (_isSameSession(userId, revision)) {
-        _errorMessage = error is PostgrestException && error.code == '42501'
-            ? 'Tu cuenta no tiene permiso para cambiar el tipo de cuenta.'
-            : 'No se pudo actualizar el tipo de cuenta. Intenta de nuevo.';
-        notifyListeners();
-      }
-      return false;
-    } finally {
-      if (_isSameSession(userId, revision)) _changingRole = false;
-    }
+    if (role.value == profile.role) return true;
+    _errorMessage = 'El cambio de tipo de cuenta no está disponible.';
+    notifyListeners();
+    return false;
   }
 
   /// Inicia sesion y actualiza el estado observable.
@@ -226,6 +203,7 @@ class AuthViewModel extends ChangeNotifier {
             : AppConstants.mobileAuthCallbackUrl,
         data: {
           'full_name': fullName.trim(),
+          'show_device_permissions_tip': true,
           'role': role.value,
           'company_name': companyName?.trim(),
           'administrator_reason': administratorReason?.trim(),
@@ -328,7 +306,7 @@ class AuthViewModel extends ChangeNotifier {
     if (userId == null ||
         _profile?.id != userId ||
         !isAuthenticated ||
-        isAdminProfileReadOnly) {
+        _hasAdminProfile) {
       return false;
     }
     try {
@@ -349,6 +327,41 @@ class AuthViewModel extends ChangeNotifier {
       return true;
     } catch (error) {
       if (!_isSameSession(userId, revision)) return false;
+      _errorMessage = error is PostgrestException && error.code == '42501'
+          ? 'Tu cuenta no tiene permiso para guardar estos datos.'
+          : 'No se pudieron guardar tus datos. Intenta de nuevo.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Actualiza el perfil administrativo de la sesión activa.
+  Future<bool> updateAdminProfileData({
+    required String firstName,
+    required String lastName,
+    required String? avatarUrl,
+  }) async {
+    if (!isVerifiedAdministrator || !_adminProfileEditingEnabled) return false;
+    final id = _profile!.id;
+    final revision = _sessionRevision;
+    try {
+      final saved = await _profileRepository.updateCurrentAdminData(
+        firstName: firstName,
+        lastName: lastName,
+        avatarUrl: avatarUrl,
+      );
+      if (!_isSameSession(id, revision) ||
+          !isVerifiedAdministrator ||
+          saved.id != id ||
+          saved.role != UserRole.admin.value) {
+        return false;
+      }
+      _profile = saved;
+      _errorMessage = null;
+      notifyListeners();
+      return true;
+    } catch (error) {
+      if (!_isSameSession(id, revision)) return false;
       _errorMessage = error is PostgrestException && error.code == '42501'
           ? 'Tu cuenta no tiene permiso para guardar estos datos.'
           : 'No se pudieron guardar tus datos. Intenta de nuevo.';
@@ -381,6 +394,13 @@ class AuthViewModel extends ChangeNotifier {
       return;
     }
 
+    // La recuperación de token no vuelve a consultar un perfil ya verificado.
+    if ((state.event == AuthChangeEvent.initialSession ||
+            state.event == AuthChangeEvent.tokenRefreshed) &&
+        isAuthenticated &&
+        _profile?.id == state.session!.user.id) {
+      return;
+    }
     _hydrateAuthenticatedUser(state.session!.user);
   }
 
@@ -401,10 +421,34 @@ class AuthViewModel extends ChangeNotifier {
     return completion.future;
   }
 
+  /// Comparte la recuperación inicial y permite reintentar sin cerrar sesión.
+  Future<void> restoreSession() async {
+    final user = _supabaseService.currentUser;
+    if (user != null && !isAuthenticated) await _hydrateAuthenticatedUser(user);
+  }
+
+  Future<void> _loadAvatar(String userId, int request) async {
+    final profileAtRequest = _profile;
+    try {
+      final avatar = await _profileRepository
+          .getAvatarUrl(userId)
+          .timeout(const Duration(seconds: 4));
+      if (request != _profileRequest ||
+          !identical(_profile, profileAtRequest) ||
+          _profile?.id != userId ||
+          avatar == null) {
+        return;
+      }
+      _profile = _profile!.copyWith(avatarUrl: avatar);
+      notifyListeners();
+    } on Object {
+      /* El avatar es opcional y mantiene su espacio reservado. */
+    }
+  }
+
   void _invalidateProfileRequest() {
     _profileRequest++;
     _sessionRevision++;
-    _changingRole = false;
     _pendingProfile = null;
   }
 
@@ -419,7 +463,6 @@ class AuthViewModel extends ChangeNotifier {
     final keepAdminSession = canSwitchAdminMode && _profile?.id == user.id;
     if (_profile?.id != user.id) {
       _sessionRevision++;
-      _changingRole = false;
       _profile = null;
       _adminMode = AdminNavigationMode.administrator;
     }
@@ -427,12 +470,14 @@ class AuthViewModel extends ChangeNotifier {
     if (!keepAdminSession) _setStatus(AuthStatus.loading);
 
     try {
-      final profile = await _profileRepository.getCurrentProfile(
-        includeAvatar: true,
-      );
-      if (request != _profileRequest) return;
+      final profile = await _profileRepository
+          .getCurrentProfile(includeAvatar: false)
+          .timeout(const Duration(seconds: 8));
+      if (request != _profileRequest ||
+          _supabaseService.currentUser?.id != user.id) {
+        return;
+      }
       if (profile == null || profile.id != user.id) {
-        _adminMode = AdminNavigationMode.administrator;
         _setError('No se encontro el perfil de esta cuenta.');
         return;
       }
@@ -441,6 +486,7 @@ class AuthViewModel extends ChangeNotifier {
       if (!_hasAdminProfile) _adminMode = AdminNavigationMode.administrator;
       _selectedRole = UserRoleExtension.fromValue(profile.role);
       _setAuthenticated();
+      unawaited(_loadAvatar(user.id, request));
     } catch (_) {
       if (request != _profileRequest) return;
       if (keepAdminSession && _hasAdminProfile) return;

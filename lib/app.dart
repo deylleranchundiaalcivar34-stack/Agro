@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'core/router/app_router.dart';
+import 'core/analytics/usage_analytics.dart';
 import 'core/constants/app_routes.dart';
 import 'core/behavior/agro_scroll_behavior.dart';
 import 'core/theme/app_theme.dart';
@@ -28,15 +30,17 @@ class AgroApp extends StatefulWidget {
 
 class _AgroAppState extends State<AgroApp> {
   late final AppRouter _appRouter;
+  late final AuthViewModel _auth;
+  UsageAnalytics? _usage;
   final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Uri>? _linkSubscription;
 
   @override
   void initState() {
     super.initState();
-    final authViewModel = context.read<AuthViewModel>();
+    _auth = context.read<AuthViewModel>();
     _appRouter = AppRouter(
-      authViewModel: authViewModel,
+      authViewModel: _auth,
       initialLocation: AgroApp.entryLocation,
     );
     unawaited(
@@ -50,18 +54,53 @@ class _AgroAppState extends State<AgroApp> {
           }),
     );
     _linkSubscription = AppLinks().uriLinkStream.listen(_openEmailConfirmed);
+    _usage = context.read<UsageAnalytics?>();
+    if (_usage != null) {
+      _auth.addListener(_updateUsageContext);
+      _appRouter.router.routerDelegate.addListener(_updateUsageContext);
+      _updateUsageContext();
+    }
+  }
+
+  void _updateUsageContext() {
+    final usage = _usage;
+    if (usage == null) return;
+    final role = _auth.selectedRole;
+    usage.setMarketplaceSession(
+      _auth.isAuthenticated &&
+          (role == UserRole.buyer || role == UserRole.producer),
+    );
+    final configuration = _appRouter.router.routerDelegate.currentConfiguration;
+    final active = configuration.lastOrNull;
+    usage.observeRoute(
+      active is ImperativeRouteMatch ? active.matches.uri : configuration.uri,
+    );
   }
 
   void _handlePushTap(Map<String, dynamic> data) {
     if (!mounted) return;
     final kind = data['kind']?.toString();
-    // Un aviso comercial nunca cambia de modo por sí solo.
-    final auth = context.read<AuthViewModel>();
-    if (auth.canSwitchAdminMode &&
-        !auth.isAdminProducerMode &&
-        (kind == 'contact_request' ||
-            kind == 'contact_response' ||
-            kind == 'message')) {
+    unawaited(
+      _openChatNotice(kind, data).catchError((Object error) {
+        debugPrint('Agro+ no pudo abrir el aviso: $error');
+      }),
+    );
+  }
+
+  Future<void> _openChatNotice(String? kind, Map<String, dynamic> data) async {
+    await _auth.initialLoad;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_auth.isAuthenticated) return;
+    // Los avisos respetan la sesión hidratada y el modo seleccionado por la cuenta.
+    if (_auth.isVerifiedAdministrator &&
+        !_auth.isAdminProducerMode &&
+        const {
+          'contact_request',
+          'contact_response',
+          'message',
+          'negotiation',
+          'purchase',
+        }.contains(kind)) {
       _scaffoldMessengerKey.currentState
         ?..hideCurrentSnackBar()
         ..showSnackBar(
@@ -73,16 +112,14 @@ class _AgroAppState extends State<AgroApp> {
         );
       return;
     }
-    unawaited(_openChatNotice(kind, data));
-  }
-
-  Future<void> _openChatNotice(String? kind, Map<String, dynamic> data) async {
     final service = SupabaseService();
     final account = service.currentUser?.id;
     final location = await chatNotificationRoute(
       kind: kind,
       chatId: data['chat_id']?.toString(),
       requestId: data['request_id']?.toString(),
+      purchaseId: data['purchase_id']?.toString(),
+      negotiationId: data['negotiation_id']?.toString(),
       resolveRequest: unifiedChatEnabled
           ? ContactRequestsRepository(supabaseService: service)
                 .conversationForRequest
@@ -138,6 +175,10 @@ class _AgroAppState extends State<AgroApp> {
 
   @override
   void dispose() {
+    if (_usage != null) {
+      _auth.removeListener(_updateUsageContext);
+      _appRouter.router.routerDelegate.removeListener(_updateUsageContext);
+    }
     _linkSubscription?.cancel();
     unawaited(PushNotificationsService.instance.dispose());
     super.dispose();

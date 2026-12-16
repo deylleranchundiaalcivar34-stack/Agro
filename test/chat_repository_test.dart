@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/features/chat/data/models/chat_message.dart';
 import 'package:proyecto_agro/features/chat/data/repositories/chat_repository.dart';
+import 'package:proyecto_agro/features/chat/data/models/unified_chat.dart';
 
 class _ChatService extends SupabaseService {
   _ChatService(this.testClient);
@@ -62,6 +63,14 @@ void main() {
     );
     addTearDown(client.dispose);
     final repository = ChatRepository(supabaseService: _ChatService(client));
+    if (unifiedChatEnabled) {
+      await expectLater(
+        repository.openForProduct('product-1'),
+        throwsA(isA<ChatFailure>()),
+      );
+      expect(inserts, 0);
+      return;
+    }
     final ids = await Future.wait([
       repository.openForProduct('product-1'),
       repository.openForProduct('product-1'),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -47,9 +46,8 @@ class EmailConfirmedView extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 FilledButton.icon(
-                  onPressed: () => context.go(
-                    loggedIn ? AppRoutes.home : AppRoutes.login,
-                  ),
+                  onPressed: () =>
+                      context.go(loggedIn ? AppRoutes.home : AppRoutes.login),
                   icon: const Icon(Icons.arrow_forward_rounded),
                   label: Text(loggedIn ? 'Ir al inicio' : 'Iniciar sesion'),
                   style: FilledButton.styleFrom(
@@ -57,7 +55,7 @@ class EmailConfirmedView extends StatelessWidget {
                   ),
                 ),
               ],
-            ).animate().fadeIn(duration: 350.ms).slideY(begin: .05),
+            ),
           ),
         ),
       ),

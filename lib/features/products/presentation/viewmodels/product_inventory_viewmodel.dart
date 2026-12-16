@@ -14,6 +14,7 @@ class ProductInventoryViewModel extends ChangeNotifier {
     required this.receipt,
     required this.journal,
     required this.sessionActive,
+    this.writesEnabled = true,
     this.externalEnabled = false,
     this.phaseName,
     this.checkHistoryV2,
@@ -27,6 +28,7 @@ class ProductInventoryViewModel extends ChangeNotifier {
   final Future<InventoryReceipt> Function(String, InventoryMovement) receipt;
   final InventoryPendingSlot journal;
   final bool Function() sessionActive;
+  final bool writesEnabled;
   final bool externalEnabled;
   String? phaseName;
   final Future<void> Function()? checkHistoryV2;
@@ -51,27 +53,38 @@ class ProductInventoryViewModel extends ChangeNotifier {
   String? externalAvailabilityError;
 
   bool get _active => !_disposed && sessionActive();
-  bool get canMove =>
+  bool get _movementReady =>
       _active &&
+      writesEnabled &&
+      (phaseName == null || _commercialPhase) &&
       _journalReady &&
       stock?.incorporated == true &&
       stock?.organicQuantity == null &&
       !loading &&
       !submitting &&
       pending == null;
-  bool get canRecover =>
-      _active &&
-      _journalReady &&
-      !loading &&
-      !submitting &&
-      (pending?.action.isExternal != true || externalEnabled);
+  bool get canMove => _movementReady && stock?.movements?.enabled != false;
+  bool get canRecover => _active && _journalReady && !loading && !submitting;
+  bool get canRetry =>
+      canRecover && pending != null && _resendAllowed(pending!);
+
+  // La verificación del recibo permanece disponible durante una pausa.
+  bool _resendAllowed(InventoryMovement movement) =>
+      writesEnabled &&
+      (movement.action.isExternal
+          ? externalEnabled && stock?.externalSales?.enabled != false
+          : stock?.movements?.enabled != false);
   bool get receiptConfirmed => _receiptConfirmed;
-  bool get _externalPhase => switch (phaseName?.trim().toLowerCase()) {
+  bool get _commercialPhase => switch (phaseName?.trim().toLowerCase()) {
     'venta directa' || 'canales alternativos' => true,
     _ => false,
   };
   bool get externalActionsAvailable =>
-      externalEnabled && _historyV2Ready && _externalPhase && canMove;
+      externalEnabled &&
+      _historyV2Ready &&
+      _commercialPhase &&
+      _movementReady &&
+      stock?.externalSales?.enabled != false;
   bool get canSellExternally =>
       externalActionsAvailable && (stock?.quantity ?? 0) > 0;
 
@@ -88,7 +101,8 @@ class ProductInventoryViewModel extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
-      await _loadPending();
+      // Una vista de solo lectura no depende del almacenamiento de escrituras.
+      if (writesEnabled) await _loadPending();
       if (_active) {
         await _refresh();
         await _checkExternalHistory();
@@ -121,22 +135,22 @@ class ProductInventoryViewModel extends ChangeNotifier {
     ExternalInventoryFields? external,
   }) async {
     final unit = stock?.unit;
-    if (!canMove || unit == null) return false;
+    if (unit == null || !(action.isExternal ? externalActionsAvailable : canMove)) {
+      return false;
+    }
     if (action.isExternal) {
-      if (!externalActionsAvailable ||
-          external?.unit != unit ||
+      if (external?.unit != unit ||
           external?.validFor(action, quantity, reason.trim()) != true) {
-        return false;
-      }
-      if (action == InventoryAction.externalSale &&
-          quantity > stock!.quantity) {
-        error = 'La cantidad supera el stock libre disponible.';
-        notifyListeners();
         return false;
       }
     } else if (external != null ||
         action.validateQuantity(quantity.toString(), unit) != null ||
         InventoryMovement.validateReason(reason) != null) {
+      return false;
+    }
+    if (stock!.balanceError(action, quantity) case final failure?) {
+      error = failure;
+      notifyListeners();
       return false;
     }
 
@@ -187,9 +201,11 @@ class ProductInventoryViewModel extends ChangeNotifier {
           recoveryMessage = 'La clave está asociada a otro movimiento. Se conservó el registro.';
           return false;
         case InventoryReceipt.absent:
-          if (resend) return await _send(movement, fresh: false);
-          recoveryMessage =
-              'Todavía no hay recibo. Puedes reintentar con los mismos datos.';
+          final canResend = _resendAllowed(movement);
+          if (resend && canResend) return await _send(movement, fresh: false);
+          recoveryMessage = canResend
+              ? 'Todavía no hay recibo. Puedes reintentar con los mismos datos.'
+              : 'Todavía no hay recibo. El reintento está pausado y el registro se conservó.';
           return false;
       }
     } catch (_) {
@@ -209,6 +225,9 @@ class ProductInventoryViewModel extends ChangeNotifier {
       if (failure.unavailable) {
         unavailable = true;
         stock = null;
+      } else if (_active && failure.reason != null) {
+        // Relee el saldo y los controles si el servidor rechazó un dato obsoleto.
+        await _refresh();
       }
       error = failure.message;
       if (pending != null) {
@@ -280,8 +299,9 @@ class ProductInventoryViewModel extends ChangeNotifier {
     final check = checkHistoryV2;
     if (!_active ||
         !externalEnabled ||
-        !_externalPhase ||
+        !_commercialPhase ||
         stock?.incorporated != true ||
+        stock?.externalSales?.enabled == false ||
         check == null) {
       return;
     }

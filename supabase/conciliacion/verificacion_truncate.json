@@ -1,0 +1,128 @@
+{
+  "date": "2026-12-09",
+  "project_ref": "tatxjpawpldvlfsxozxd",
+  "migration": {
+    "name": "revocar_truncate_roles_aplicacion",
+    "version": "20261210000100"
+  },
+  "checks": {
+    "tables": true,
+    "constraints": true,
+    "indexes": true,
+    "functions": true,
+    "triggers": true,
+    "policies": true,
+    "rls": true,
+    "other_grants": true,
+    "all_rows": true,
+    "history_preserved": true,
+    "only_authorized_migration": true,
+    "no_truncate_grants": true,
+    "same_sql_local_remote": true,
+    "no_effective_truncate": true
+  },
+  "preflight": {
+    "history": true,
+    "tables": true,
+    "constraints": true,
+    "indexes": true,
+    "functions": true,
+    "triggers": true,
+    "policies": true
+  },
+  "rows_before": [
+    {
+      "rows": 0,
+      "table": "public.alternativas_aprovechamiento",
+      "fingerprint": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "rows": 19,
+      "table": "public.chats_lecturas",
+      "fingerprint": "cc2de20a54c7cb503ea3824ca763e20c"
+    },
+    {
+      "rows": 11,
+      "table": "public.fotografias_producto",
+      "fingerprint": "15d37d350afead87aaa51369ce1bf370"
+    },
+    {
+      "rows": 3,
+      "table": "public.perfiles_contacto_privados",
+      "fingerprint": "8fbea693d57d57b86ae551f66105c097"
+    },
+    {
+      "rows": 9,
+      "table": "public.productos_favoritos",
+      "fingerprint": "6949950082a69878116f9c2c268777c2"
+    },
+    {
+      "rows": 6,
+      "table": "public.movimientos_inventario",
+      "fingerprint": "ce530fa61d951bee65b5548122395b84"
+    },
+    {
+      "rows": 2,
+      "table": "private.ventas_externas",
+      "fingerprint": "8095237fd7e835d529c3902e47829db6"
+    },
+    {
+      "rows": 5,
+      "table": "private.agro_inventario_piloto",
+      "fingerprint": "bee29c1396f5ee7c795c24932d0ecd8c"
+    },
+    {
+      "rows": 0,
+      "table": "private.agro_inventario_corte",
+      "fingerprint": "d41d8cd98f00b204e9800998ecf8427e"
+    }
+  ],
+  "rows_after": [
+    {
+      "rows": 0,
+      "table": "public.alternativas_aprovechamiento",
+      "fingerprint": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "rows": 19,
+      "table": "public.chats_lecturas",
+      "fingerprint": "cc2de20a54c7cb503ea3824ca763e20c"
+    },
+    {
+      "rows": 11,
+      "table": "public.fotografias_producto",
+      "fingerprint": "15d37d350afead87aaa51369ce1bf370"
+    },
+    {
+      "rows": 3,
+      "table": "public.perfiles_contacto_privados",
+      "fingerprint": "8fbea693d57d57b86ae551f66105c097"
+    },
+    {
+      "rows": 9,
+      "table": "public.productos_favoritos",
+      "fingerprint": "6949950082a69878116f9c2c268777c2"
+    },
+    {
+      "rows": 6,
+      "table": "public.movimientos_inventario",
+      "fingerprint": "ce530fa61d951bee65b5548122395b84"
+    },
+    {
+      "rows": 2,
+      "table": "private.ventas_externas",
+      "fingerprint": "8095237fd7e835d529c3902e47829db6"
+    },
+    {
+      "rows": 5,
+      "table": "private.agro_inventario_piloto",
+      "fingerprint": "bee29c1396f5ee7c795c24932d0ecd8c"
+    },
+    {
+      "rows": 0,
+      "table": "private.agro_inventario_corte",
+      "fingerprint": "d41d8cd98f00b204e9800998ecf8427e"
+    }
+  ],
+  "commercial_migrations_applied": false
+}

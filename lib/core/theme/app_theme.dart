@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
+import '../widgets/agro_ui.dart';
 
 abstract class AppTheme {
-  static ThemeData get lightTheme {
+  static final ThemeData lightTheme = _createLightTheme();
+
+  static ThemeData _createLightTheme() {
     final baseTextTheme = ThemeData.light().textTheme;
 
     final interTextTheme = GoogleFonts.interTextTheme(baseTextTheme);
@@ -84,6 +87,25 @@ abstract class AppTheme {
         error: AppColors.error,
       ),
       scaffoldBackgroundColor: AppColors.background,
+      iconTheme: const IconThemeData(size: 24),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          side: const WidgetStatePropertyAll(AgroUi.outline),
+          backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? AppColors.primarySurface
+                : AppColors.surface,
+          ),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? AppColors.primaryDark
+                : AppColors.textPrimary,
+          ),
+        ),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(
+        iconTheme: WidgetStatePropertyAll(IconThemeData(size: 24)),
+      ),
       textTheme: customTextTheme,
 
       appBarTheme: AppBarTheme(
@@ -142,29 +164,29 @@ abstract class AppTheme {
           vertical: 15,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AgroUi.corners,
           borderSide: const BorderSide(
             color: AppColors.inputBorder,
             width: 1.2,
           ),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AgroUi.corners,
           borderSide: const BorderSide(
             color: AppColors.inputBorder,
             width: 1.2,
           ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AgroUi.corners,
           borderSide: const BorderSide(color: AppColors.inputFocused, width: 2),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AgroUi.corners,
           borderSide: const BorderSide(color: AppColors.error, width: 1.2),
         ),
         focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AgroUi.corners,
           borderSide: const BorderSide(color: AppColors.error, width: 2),
         ),
         labelStyle: GoogleFonts.inter(color: AppColors.textSecondary),
@@ -173,9 +195,8 @@ abstract class AppTheme {
 
       cardTheme: CardThemeData(
         color: AppColors.surface,
-        elevation: 1.5,
-        shadowColor: Colors.black.withValues(alpha: 0.08),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        elevation: 0,
+        shape: AgroUi.panelShape,
       ),
 
       chipTheme: ChipThemeData(

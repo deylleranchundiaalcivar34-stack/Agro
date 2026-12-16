@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-type EventType = "contact_request" | "contact_response" | "message";
+type EventType = "contact_request" | "contact_response" | "message" | "negotiation" | "purchase";
 
 type RestRow = Record<string, unknown>;
 
@@ -63,6 +63,7 @@ async function getGoogleAccessToken(serviceAccount: {
   );
   const assertion = `${unsigned}.${base64Url(new Uint8Array(signature))}`;
   const response = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(15000),
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -90,6 +91,7 @@ async function getRows(
 ): Promise<RestRow[]> {
   const response = await fetch(`${supabaseUrl}/rest/v1/${resource}`, {
     headers: restHeaders(serviceKey),
+    signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error(`Consulta interna fallida: ${response.status}`);
   return await response.json() as RestRow[];
@@ -107,6 +109,7 @@ async function deliver(
     `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
     {
       method: "POST",
+      signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
@@ -123,6 +126,24 @@ async function deliver(
   );
 }
 
+async function postRpc(
+  supabaseUrl: string,
+  serviceKey: string,
+  name: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  return await fetch(supabaseUrl + "/rest/v1/rpc/" + name, {
+    method: "POST",
+    headers: restHeaders(serviceKey),
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+}
+
+async function tokenHash(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -140,6 +161,7 @@ Deno.serve(async (request: Request) => {
   const authorization = request.headers.get("Authorization");
   if (!authorization) return jsonResponse(401, { error: "Sesion requerida." });
   const authResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    signal: AbortSignal.timeout(15000),
     headers: { apikey: anonKey, Authorization: authorization },
   });
   if (!authResponse.ok) return jsonResponse(401, { error: "Sesion no valida." });
@@ -155,30 +177,34 @@ Deno.serve(async (request: Request) => {
   const eventType = payload.event_type;
   const referenceId = payload.reference_id;
   if (typeof referenceId !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(referenceId) ||
-      !["contact_request", "contact_response", "message"].includes(eventType ?? "")) {
+      !["contact_request", "contact_response", "message", "negotiation", "purchase"].includes(eventType ?? "")) {
     return jsonResponse(400, { error: "Evento de aviso no valido." });
   }
 
   try {
     let recipientId = "";
+    let deliveryReference = referenceId;
     let title = "";
     let body = "";
     let data: Record<string, string>;
     // El identificador del actor viene de Auth, nunca del cuerpo de la solicitud.
-    const claim = await fetch(`${supabaseUrl}/rest/v1/rpc/chat05_reclamar_push`, {
-      method: "POST",
-      headers: restHeaders(serviceKey),
-      body: JSON.stringify({ p_actor: caller.id, p_evento: eventType, p_referencia: referenceId }),
-    });
+    const commercial = eventType === "negotiation" || eventType === "purchase";
+    const claim = await postRpc(supabaseUrl, serviceKey,
+      commercial ? "chat06_autorizar_push" : "chat05_autorizar_push_v2",
+      { p_actor: caller.id, p_evento: eventType, p_referencia: referenceId });
     const decision = await claim.json();
     if (claim.ok) {
       if (decision.duplicado === true) return jsonResponse(200, { sent: 0 });
       recipientId = String(decision.receptor);
+      if (decision.delivery_reference) deliveryReference = String(decision.delivery_reference);
       title = String(decision.titulo);
       body = "Abre Agro+ para consultar la novedad.";
       data = { kind: eventType!, chat_id: String(decision.chat_id), event_id: `${eventType}:${referenceId}` };
+      data.event_id = eventType + ":" + deliveryReference;
       if (decision.request_id) data.request_id = String(decision.request_id);
-    } else if (decision.code !== "PGRST202" || payload.contract === "chat05") {
+      if (decision.purchase_id) data.purchase_id = String(decision.purchase_id);
+      if (decision.negotiation_id) data.negotiation_id = String(decision.negotiation_id);
+    } else if (decision.code !== "PGRST202" || payload.contract === "chat05" || commercial) {
       if (decision.code === "42501") return jsonResponse(403, { error: "Evento no autorizado." });
       if (decision.code === "PGRST202") return jsonResponse(503, { error: "Contrato de avisos pendiente." });
       throw new Error(`No se pudo reclamar el aviso: ${claim.status}`);
@@ -268,12 +294,57 @@ Deno.serve(async (request: Request) => {
     if (!projectId) return jsonResponse(503, { error: "Falta el ID del proyecto Firebase." });
     const googleToken = await getGoogleAccessToken(serviceAccount);
     const tokens = [...new Set(tokenRows.map((row) => String(row.token)))];
-    const results = await Promise.all(tokens.map(async (token) =>
-      await deliver(googleToken, projectId, token, title, body, data)
-    ));
-    const sent = results.filter((response) => response.ok).length;
-    if (sent === 0) console.warn("FCM no acepto mensajes para los tokens registrados.");
-    return jsonResponse(200, { sent, attempted: results.length });
+    const outcomes = await Promise.allSettled(tokens.map(async (token) => {
+      const hash = await tokenHash(token);
+      const base = { p_evento: eventType, p_referencia: deliveryReference, p_hash: hash };
+      const reservation = await postRpc(supabaseUrl, serviceKey, "chat05_reservar_dispositivo_v2", base);
+      if (!reservation.ok) throw new Error("No se pudo reservar el envio.");
+      const reservationState = await reservation.json();
+      if (reservationState.estado === "aceptado") return "already_sent";
+      if (reservationState.estado !== "reservado" || typeof reservationState.intento !== "string") {
+        throw new Error("El envio esta siendo procesado.");
+      }
+      const attempt = reservationState.intento;
+      let retryAfterMs = 0;
+      let accepted = false;
+      try {
+        for (let retry = 0; retry < 3; retry++) {
+          try {
+            const response = await deliver(googleToken, projectId, token, title, body, data);
+            if (response.ok) {
+              accepted = true;
+              break;
+            }
+            if (response.status !== 429 && response.status < 500) break;
+            const retryAfter = response.headers.get("Retry-After");
+            retryAfterMs = retryAfter === null ? 0 : /^\d+$/.test(retryAfter)
+              ? Number(retryAfter) * 1000 : Math.max(0, Date.parse(retryAfter) - Date.now());
+            // No prolongar una invocacion mas alla de la reserva por dispositivo.
+            // Un Retry-After largo deja la entrega pendiente para otra invocacion.
+            if (retryAfterMs > 20000) break;
+          } catch (_) {
+            // Una desconexion se vuelve a intentar con la misma etiqueta de Android.
+          }
+          if (retry < 2) await new Promise((resolve) => setTimeout(resolve,
+            Math.max(retryAfterMs || 0, 1000 * (2 ** retry)) + Math.random() * 250));
+        }
+      } finally {
+        const confirmation = await postRpc(supabaseUrl, serviceKey, "chat05_finalizar_dispositivo_v2", {
+          ...base,
+          p_intento: attempt,
+          p_aceptado: accepted,
+        });
+        if (!confirmation.ok || await confirmation.json() !== true) {
+          throw new Error("No se pudo confirmar el estado del envio.");
+        }
+      }
+      return accepted ? "accepted" : "failed";
+    }));
+    const sent = outcomes.filter((outcome) => outcome.status === "fulfilled" && outcome.value === "accepted").length;
+    const failed = outcomes.filter((outcome) => outcome.status === "rejected" ||
+      (outcome.status === "fulfilled" && outcome.value === "failed")).length;
+    if (failed > 0) return jsonResponse(503, { sent, failed, attempted: tokens.length });
+    return jsonResponse(200, { sent, attempted: tokens.length });
   } catch (error) {
     console.error("Error enviando aviso push:", error);
     return jsonResponse(500, { error: "No se pudo enviar el aviso." });

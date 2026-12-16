@@ -1,411 +1,258 @@
-import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
-import '../../../../core/widgets/agro_brand_background.dart';
-import '../../../../core/widgets/agro_logo.dart';
 
-/// Presenta la bienvenida y los accesos de la aplicacion.
+/// Movimiento circular inspirado conceptualmente en red_dot_splash_animation.
+/// Implementacion propia: el repositorio de referencia no declara licencia.
 class WelcomeView extends StatefulWidget {
   const WelcomeView({super.key});
-
   @override
   State<WelcomeView> createState() => _WelcomeViewState();
 }
 
-/// Coordina las frases y el ciclo de vida de la bienvenida.
-class _WelcomeViewState extends State<WelcomeView> with WidgetsBindingObserver {
-  static const _autoAdvanceInterval = Duration(seconds: 5);
-  static const _phraseTransitionDuration = Duration(milliseconds: 260);
-
-  static const _messages = [
-    ('Publica tus cosechas y conecta con compradores.', Icons.spa_outlined),
-    ('Explora productos de productores agricolas.', Icons.storefront_outlined),
-    (
-      'Descubre zonas publicas y conversa por chat.',
-      Icons.location_on_outlined,
-    ),
-  ];
-
-  final PageController _pageController = PageController();
-  int _pageIndex = 0;
-  Timer? _autoAdvanceTimer;
-  AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
-  bool _isPhrasePointerDown = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
+class _WelcomeViewState extends State<WelcomeView>
+    with SingleTickerProviderStateMixin {
+  late final _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3000),
+  );
+  bool _started = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _scheduleAutoAdvance();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _lifecycleState = state;
-    if (state == AppLifecycleState.resumed) {
-      _scheduleAutoAdvance();
-    } else {
-      _autoAdvanceTimer?.cancel();
-      _autoAdvanceTimer = null;
-    }
-  }
-
-  void _scheduleAutoAdvance() {
-    _autoAdvanceTimer?.cancel();
-    _autoAdvanceTimer = null;
-    if (!mounted ||
-        _isPhrasePointerDown ||
-        _lifecycleState != AppLifecycleState.resumed ||
-        MediaQuery.disableAnimationsOf(context)) {
-      return;
-    }
-    _autoAdvanceTimer = Timer(_autoAdvanceInterval, _advanceAutomatically);
-  }
-
-  void _pauseAutoAdvanceForTouch() {
-    _isPhrasePointerDown = true;
-    _autoAdvanceTimer?.cancel();
-    _autoAdvanceTimer = null;
-  }
-
-  void _resumeAutoAdvanceAfterTouch() {
-    _isPhrasePointerDown = false;
-    _scheduleAutoAdvance();
-  }
-
-  void _advanceAutomatically() {
-    if (!mounted ||
-        _lifecycleState != AppLifecycleState.resumed ||
-        MediaQuery.disableAnimationsOf(context) ||
-        !_pageController.hasClients) {
-      _scheduleAutoAdvance();
-      return;
-    }
-
-    final nextPage = (_pageIndex + 1) % _messages.length;
-    _pageController.animateToPage(
-      nextPage,
-      duration: _phraseTransitionDuration,
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  void _onPageChanged(int index) {
-    if (_pageIndex != index) setState(() => _pageIndex = index);
-    _scheduleAutoAdvance();
-  }
-
-  void _goToPage(int index) {
-    _scheduleAutoAdvance();
-    if (!_pageController.hasClients || index == _pageIndex) return;
-
     if (MediaQuery.disableAnimationsOf(context)) {
-      _pageController.jumpToPage(index);
-      return;
+      _motion.value = 1;
+    } else if (!_started) {
+      _motion.forward();
     }
-
-    _pageController.animateToPage(
-      index,
-      duration: _phraseTransitionDuration,
-      curve: Curves.easeOutCubic,
-    );
+    _started = true;
   }
 
   @override
   void dispose() {
-    _autoAdvanceTimer?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
-    _pageController.dispose();
+    _motion.dispose();
     super.dispose();
   }
 
+  Animation<double> _phase(double a, double b) => _motion.drive(
+    CurveTween(curve: Interval(a, b, curve: Curves.easeInOutCubic)),
+  );
+
+  Widget _reveal(String key, double a, double b, Widget child) =>
+      AnimatedBuilder(
+        key: ValueKey(key),
+        animation: _motion,
+        child: child,
+        builder: (_, child) {
+          final p = _phase(a, b).value;
+          return ClipRect(
+            child: Transform.translate(
+              offset: Offset(0, (1 - p) * 48),
+              child: child,
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final phraseHeight = 196.0 * (1 + (textScale - 1).clamp(0, 1.5) * 2);
-
-    return Scaffold(
-      body: AgroBrandBackground(
-        backgroundKey: const ValueKey('welcome-background'),
-        child: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight > 32
-                      ? constraints.maxHeight - 32
-                      : 0,
-                ),
-                child: Center(
+    final text = Theme.of(context).textTheme;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        systemNavigationBarColor: AppColors.background,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: LayoutBuilder(
+          builder: (context, bounds) {
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                SingleChildScrollView(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _BrandHeader(),
-                        const SizedBox(height: 28),
-                        SizedBox(
-                          height: phraseHeight,
-                          child: Listener(
-                            onPointerDown: (_) => _pauseAutoAdvanceForTouch(),
-                            onPointerUp: (_) => _resumeAutoAdvanceAfterTouch(),
-                            onPointerCancel: (_) =>
-                                _resumeAutoAdvanceAfterTouch(),
-                            child: PageView.builder(
-                              key: const ValueKey('welcome-phrases'),
-                              controller: _pageController,
-                              itemCount: _messages.length,
-                              onPageChanged: _onPageChanged,
-                              itemBuilder: (context, index) {
-                                final (message, icon) = _messages[index];
-                                return _WelcomePhrase(
-                                  message: message,
-                                  icon: icon,
-                                );
-                              },
+                    constraints: BoxConstraints(minHeight: bounds.maxHeight),
+                    child: SafeArea(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 440),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 32,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Center(
+                                  child: ScaleTransition(
+                                    scale: _phase(
+                                      .40,
+                                      .75,
+                                    ).drive(Tween(begin: .55, end: 1)),
+                                    child: Image.asset(
+                                      'assets/images/logotipo_transparente.png',
+                                      width: 184,
+                                      height: 184,
+                                      cacheWidth:
+                                          (184 *
+                                                  MediaQuery.devicePixelRatioOf(
+                                                    context,
+                                                  ))
+                                              .ceil(),
+                                      semanticLabel: 'Logo de Agro+',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                _reveal(
+                                  'welcome-name',
+                                  .48,
+                                  .80,
+                                  Text(
+                                    'Agro+',
+                                    textAlign: TextAlign.center,
+                                    style: text.headlineLarge?.copyWith(
+                                      color: AppColors.primaryDark,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                _reveal(
+                                  'welcome-copy',
+                                  .56,
+                                  .90,
+                                  Column(
+                                    children: [
+                                      Text(
+                                        'Del campo a tu mano',
+                                        textAlign: TextAlign.center,
+                                        style: text.titleLarge?.copyWith(
+                                          color: AppColors.primaryDark,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'Publica tus cosechas y conecta con compradores.',
+                                        textAlign: TextAlign.center,
+                                        style: text.bodyMedium?.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 32),
+                                // Acciones siempre activas; la revelacion no bloquea los eventos.
+                                FilledButton(
+                                  onPressed: () =>
+                                      context.push(AppRoutes.login),
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(0, 54),
+                                    backgroundColor: AppColors.primary,
+                                    foregroundColor: AppColors.surface,
+                                  ),
+                                  child: const Text('Iniciar sesión'),
+                                ),
+                                const SizedBox(height: 12),
+                                OutlinedButton(
+                                  onPressed: () =>
+                                      context.push(AppRoutes.register),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 54),
+                                    foregroundColor: AppColors.primaryDark,
+                                    side: const BorderSide(
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  child: const Text('Crear cuenta'),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: List.generate(
-                            _messages.length,
-                            (index) => _PageIndicator(
-                              index: index,
-                              selected: index == _pageIndex,
-                              reduceMotion: reduceMotion,
-                              onTap: () => _goToPage(index),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 28),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton(
-                                onPressed: () => context.push(AppRoutes.login),
-                                style: _welcomeButtonStyle(
-                                  context,
-                                  background: AppColors.surface,
-                                ),
-                                child: const Text(
-                                  'Iniciar sesion',
-                                  maxLines: 2,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: FilledButton(
-                                onPressed: () =>
-                                    context.push(AppRoutes.register),
-                                style: _welcomeButtonStyle(
-                                  context,
-                                  background: AppColors.primarySurface,
-                                ),
-                                child: const Text(
-                                  'Crear cuenta',
-                                  maxLines: 2,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        TextButton.icon(
-                          onPressed: () =>
-                              context.push('${AppRoutes.login}?mode=admin'),
-                          icon: const Icon(Icons.admin_panel_settings_outlined),
-                          label: const Text('Acceso administrativo'),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48),
-                            foregroundColor: AppColors.surface,
-                            textStyle: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
+                // Capa circular de revelacion: no intercepta ni excluye las acciones.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          key: const ValueKey('welcome-circle'),
+                          painter: WelcomeCirclePainter(_motion),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
-
-  ButtonStyle _welcomeButtonStyle(
-    BuildContext context, {
-    required Color background,
-  }) => FilledButton.styleFrom(
-    minimumSize: const Size.fromHeight(58),
-    backgroundColor: background,
-    foregroundColor: AppColors.primaryDark,
-    textStyle: Theme.of(context).textTheme.titleSmall
-        ?.copyWith(fontWeight: FontWeight.w700),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-  );
 }
 
-/// Presenta la marca en la pantalla de bienvenida.
-class _BrandHeader extends StatelessWidget {
-  const _BrandHeader();
+/// Punto que se desplaza, llena la pantalla y abre un iris hacia el contenido.
+/// El radio deriva de la diagonal: tambien cubre tabletas y pantallas apaisadas.
+class WelcomeCirclePainter extends CustomPainter {
+  WelcomeCirclePainter(this.motion) : super(repaint: motion);
+  final Animation<double> motion;
+  double _part(double a, double b) =>
+      Interval(a, b, curve: Curves.easeInOutCubic).transform(motion.value);
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final compact = constraints.maxWidth < 360;
-      final logo = Container(
-        width: 84,
-        height: 84,
-        padding: const EdgeInsets.all(6),
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          shape: BoxShape.circle,
-        ),
-        child: const AgroLogo(
-          size: 72,
-          cacheWidth: 168,
-          filterQuality: FilterQuality.medium,
-        ),
+  void paint(Canvas canvas, Size size) {
+    if (motion.value >= 1) return;
+    final center = Offset(size.width / 2, size.height / 2);
+    final travel = _part(0, .28);
+    final dot = Offset(
+      center.dx - 70 * (1 - travel),
+      center.dy + 90 * (1 - travel),
+    );
+    final cover = math.sqrt(
+      size.width * size.width + size.height * size.height,
+    );
+    final radius = 12 + (cover - 12) * _part(.24, .55);
+    final iris = cover * _part(.50, 1);
+    final paint = Paint()..color = AppColors.primary;
+    if (motion.value < .50) {
+      // Evita mostrar el contenido antes de que llegue la expansion circular.
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = AppColors.background,
       );
-      final brand = Column(
-        crossAxisAlignment: compact
-            ? CrossAxisAlignment.center
-            : CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Agro+',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              color: AppColors.surface,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -.6,
-            ),
-          ),
-          Text(
-            'Del campo a tu mano',
-            textAlign: compact ? TextAlign.center : TextAlign.start,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: AppColors.surface.withValues(alpha: .88)),
-          ),
-        ],
+      canvas.drawCircle(dot, radius, paint);
+      canvas.drawCircle(
+        dot,
+        12 * (1 - travel),
+        Paint()..color = AppColors.primaryDark,
       );
-
-      if (compact) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [logo, const SizedBox(height: 12), brand],
-        );
-      }
-
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          logo,
-          const SizedBox(width: 14),
-          Flexible(child: brand),
-        ],
+    } else {
+      final outer = Path()..addRect(Offset.zero & size);
+      final hole = Path()
+        ..addOval(Rect.fromCircle(center: center, radius: iris));
+      canvas.drawPath(
+        Path.combine(PathOperation.difference, outer, hole),
+        paint,
       );
-    },
-  );
-}
-
-/// Muestra una frase de bienvenida.
-class _WelcomePhrase extends StatelessWidget {
-  const _WelcomePhrase({required this.message, required this.icon});
-
-  final String message;
-  final IconData icon;
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: AppColors.surface.withValues(alpha: .14),
-        ),
-        child: Icon(icon, color: AppColors.primarySurface, size: 30),
-      ),
-      const SizedBox(height: 16),
-      SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Text(
-            message,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: AppColors.surface,
-              fontWeight: FontWeight.w700,
-              height: 1.2,
-            ),
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-/// Indica la frase visible del carrusel.
-class _PageIndicator extends StatelessWidget {
-  const _PageIndicator({
-    required this.index,
-    required this.selected,
-    required this.reduceMotion,
-    required this.onTap,
-  });
-
-  final int index;
-  final bool selected;
-  final bool reduceMotion;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: selected,
-    label: 'Frase ${index + 1} de ${_WelcomeViewState._messages.length}',
-    child: InkWell(
-      onTap: onTap,
-      customBorder: const StadiumBorder(),
-      child: SizedBox(
-        width: 40,
-        height: 40,
-        child: Center(
-          child: AnimatedContainer(
-            duration: reduceMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 180),
-            width: selected ? 22 : 7,
-            height: 7,
-            decoration: BoxDecoration(
-              color: AppColors.surface.withValues(alpha: selected ? 1 : .45),
-              borderRadius: BorderRadius.circular(99),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
+  bool shouldRepaint(covariant WelcomeCirclePainter oldDelegate) =>
+      oldDelegate.motion != motion;
 }

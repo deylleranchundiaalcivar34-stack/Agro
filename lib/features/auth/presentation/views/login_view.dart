@@ -152,7 +152,8 @@ class _LoginViewState extends State<LoginView> {
                     child: Container(
                       width: double.infinity,
                       constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight - headerHeight + 20,
+                        minHeight: (constraints.maxHeight - headerHeight + 20)
+                            .clamp(0.0, double.infinity),
                       ),
                       padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
                       decoration: const BoxDecoration(
@@ -247,7 +248,7 @@ class _LoginViewState extends State<LoginView> {
                                   alignment: Alignment.centerRight,
                                   child: TextButton(
                                     onPressed: () =>
-                                        context.go(AppRoutes.forgotPassword),
+                                        context.push(AppRoutes.forgotPassword),
                                     style: TextButton.styleFrom(
                                       padding: EdgeInsets.zero,
                                       minimumSize: const Size(50, 30),
@@ -299,7 +300,7 @@ class _LoginViewState extends State<LoginView> {
                                     ],
                                   ),
                                   TextButton.icon(
-                                    onPressed: () => context.go(
+                                    onPressed: () => context.push(
                                       '${AppRoutes.login}?mode=admin',
                                     ),
                                     icon: const Icon(
@@ -310,8 +311,13 @@ class _LoginViewState extends State<LoginView> {
                                   ),
                                 ] else
                                   TextButton(
-                                    onPressed: () =>
-                                        context.go(AppRoutes.login),
+                                    onPressed: () {
+                                      if (context.canPop()) {
+                                        context.pop();
+                                      } else {
+                                        context.go(AppRoutes.login);
+                                      }
+                                    },
                                     child: const Text(
                                       'Volver al inicio de sesion',
                                     ),

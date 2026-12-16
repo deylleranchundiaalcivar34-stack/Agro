@@ -137,6 +137,100 @@ void main() {
   });
 
   test(
+    'HAB-02.2 distingue el motivo de rechazo y relee la autorización',
+    () async {
+      var reads = 0;
+      final service = ProductInventoryService.withRpc((name, _) async {
+        if (name == 'agro_consultar_inventario') {
+          return {
+            'id_producto': 'lot',
+            'cantidad_disponible': 7,
+            'reservado': 2,
+            'unidad_medida': 'kg',
+            'incorporado': true,
+            'operaciones': {
+              'inventario': {
+                'habilitada': reads++ == 0,
+                'motivo': reads == 1 ? null : 'operacion_pausada',
+              },
+              'ventas_externas': {'habilitada': true},
+            },
+          };
+        }
+        throw const PostgrestException(
+          code: '42501',
+          message: 'Mensaje interno',
+          details: 'operacion_pausada',
+        );
+      });
+      final model = ProductInventoryViewModel(
+        productId: 'lot',
+        journal: MemoryInventoryJournal(),
+        sessionActive: () => true,
+        receipt: (_, _) async => InventoryReceipt.absent,
+        phaseName: 'Venta directa',
+        externalEnabled: true,
+        checkHistoryV2: () async {},
+        read: service.read,
+        move: service.move,
+      );
+      addTearDown(model.dispose);
+      await model.load();
+      expect(model.stock?.reserved, 2);
+      expect(await model.submit(InventoryAction.entry, 1, 'Conteo'), isFalse);
+      expect(
+        model.error,
+        'Los movimientos de inventario están temporalmente pausados.',
+      );
+      expect(model.pending, isNull);
+      expect(model.canMove, isFalse);
+      expect(model.canSellExternally, isTrue);
+      expect(reads, 2);
+    },
+  );
+
+  test(
+    'permite verificar un recibo durante la pausa sin repetir la escritura',
+    () async {
+      final journal = MemoryInventoryJournal();
+      journal.current = PendingInventoryOperation(
+        const InventoryMovement(
+          action: InventoryAction.entry,
+          quantity: 1,
+          reason: 'Conteo',
+          key: 'pendiente',
+        ),
+        DateTime.utc(2026, 12, 15),
+      );
+      var verified = 0;
+      final model = ProductInventoryViewModel(
+        productId: 'lot',
+        journal: journal,
+        sessionActive: () => true,
+        read: (_) async => const ProductInventory(
+          productId: 'lot',
+          quantity: 3,
+          unit: ProductUnit.kg,
+          incorporated: true,
+          movements: InventoryCapability(false, reason: 'operacion_pausada'),
+        ),
+        receipt: (_, _) async {
+          verified++;
+          return InventoryReceipt.absent;
+        },
+        move: (_, _) async => fail('No debe repetir la escritura'),
+      );
+      addTearDown(model.dispose);
+      await model.load();
+      expect(model.canRecover, isTrue);
+      expect(model.canRetry, isFalse);
+      expect(await model.verify(), isFalse);
+      expect(verified, 1);
+      expect(journal.current?.movement.key, 'pendiente');
+    },
+  );
+
+  test(
     'incertidumbre conserva argumentos e impide envíos duplicados',
     () async {
       final first = Completer<void>();
@@ -223,6 +317,67 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // Cada control remoto puede cambiar sin alterar la bandera local de ventas.
+  for (final external in [false, true]) {
+    for (final movements in [false, true]) {
+      for (final sales in [false, true]) {
+        testWidgets(
+          'HAB-06.2 ventas en Flutter=$external, inventario=$movements, ventas=$sales',
+          (tester) async {
+            InventoryCapability capability(bool enabled) => InventoryCapability(
+              enabled,
+              reason: enabled ? null : 'operacion_pausada',
+            );
+            final model = ProductInventoryViewModel(
+              productId: 'lot',
+              journal: MemoryInventoryJournal(),
+              sessionActive: () => true,
+              externalEnabled: external,
+              phaseName: 'Venta directa',
+              checkHistoryV2: () async {},
+              receipt: (_, _) async => InventoryReceipt.absent,
+              move: (_, _) async => fail('La consulta no debe escribir'),
+              read: (_) async => ProductInventory(
+                productId: 'lot',
+                quantity: 12,
+                unit: ProductUnit.kg,
+                incorporated: true,
+                movements: capability(movements),
+                externalSales: capability(sales),
+              ),
+            );
+            addTearDown(model.dispose);
+            await open(tester, model, enabled: true);
+            expect(
+              find.text('Esta operación está temporalmente pausada.'),
+              findsNothing,
+            );
+            expect(
+              find.text(
+                'Los movimientos de inventario están temporalmente pausados.',
+              ),
+              movements ? findsNothing : findsOneWidget,
+            );
+            expect(
+              find.text(
+                'Las ventas fuera de Agro+ están temporalmente pausadas.',
+              ),
+              external && !sales ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.text('Movimientos de stock'),
+              movements ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.text(InventoryAction.externalSale.label),
+              external && sales ? findsOneWidget : findsNothing,
+            );
+          },
+        );
+      }
+    }
+  }
+
   testWidgets('bandera desactivada y roles sin autorización no consultan', (
     tester,
   ) async {
@@ -260,7 +415,7 @@ void main() {
     );
     await open(tester, model, enabled: true);
     expect(find.text('Producto pendiente de incorporación.'), findsOneWidget);
-    expect(find.text('Añadir cantidad'), findsNothing);
+    expect(find.text('Agregar stock'), findsNothing);
     model.dispose();
   });
 
@@ -281,6 +436,8 @@ void main() {
     );
     addTearDown(model.dispose);
     await open(tester, model, enabled: true);
+    await tester.tap(find.text('Movimientos de stock'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Registrar pérdida'));
     await tester.tap(find.text('Registrar pérdida'));
     await tester.pumpAndSettle();
@@ -293,6 +450,8 @@ void main() {
       findsOneWidget,
     );
     await tester.enterText(find.byType(TextFormField).first, '1,25');
+    await tester.pump();
+    expect(find.text('Saldo disponible: 4 kg → 2,75 kg'), findsOneWidget);
     await tester.ensureVisible(find.byType(TextFormField).last);
     await tester.enterText(
       find.byType(TextFormField).last,
@@ -325,7 +484,9 @@ void main() {
       );
       await open(tester, model, enabled: true);
       expect(find.text('Agotado'), findsOneWidget);
-      await tester.tap(find.text('Añadir cantidad'));
+      await tester.tap(find.text('Movimientos de stock'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agregar stock'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, '2,5');
       await tester.tap(find.text('Confirmar movimiento'));
@@ -337,10 +498,49 @@ void main() {
       await tester.enterText(find.byType(TextFormField).last, 'Reposición');
       await tester.tap(find.text('Confirmar movimiento'));
       await tester.pumpAndSettle();
-      expect(find.text('Cantidad disponible: 2,5 kg'), findsOneWidget);
+      expect(find.text('Disponible: 2,5 kg'), findsOneWidget);
       expect(find.text('Movimiento registrado.'), findsOneWidget);
       expect(find.text('Agotado'), findsNothing);
       model.dispose();
     },
   );
+
+  testWidgets('corregir conteo muestra el saldo y envía el delta firmado', (
+    tester,
+  ) async {
+    final journal = MemoryInventoryJournal();
+    var balance = 5.0;
+    final model = ProductInventoryViewModel(
+      productId: 'lot',
+      journal: journal,
+      sessionActive: () => true,
+      receipt: (_, _) async => InventoryReceipt.absent,
+      read: (_) async => _stock(balance).withReserved(2),
+      move: (_, movement) async {
+        expect(movement.action, InventoryAction.adjustment);
+        expect(movement.quantity, -1.5);
+        expect(journal.current?.movement.key, movement.key);
+        balance = 3.5;
+      },
+    );
+    addTearDown(model.dispose);
+    await open(tester, model, enabled: true);
+    expect(find.text('Reservado: 2 kg'), findsOneWidget);
+    await tester.tap(find.text('Movimientos de stock'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajustar cantidad de inventario'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Registra la diferencia con el conteo físico'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextFormField).first, '-1,5');
+    await tester.enterText(find.byType(TextFormField).last, 'Conteo físico');
+    await tester.pump();
+    expect(find.text('Saldo disponible: 5 kg → 3,5 kg'), findsOneWidget);
+    await tester.tap(find.text('Confirmar movimiento'));
+    await tester.pumpAndSettle();
+    expect(find.text('Disponible: 3,5 kg'), findsOneWidget);
+    expect(find.text('Reservado: 2 kg'), findsOneWidget);
+  });
 }

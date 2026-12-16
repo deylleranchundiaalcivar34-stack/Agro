@@ -52,7 +52,11 @@ const legadasC = [
 
 // Huella de los bytes originales, aunque el lote retire sus límites exteriores.
 function migracion(nombre) {
-  const bytes = readFileSync(join(__dirname, '..', 'supabase', 'migrations', nombre));
+  // PED-01 conserva su fuente activa. Los lotes anteriores reproducen el SQL hist?rico.
+  const directorio = /^2026120900000[1-4]_/.test(nombre)
+    ? ['migrations']
+    : ['historico_no_ejecutar', 'int-04.1'];
+  const bytes = readFileSync(join(__dirname, '..', 'supabase', ...directorio, nombre));
   const sql = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim();
   assert.match(sql, /^BEGIN;[\s\S]*COMMIT;$/, nombre);
   const cuerpo = sql.replace(/^BEGIN;\s*/, '').replace(/\s*COMMIT;$/, '');

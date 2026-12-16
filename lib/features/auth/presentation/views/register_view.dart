@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -18,6 +17,7 @@ class RegisterView extends StatefulWidget {
 /// Coordina los pasos y los datos del registro.
 class _RegisterViewState extends State<RegisterView> {
   final _formKey = GlobalKey<FormState>();
+  final _passwordFormKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -26,27 +26,15 @@ class _RegisterViewState extends State<RegisterView> {
   int _step = 0;
   bool _showPassword = false;
   bool _showConfirmation = false;
-  String _passwordValue = '';
-
-  void _onPasswordChanged() {
-    setState(() => _passwordValue = _password.text);
-  }
 
   @override
   void dispose() {
-    _password.removeListener(_onPasswordChanged);
     _name.dispose();
     _email.dispose();
     _password.dispose();
     _confirmation.dispose();
     _company.dispose();
     super.dispose();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _password.addListener(_onPasswordChanged);
   }
 
   bool _validateFirstStep() =>
@@ -73,7 +61,9 @@ class _RegisterViewState extends State<RegisterView> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    final passwordIsValid = _passwordFormKey.currentState!.validate();
+    final stepIsValid = _formKey.currentState!.validate();
+    if (!passwordIsValid || !stepIsValid) return;
     FocusScope.of(context).unfocus();
     final auth = context.read<AuthViewModel>();
     final created = await auth.signUp(
@@ -142,28 +132,15 @@ class _RegisterViewState extends State<RegisterView> {
                 Transform.translate(
                   offset: const Offset(0, -14),
                   child: _FormSheet(
-                    minHeight: constraints.maxHeight - 142,
+                    minHeight: (constraints.maxHeight - 142).clamp(
+                      0.0,
+                      double.infinity,
+                    ),
                     child: Form(
                       key: _formKey,
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(.04, 0),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
-                          ),
-                        ),
-                        child: _step == 0
-                            ? _IdentityStep(key: const ValueKey(0), state: this)
-                            : _SecurityStep(
-                                key: const ValueKey(1),
-                                state: this,
-                              ),
-                      ),
+                      child: _step == 0
+                          ? _IdentityStep(key: const ValueKey(0), state: this)
+                          : _SecurityStep(key: const ValueKey(1), state: this),
                     ),
                   ),
                 ),
@@ -276,30 +253,33 @@ class _IdentityStep extends StatelessWidget {
       ),
       const SizedBox(height: 16),
       Consumer<AuthViewModel>(
-        builder: (context, auth, _) => Row(
-          children: [
-            Expanded(
-              child: _RoleCard(
-                role: UserRole.producer,
-                selected: auth.selectedRole,
-                icon: Icons.agriculture_outlined,
-                title: 'Productor',
-                subtitle: 'Publico mis lotes',
-                onTap: () => auth.setRole(UserRole.producer),
+        builder: (context, auth, _) => IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _RoleCard(
+                  role: UserRole.producer,
+                  selected: auth.selectedRole,
+                  icon: Icons.agriculture_outlined,
+                  title: 'Productor',
+                  subtitle: 'Publico mis lotes',
+                  onTap: () => auth.setRole(UserRole.producer),
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _RoleCard(
-                role: UserRole.buyer,
-                selected: auth.selectedRole,
-                icon: Icons.shopping_basket_outlined,
-                title: 'Comprador',
-                subtitle: 'Encuentro preventas',
-                onTap: () => auth.setRole(UserRole.buyer),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _RoleCard(
+                  role: UserRole.buyer,
+                  selected: auth.selectedRole,
+                  icon: Icons.shopping_basket_outlined,
+                  title: 'Comprador',
+                  subtitle: 'Encuentro preventas',
+                  onTap: () => auth.setRole(UserRole.buyer),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       const SizedBox(height: 20),
@@ -330,7 +310,7 @@ class _IdentityStep extends StatelessWidget {
         child: const Text('Ya tengo una cuenta'),
       ),
     ],
-  ).animate().fadeIn(duration: 220.ms).slideY(begin: .025, end: 0);
+  );
 }
 
 /// Solicita las credenciales y opciones de seguridad.
@@ -357,25 +337,35 @@ class _SecurityStep extends StatelessWidget {
       const SizedBox(height: 20),
       const _Label('Contrasena'),
       const SizedBox(height: 6),
-      TextFormField(
-        controller: state._password,
-        obscureText: !state._showPassword,
-        textInputAction: TextInputAction.next,
-        decoration: _passwordField(
-          'Crea una contrasena segura',
-          state._showPassword,
-          state.togglePasswordVisibility,
+      Form(
+        key: state._passwordFormKey,
+        child: TextFormField(
+          controller: state._password,
+          obscureText: !state._showPassword,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.next,
+          decoration: _passwordField(
+            'Crea una contrasena segura',
+            state._showPassword,
+            state.togglePasswordVisibility,
+          ),
+          validator: state._passwordValidator,
         ),
-        validator: state._passwordValidator,
       ),
       const SizedBox(height: 8),
-      PasswordRulesView(password: state._passwordValue),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: state._password,
+        builder: (context, value, _) => PasswordRulesView(password: value.text),
+      ),
       const SizedBox(height: 14),
       const _Label('Confirmar contrasena'),
       const SizedBox(height: 6),
       TextFormField(
         controller: state._confirmation,
         obscureText: !state._showConfirmation,
+        autocorrect: false,
+        enableSuggestions: false,
         textInputAction: TextInputAction.next,
         decoration: _passwordField(
           'Repite tu contrasena',
@@ -431,7 +421,7 @@ class _SecurityStep extends StatelessWidget {
         child: const Text('Volver'),
       ),
     ],
-  ).animate().fadeIn(duration: 220.ms).slideY(begin: .025, end: 0);
+  );
 }
 
 /// Representa el progreso entre pasos del registro.
@@ -482,9 +472,8 @@ class _RoleCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 108,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 108),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: active ? AppColors.primarySurface : AppColors.background,
@@ -495,13 +484,14 @@ class _RoleCard extends StatelessWidget {
             ),
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
                 icon,
                 color: active ? AppColors.primary : AppColors.textSecondary,
               ),
-              const Spacer(),
+              const SizedBox(height: 16),
               Text(
                 title,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(

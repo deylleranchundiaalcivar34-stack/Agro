@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../chat/data/repositories/chat_orders_repository.dart';
+import '../../../chat/presentation/order_presentation.dart';
 import '../../../chat/presentation/widgets/chat_order_section.dart';
 import '../../../chat/utils/chat_timestamp_formatter.dart';
 import '../../../products/data/models/product_unit.dart';
@@ -61,6 +62,7 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
     widget.repository,
     widget.account,
     canSell: widget.canSell,
+    cycles: widget.ordersRepository,
   );
 
   @override
@@ -81,13 +83,18 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
     super.dispose();
   }
 
-  Future<void> _detail(OrderOverview order, String? photo) async {
+  Future<void> _detail(
+    OrderOverview order,
+    String? photo,
+    String? initialAction,
+  ) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _OrderDetail(
           order: order,
           photo: photo,
           account: widget.account,
+          initialAction: initialAction,
           repository: widget.ordersRepository,
         ),
       ),
@@ -96,81 +103,88 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _model,
-    builder: (context, _) => ProfileSubpage(
-      title: 'Mis pedidos',
-      actions: [
-        IconButton(
-          tooltip: 'Actualizar pedidos',
-          onPressed: _model.refresh,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-      child: RefreshIndicator(
-        onRefresh: _model.refresh,
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(child: _controls()),
-            if (_model.loading && _model.orders.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_model.error != null && _model.orders.isEmpty)
-              SliverFillRemaining(hasScrollBody: false, child: _error())
-            else if (_model.orders.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Text('No hay pedidos para esta búsqueda.'),
-                ),
-              )
-            else ...[
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverList.builder(
-                  itemCount: _model.orders.length,
-                  itemBuilder: (_, index) {
-                    final order = _model.orders[index];
-                    final photo = order.lines
-                        .map((line) => _model.photos[line.product])
-                        .whereType<String>()
-                        .firstOrNull;
-                    return _OrderTile(
-                      key: ValueKey(order.id),
-                      order: order,
-                      photo: photo,
-                      onDetail: () => _detail(order, photo),
-                      onReturn: _model.refresh,
-                    );
-                  },
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: _model.loading
-                        ? const CircularProgressIndicator()
-                        : _model.error != null
-                        ? _error()
-                        : _model.hasMore
-                        ? OutlinedButton(
-                            onPressed: _model.loadMore,
-                            child: const Text('Cargar más'),
-                          )
-                        : const SizedBox.shrink(),
+  Widget build(BuildContext context) {
+    final readOnly =
+        context.watch<AuthViewModel?>()?.isVerifiedAdministrator == true;
+    return ListenableBuilder(
+      listenable: _model,
+      builder: (context, _) => ProfileSubpage(
+        title: 'Mis pedidos',
+        actions: [
+          IconButton(
+            tooltip: 'Actualizar pedidos',
+            onPressed: _model.refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+        child: RefreshIndicator(
+          onRefresh: _model.refresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: _controls()),
+              if (_model.loading && _model.orders.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_model.error != null && _model.orders.isEmpty)
+                SliverFillRemaining(hasScrollBody: false, child: _error())
+              else if (_model.orders.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text('No hay pedidos para esta búsqueda.'),
+                  ),
+                )
+              else ...[
+                SliverPadding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  sliver: SliverList.builder(
+                    itemCount: _model.orders.length,
+                    itemBuilder: (_, index) {
+                      final order = _model.orders[index];
+                      final photo = order.lines
+                          .map((line) => _model.photos[line.product])
+                          .whereType<String>()
+                          .firstOrNull;
+                      return _OrderTile(
+                        key: ValueKey(order.id),
+                        order: order,
+                        photo: photo,
+                        cycle: _model.cardContexts[order.id],
+                        readOnly: readOnly,
+                        isProducer: order.producer == widget.account,
+                        onDetail: (action) => _detail(order, photo, action),
+                        onReturn: _model.refresh,
+                      );
+                    },
                   ),
                 ),
-              ),
+                SliverToBoxAdapter(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: _model.loading
+                          ? const CircularProgressIndicator()
+                          : _model.error != null
+                          ? _error()
+                          : _model.hasMore
+                          ? OutlinedButton(
+                              onPressed: _model.loadMore,
+                              child: const Text('Cargar más'),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _error() => Padding(
     padding: const EdgeInsets.all(16),
@@ -268,46 +282,71 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
   );
 }
 
-/// La cabecera comercial conserva cantidades y fechas presentes en la fuente.
+/// Destaca la acción de la proyección vigente y conserva los accesos del pedido.
 class _OrderTile extends StatelessWidget {
   const _OrderTile({
     super.key,
     required this.order,
     required this.photo,
+    required this.cycle,
+    required this.readOnly,
+    required this.isProducer,
     required this.onDetail,
     required this.onReturn,
   });
   final OrderOverview order;
   final String? photo;
-  final VoidCallback onDetail;
+  final OrderCardContext? cycle;
+  final bool readOnly, isProducer;
+  final void Function(String?) onDetail;
   final Future<void> Function() onReturn;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _OrderSummary(order: order, photo: photo),
-          Wrap(
-            spacing: 8,
-            children: [
-              TextButton(onPressed: onDetail, child: const Text('Ver detalle')),
-              if (order.conversation case final room?)
+  Widget build(BuildContext context) {
+    final progress = cycle?.progress ?? OrderProgress({'estado': order.state});
+    final pending = cycle?.pending == true;
+    final primary = readOnly || pending ? null : progress.primary;
+    final waiting = progress.waiting(isProducer: isProducer);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _OrderSummary(order: order, photo: photo, state: progress.state),
+            if (progress.contextNote case final note?)
+              Text(note, maxLines: 2, overflow: TextOverflow.ellipsis),
+            if (pending)
+              const Text('Hay una operación pendiente de verificar.')
+            else if (primary == null && waiting != null)
+              Text(waiting, style: Theme.of(context).textTheme.labelLarge),
+            if (primary != null)
+              FilledButton.tonal(
+                onPressed: () => onDetail(primary),
+                child: Text(orderActionLabel(primary)),
+              ),
+            Wrap(
+              spacing: 8,
+              children: [
                 TextButton(
-                  onPressed: () async {
-                    await _openChat(context, room);
-                    await onReturn();
-                  },
-                  child: const Text('Abrir conversación'),
+                  onPressed: () => onDetail(null),
+                  child: const Text('Ver detalle'),
                 ),
-            ],
-          ),
-        ],
+                if (order.conversation case final room?)
+                  TextButton(
+                    onPressed: () async {
+                      await _openChat(context, room);
+                      await onReturn();
+                    },
+                    child: const Text('Abrir conversación'),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _OrderSummary extends StatelessWidget {
@@ -315,10 +354,12 @@ class _OrderSummary extends StatelessWidget {
     required this.order,
     required this.photo,
     this.detail = false,
+    this.state,
   });
   final OrderOverview order;
   final String? photo;
   final bool detail;
+  final String? state;
 
   @override
   Widget build(BuildContext context) {
@@ -347,8 +388,12 @@ class _OrderSummary extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (!detail || order.agreement == null)
-                    Text(_orderStatus(order.state), style: style.titleMedium),
-                  Text('Pedido ${order.id}', style: style.bodySmall),
+                    Text(
+                      orderStatus(state ?? order.state),
+                      style: style.titleMedium,
+                    ),
+                  if (detail)
+                    Text('Pedido ${order.id}', style: style.bodySmall),
                   if (order.date case final date?)
                     Text(
                       ChatTimestampFormatter.dateTimeLabel(date),
@@ -374,7 +419,7 @@ class _OrderSummary extends StatelessWidget {
           ),
         const SizedBox(height: 6),
         Text(
-          'Total ${_money(order.total, order.currency)}',
+          'Total acordado ${_money(order.total, order.currency)}',
           style: style.titleSmall,
         ),
       ],
@@ -388,11 +433,13 @@ class _OrderDetail extends StatefulWidget {
     required this.order,
     required this.photo,
     required this.account,
+    this.initialAction,
     this.repository,
   });
   final OrderOverview order;
   final String? photo;
   final String account;
+  final String? initialAction;
   final ChatOrdersRepository? repository;
 
   @override
@@ -446,7 +493,10 @@ class _OrderDetailState extends State<_OrderDetail> {
               agreementId: agreement,
               account: widget.account,
               name: order.lines.firstOrNull?.name ?? '',
-              readOnly: false,
+              // El modo visual no concede permisos para operar pedidos.
+              readOnly: auth?.isVerifiedAdministrator == true,
+              isProducer: order.producer == widget.account,
+              initialAction: _refresh == 0 ? widget.initialAction : null,
               repository: widget.repository,
             ),
         ],
@@ -456,7 +506,7 @@ class _OrderDetailState extends State<_OrderDetail> {
 }
 
 Future<void> _openChat(BuildContext context, String room) => context.push<void>(
-  AppRoutes.chatRoom.replaceFirst(':roomId', Uri.encodeComponent(room)),
+  AppRoutes.profileOrderChat.replaceFirst(':roomId', Uri.encodeComponent(room)),
 );
 
 String _quantity(num value, String? unit) {
@@ -466,15 +516,3 @@ String _quantity(num value, String? unit) {
 
 String _money(num value, String? currency) =>
     [formatPurchaseAmount(value.toString()), ?currency].join(' ');
-
-String _orderStatus(String? state) => switch (state) {
-  'confirmado' => 'Confirmado',
-  'en_preparacion' => 'En preparación',
-  'en_entrega' => 'En entrega',
-  'con_incidencia' => 'Con incidencia',
-  'cancelacion_solicitada' => 'Cancelación solicitada',
-  'cancelado' => 'Cancelado',
-  'entregado' => 'Entregado',
-  null || '' => 'Estado sin registrar',
-  _ => state,
-};

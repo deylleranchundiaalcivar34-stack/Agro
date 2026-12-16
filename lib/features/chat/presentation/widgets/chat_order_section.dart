@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/network/supabase_service.dart';
 import '../../../products/data/models/direct_purchase.dart';
+import '../../../products/data/models/product_unit.dart';
 import '../../../products/presentation/widgets/purchase_amount_format.dart';
 import '../../data/repositories/chat_orders_repository.dart';
 import '../../utils/chat_timestamp_formatter.dart';
+import '../order_presentation.dart';
 
 /// Mantiene un único pedido dentro de la tarjeta del acuerdo.
 class ChatOrderSection extends StatefulWidget {
@@ -17,8 +18,11 @@ class ChatOrderSection extends StatefulWidget {
     required this.account,
     required this.name,
     required this.readOnly,
+    this.isProducer,
+    this.showAmounts = true,
     this.repository,
-  }) : agreementId = null;
+  }) : agreementId = null,
+       initialAction = null;
 
   /// Mis pedidos conoce el acuerdo persistido y comparte el mismo diario.
   const ChatOrderSection.order({
@@ -27,7 +31,10 @@ class ChatOrderSection extends StatefulWidget {
     required this.account,
     required this.name,
     required this.readOnly,
+    this.isProducer,
+    this.showAmounts = false,
     this.repository,
+    this.initialAction,
   }) : assert(agreementId != null),
        deal = null;
 
@@ -36,7 +43,10 @@ class ChatOrderSection extends StatefulWidget {
   final String account;
   final String name;
   final bool readOnly;
+  final bool? isProducer;
+  final bool showAmounts;
   final ChatOrdersRepository? repository;
+  final String? initialAction;
 
   @override
   State<ChatOrderSection> createState() => _ChatOrderSectionState();
@@ -54,6 +64,7 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
       _dialog = false,
       _fresh = false;
   String? _notice;
+  late String? _initialAction = widget.initialAction;
   String get _deal => widget.agreementId ?? widget.deal!.id;
   String get _account => widget.account;
 
@@ -73,7 +84,7 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
             if (mounted) {
               setState(() {
                 _fresh = false;
-                _notice = _message(error);
+                _notice = orderOperationMessage(error);
               });
             }
           },
@@ -118,18 +129,6 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
     });
   }
 
-  String _message(Object failure) =>
-      switch (failure is PostgrestException ? failure.code : null) {
-        '40001' => 'El pedido cambió. Revisa su estado actualizado.',
-        '23514' => 'Revisa el stock disponible, la cantidad pendiente o el estado del pedido.',
-        '42501' => 'Tu cuenta no tiene autorización para esta acción.',
-        'PGRST202' ||
-        '42883' => 'Los pedidos todavía no están disponibles en el servidor.',
-        '23505' => 'La clave ya se usó con otros datos.',
-        '22023' => 'Revisa los datos ingresados para el pedido.',
-        _ => 'No se pudo verificar la operación. Consulta el recibo o revisa la conexión.',
-      };
-
   Future<void> _recover({bool retry = false}) => _run(
     () => retry
         ? _repository.retry(_account, _deal)
@@ -153,7 +152,7 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
         );
       }
     } catch (error) {
-      if (mounted) setState(() => _notice = _message(error));
+      if (mounted) setState(() => _notice = orderOperationMessage(error));
     }
     try {
       final pending = await _repository.pending(_account, _deal);
@@ -169,13 +168,29 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
         setState(() {
           _fresh = false;
           _notice ??= receipt == null
-              ? _message(error)
+              ? orderOperationMessage(error)
               : 'Operación confirmada. Actualiza para consultar el estado.';
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        _openInitialAction();
+      }
     }
+  }
+
+  /// El atajo de Mis pedidos abre el diálogo solo con permisos y revisión recién consultados.
+  void _openInitialAction() {
+    final action = _initialAction;
+    _initialAction = null;
+    if (action == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final data = _data;
+      if (mounted && data != null && OrderProgress(data).primary == action) {
+        unawaited(_action(action, data));
+      }
+    });
   }
 
   Future<void> _action(String action, Map<String, dynamic> data) async {
@@ -199,6 +214,20 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
         ),
       );
       if (!mounted || args == null || widget.readOnly) return;
+      // Si llega otra revisión mientras el diálogo está abierto, vuelve a mostrar el pedido.
+      final latest = _data;
+      if (!_fresh ||
+          latest == null ||
+          !OrderProgress(latest).actions.contains(action) ||
+          latest['id_pedido'] != data['id_pedido'] ||
+          latest['revision'] != data['revision'] ||
+          latest['version'] != data['version'] ||
+          latest['id_propuesta'] != data['id_propuesta']) {
+        setState(
+          () => _notice = 'El pedido cambió. Revisa su estado actualizado.',
+        );
+        return;
+      }
       await _run(
         () => _repository.submit(
           _account,
@@ -212,10 +241,7 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
                 }
               : {
                   'p_pedido': data['id_pedido'],
-                  'p_accion':
-                      const ['recuperar', 'registrar_perdida'].contains(action)
-                      ? 'conciliar_cancelacion'
-                      : action,
+                  'p_accion': action,
                   'p_revision': data['revision'],
                   ...args,
                 },
@@ -230,58 +256,74 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
   Widget build(BuildContext context) {
     final data = _data;
     final order = data?['id_pedido'] != null;
-    final actions = _fresh
-        ? ((data?['acciones'] as List?)?.cast<String>() ?? const <String>[])
-              .where((action) => action != 'confirmar' || widget.deal != null)
-              .toList()
-        : const <String>[];
+    final progress = data == null ? null : OrderProgress(data);
+    final proposal = widget.deal?.proposals
+        .where((value) => value.id == data?['id_propuesta'])
+        .firstOrNull;
+    final primary = _fresh && !widget.readOnly && !_pending
+        ? switch (progress?.primary) {
+            'confirmar' when proposal == null => null,
+            final action => action,
+          }
+        : null;
     final writable =
         _ready && !_busy && !_dialog && !_pending && !widget.readOnly;
+    final style = Theme.of(context).textTheme;
+    final waiting = progress?.waiting(isProducer: widget.isProducer);
+    final rejection = orderRejectionMessage(data?['motivo_confirmacion']);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (order) ...[
           const Divider(),
           Text(
-            'Pedido · ${_status(data!['estado'])}',
-            style: Theme.of(context).textTheme.titleSmall,
+            'Pedido · ${orderStatus(progress?.state)}',
+            style: style.titleSmall,
           ),
-          Text('${data['nombre']} · ${data['cantidad']} ${data['unidad']}'),
-          Text(
-            'Precio unitario ${_amount(data['precio'])} ${data['moneda']} · Total ${_amount(data['total'])} ${data['moneda']}',
-          ),
-          const SizedBox(height: 6),
-          LinearProgressIndicator(
-            value: switch (data['etapa']) {
-              'entregado' => 1,
-              'en_entrega' => .75,
-              'en_preparacion' => .5,
-              _ => .25,
-            },
-          ),
-          if (data['etapa'] != data['estado'])
-            Text('Etapa alcanzada: ${_status(data['etapa'])}'),
-          Text(
-            'Comprometido ${data['comprometido']} · Recuperado ${data['recuperado']} · '
-            'Entregado ${data['entregado']} · Perdido ${data['perdido']}',
-          ),
+          if (widget.showAmounts && data != null)
+            Text(
+              '${_quantity(data['cantidad'], data['unidad'])} · '
+              'Total acordado ${_amount(data['total'])} ${data['moneda']}',
+            ),
+          if (progress?.stage != null && progress?.stage != progress?.state)
+            Text('Etapa alcanzada: ${orderStatus(progress?.stage)}'),
+          if (progress?.contextNote case final note?) Text(note),
+          if (data != null) _reservation(data),
         ] else if (data?['estado_acuerdo'] == 'aceptada' &&
-            !actions.contains('confirmar'))
-          const Text('Pendiente de confirmación del productor'),
+            primary == null &&
+            !_pending &&
+            !widget.readOnly &&
+            _fresh)
+          Text(
+            rejection ??
+                (widget.isProducer == true
+                    ? 'La confirmación del pedido aún no está disponible'
+                    : 'Esperando confirmación del productor'),
+          ),
+        // Mientras haya un envío pendiente, la única vía es recuperar su recibo.
+        if (_pending)
+          const Text('Hay una operación pendiente de verificar.')
+        else if (_fresh && primary == null && waiting != null)
+          Text(waiting, style: style.labelLarge),
         if (_notice case final notice?) Text(notice),
         if (_busy) const LinearProgressIndicator(),
+        if (primary != null)
+          FilledButton(
+            onPressed: writable ? () => _action(primary, data!) : null,
+            child: Text(
+              primary == 'confirmar' && proposal != null
+                  ? '${orderActionLabel(primary)} ${proposal.quantity} ${proposal.unit.symbol}'
+                  : orderActionLabel(primary),
+            ),
+          ),
         Wrap(
           spacing: 6,
           children: [
-            if (!widget.readOnly)
-              for (final action in actions.expand(
-                (action) => action == 'conciliar_cancelacion'
-                    ? ['recuperar', 'registrar_perdida']
-                    : [action],
-              ))
+            if (!widget.readOnly && _fresh && !_pending && progress != null)
+              for (final action in progress.secondary)
                 TextButton(
                   onPressed: writable ? () => _action(action, data!) : null,
-                  child: Text(_label(action)),
+                  child: Text(orderActionLabel(action)),
                 ),
             if (order)
               TextButton(
@@ -305,6 +347,21 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
     );
   }
 
+  /// Muestra la reserva pendiente y las cantidades ya resueltas.
+  Widget _reservation(Map<String, dynamic> data) => Wrap(
+    spacing: 12,
+    children: [
+      if (data['comprometido'] case final num reserved when reserved > 0)
+        Text('Reservado ${_quantity(reserved, data['unidad'])}'),
+      if (data['recuperado'] case final num recovered when recovered > 0)
+        Text('Recuperado ${_quantity(recovered, data['unidad'])}'),
+      if (data['entregado'] case final num delivered when delivered > 0)
+        Text('Entregado ${_quantity(delivered, data['unidad'])}'),
+      if (data['perdido'] case final num lost when lost > 0)
+        Text('Perdido ${_quantity(lost, data['unidad'])}'),
+    ],
+  );
+
   Future<void> _history(Map<String, dynamic> data) => showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
@@ -314,20 +371,22 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${data['nombre']} · ${_status(data['estado'])}'),
-          for (final event in (data['eventos'] as List).reversed) ...[
+          Text('${data['nombre']} · ${orderStatus(data['estado'])}'),
+          for (final event in OrderProgress(data).events) ...[
             const Divider(),
             Text(
-              '${_label(event['accion'] as String)} · ${event['propio'] == true ? 'Tú' : 'La otra parte'}',
+              '${orderActionLabel(event['accion'] as String)} · ${event['propio'] == true ? 'Tú' : 'La otra parte'}',
             ),
             Text(
               ChatTimestampFormatter.dateTimeLabel(
                 DateTime.parse(event['fecha'] as String),
               ),
             ),
-            Text('${_status(event['anterior'])} → ${_status(event['estado'])}'),
-            if (event['categoria'] is String)
-              Text(_categories[event['categoria']] ?? ''),
+            Text(
+              '${orderStatus(event['anterior'])} → ${orderStatus(event['estado'])}',
+            ),
+            if (orderIncidentCategory(event['categoria']) case final category?)
+              Text(category),
             if (event['motivo'] is String) Text(event['motivo'] as String),
           ],
         ],
@@ -343,6 +402,8 @@ class _ChatOrderSectionState extends State<ChatOrderSection>
 }
 
 String _amount(Object? value) => formatPurchaseAmount(value.toString());
+String _quantity(Object? value, Object? unit) =>
+    '$value ${ProductUnit.fromValue(unit)?.symbol ?? unit ?? ''}'.trim();
 
 /// La estimación viene del servidor y se verifica nuevamente al guardar.
 class _OrderActionDialog extends StatefulWidget {
@@ -363,20 +424,46 @@ class _OrderActionDialog extends StatefulWidget {
 
 class _OrderActionDialogState extends State<_OrderActionDialog> {
   final _form = GlobalKey<FormState>();
-  String _reason = '', _quantity = '';
+  String _reason = '';
+  final _quantities = <String, String>{};
   String? _category;
+
+  // Se puede resolver una parte de la reserva y conservar el resto pendiente.
+  double? _parseQuantity(String raw) =>
+      RegExp(r'^\d{1,8}(\.\d{1,2})?$').hasMatch(raw) ? double.parse(raw) : null;
+
+  String? _validateSettlement(String? input, String field) {
+    final raw = input?.trim().replaceAll(',', '.') ?? '';
+    final amount = _parseQuantity(raw);
+    if (raw.isNotEmpty &&
+        (amount == null ||
+            (widget.data['unidad'] == 'unidad' &&
+                amount != amount.truncate()))) {
+      return 'Ingresa una cantidad válida.';
+    }
+    if (field == 'p_perdida') {
+      final total = _quantities.values
+          .map((value) => ((_parseQuantity(value) ?? 0) * 100).round())
+          .fold(0, (sum, amount) => sum + amount);
+      final reserved = widget.data['comprometido'] as num;
+      if (total <= 0 || total > (reserved * 100).round()) {
+        return 'Ingresa un total mayor que cero y dentro de la reserva.';
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final action = widget.action;
     final proposal = widget.proposal;
     final data = widget.data;
-    final settlement = action == 'recuperar' || action == 'registrar_perdida';
+    final settlement = action == 'conciliar_cancelacion';
     final incident = action == 'reportar_incidencia';
     final reason = incident || settlement || action == 'solicitar_cancelacion';
     return AlertDialog(
       scrollable: true,
-      title: Text(_label(action)),
+      title: Text(orderActionLabel(action)),
       content: Form(
         key: _form,
         child: Column(
@@ -408,7 +495,7 @@ class _OrderActionDialogState extends State<_OrderActionDialog> {
               ),
             ],
             if (!reason && action != 'confirmar')
-              Text('Pedido ${_status(data['estado'])}'),
+              Text('Pedido ${orderStatus(data['estado'])}'),
             if (incident)
               DropdownButtonFormField<String>(
                 decoration: const InputDecoration(
@@ -416,7 +503,7 @@ class _OrderActionDialogState extends State<_OrderActionDialog> {
                 ),
                 isExpanded: true,
                 items: [
-                  for (final entry in _categories.entries)
+                  for (final entry in orderIncidentCategories.entries)
                     DropdownMenuItem(
                       value: entry.key,
                       child: Text(entry.value),
@@ -426,29 +513,29 @@ class _OrderActionDialogState extends State<_OrderActionDialog> {
                 validator: (value) =>
                     value == null ? 'Selecciona un tipo.' : null,
               ),
-            if (settlement)
-              TextFormField(
-                decoration: InputDecoration(
-                  labelText: 'Cantidad (${data['unidad']})',
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                onChanged: (value) =>
-                    _quantity = value.trim().replaceAll(',', '.'),
-                validator: (_) {
-                  final amount = double.tryParse(_quantity);
-                  if (!RegExp(r'^\d{1,8}(\.\d{1,2})?$').hasMatch(_quantity) ||
-                      amount == null ||
-                      amount <= 0 ||
-                      amount > (data['comprometido'] as num) ||
-                      (data['unidad'] == 'unidad' &&
-                          amount != amount.truncate())) {
-                    return 'Ingresa una cantidad válida dentro de la reserva.';
-                  }
-                  return null;
-                },
+            if (settlement) ...[
+              Text(
+                'Reserva pendiente ${_quantity(data['comprometido'], data['unidad'])}',
               ),
+              const Text(
+                'Lo recuperado vuelve al saldo disponible. La pérdida se descuenta de la reserva.',
+              ),
+              for (final (field, label) in const [
+                ('p_recuperada', 'Recuperación apta'),
+                ('p_perdida', 'Pérdida confirmada'),
+              ])
+                TextFormField(
+                  decoration: InputDecoration(
+                    labelText: '$label (${data['unidad']})',
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (value) =>
+                      _quantities[field] = value.trim().replaceAll(',', '.'),
+                  validator: (value) => _validateSettlement(value, field),
+                ),
+            ],
             if (reason)
               TextFormField(
                 decoration: const InputDecoration(labelText: 'Motivo'),
@@ -472,8 +559,8 @@ class _OrderActionDialogState extends State<_OrderActionDialog> {
               if (reason) 'p_motivo': _reason,
               if (incident) 'p_categoria': _category,
               if (settlement)
-                (action == 'recuperar' ? 'p_recuperada' : 'p_perdida'):
-                    _quantity,
+                for (final entry in _quantities.entries)
+                  if (entry.value.isNotEmpty) entry.key: entry.value,
             });
           },
           child: const Text('Confirmar'),
@@ -482,38 +569,3 @@ class _OrderActionDialogState extends State<_OrderActionDialog> {
     );
   }
 }
-
-const _categories = {
-  'transporte': 'Transporte',
-  'via_cerrada': 'Vía cerrada o derrumbe',
-  'clima': 'Clima',
-  'dano_producto': 'Daño del producto',
-  'comprador_no_disponible': 'Comprador no disponible',
-  'otro': 'Otro',
-};
-
-String _status(Object? state) => switch (state) {
-  'confirmado' => 'Confirmado',
-  'en_preparacion' => 'En preparación',
-  'en_entrega' => 'En entrega',
-  'con_incidencia' => 'Con incidencia',
-  'cancelacion_solicitada' => 'Cancelación solicitada',
-  'cancelado' => 'Cancelado',
-  'entregado' => 'Entregado',
-  _ => '',
-};
-
-String _label(String action) => switch (action) {
-  'confirmar' => 'Confirmar pedido',
-  'preparar' => 'Iniciar preparación',
-  'despachar' => 'Iniciar entrega',
-  'confirmar_recepcion' => 'Confirmar recepción',
-  'reportar_incidencia' => 'Reportar incidencia',
-  'reanudar' => 'Reanudar operación',
-  'solicitar_cancelacion' => 'Solicitar cancelación',
-  'autorizar_cancelacion' => 'Autorizar cancelación',
-  'recuperar' => 'Registrar recuperación apta',
-  'registrar_perdida' => 'Registrar pérdida confirmada',
-  'conciliar_cancelacion' => 'Conciliar cancelación',
-  _ => action,
-};

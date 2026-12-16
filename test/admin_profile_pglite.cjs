@@ -6,7 +6,7 @@ const { PGlite } = require(process.argv[2] || '@electric-sql/pglite');
 
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
-const migration = read('supabase/migrations/20261203000000_proteger_rol_perfil.sql');
+const migration = read('supabase/historico_no_ejecutar/int-04.1/20261203000000_proteger_rol_perfil.sql');
 const verification = read('agents/verificacion_admin_etapa_06_3_1.sql');
 const reversible = read('agents/pruebas_admin_etapa_06_3_1.sql');
 const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;

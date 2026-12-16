@@ -1,3 +1,4 @@
+import 'package:proyecto_agro/core/network/marketplace_revision.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/features/home/data/repositories/home_summary_repository.dart';
@@ -52,4 +53,28 @@ void main() {
       isTrue,
     );
   });
+  test(
+    'reutiliza el resumen fresco e invalida tras escrituras confirmadas',
+    () async {
+      var calls = 0;
+      final vm = HomeViewModel(
+        supabaseService: SupabaseService(),
+        summaryLoader: () async {
+          calls++;
+          return const HomeSummary(
+            availableLots: 4,
+            recentLots: 1,
+            categories: 2,
+          );
+        },
+      );
+      addTearDown(vm.dispose);
+      await vm.initialLoad;
+      await Future.wait([vm.refresh(force: false), vm.refresh(force: false)]);
+      expect(calls, 1);
+      MarketplaceRevision.invalidate();
+      await Future.wait([vm.refresh(force: false), vm.refresh(force: false)]);
+      expect(calls, 2);
+    },
+  );
 }

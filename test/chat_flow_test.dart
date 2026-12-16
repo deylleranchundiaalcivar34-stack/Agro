@@ -92,7 +92,12 @@ void main() {
     final repository = _FakeChats();
     addTearDown(repository.updates.close);
     await tester.pumpWidget(
-      MaterialApp(home: ChatListView(repository: repository)),
+      MaterialApp(
+        home: ChatListView(
+          repository: repository,
+          changes: Stream<void>.value(null),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Aun no tienes conversaciones'), findsOneWidget);

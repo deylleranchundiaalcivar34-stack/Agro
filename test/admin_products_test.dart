@@ -9,6 +9,7 @@ import 'package:proyecto_agro/features/admin/presentation/views/admin_products_v
 class FakeProducts extends AdminProductsService {
   FakeProducts() : super(SupabaseService());
   bool fail = false;
+  int requests = 0;
   int lastOffset = -1;
   String? lastPhase;
   @override
@@ -20,6 +21,7 @@ class FakeProducts extends AdminProductsService {
     required int offset,
     required int limit,
   }) async {
+    requests++;
     lastOffset = offset;
     lastPhase = phase;
     if (fail) throw StateError('error');
@@ -89,26 +91,65 @@ void main() {
               size: Size(320, 700),
               textScaler: TextScaler.linear(1.2),
             ),
-            child: Scaffold(body: AdminProductsView(viewModel: model)),
+            child: Scaffold(
+              appBar: AppBar(title: const Text('Agro+ Administración')),
+              body: Navigator(
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (_) => AdminProductsView(viewModel: model),
+                ),
+              ),
+              bottomNavigationBar: const SafeArea(
+                child: Text('Pestañas administrativas'),
+              ),
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Preventa: 8'), findsOneWidget);
+      final product = find
+          .text('Producto Aprovechamiento orgánico')
+          .hitTestable();
       await tester.scrollUntilVisible(
-        find.text('Producto Aprovechamiento orgánico'),
-        300,
+        product,
+        180,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('Producto Aprovechamiento orgánico'));
+      await tester.tap(product);
       await tester.pumpAndSettle();
       expect(find.text('Detalle de publicación'), findsOneWidget);
+      expect(find.text('Agro+ Administración'), findsNothing);
+      expect(find.text('Pestañas administrativas'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.textContaining('fuera del catálogo'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.textContaining('fuera del catálogo'), findsOneWidget);
       expect(find.text('Comprar'), findsNothing);
       expect(find.text('Editar'), findsNothing);
       expect(find.text('Eliminar'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(find.text('Detalle de publicación'), findsNothing);
+      expect(find.text('Agro+ Administración'), findsOneWidget);
+      expect(find.text('Pestañas administrativas'), findsOneWidget);
+      expect(product, findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       model.dispose();
+    },
+  );
+  test(
+    'deduplica consultas administrativas simultaneas sin cachear respuestas',
+    () async {
+      final service = FakeProducts();
+      final model = AdminProductsViewModel(AdminProductsRepository(service));
+      addTearDown(model.dispose);
+      await Future.wait([model.load(), model.load()]);
+      expect(service.requests, 1);
+      await model.load();
+      expect(service.requests, 2);
     },
   );
 }

@@ -1,3 +1,5 @@
+import '../../../../core/network/marketplace_revision.dart';
+import 'catalogue_paging_viewmodel.dart';
 // Estado compartido del modulo: catalogo, publicaciones y edicion de productos.
 
 import '../../data/models/product_initial_phase.dart';
@@ -9,8 +11,10 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../data/models/agricultural_category.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_name_suggestion.dart';
 import '../../data/models/product_unit.dart';
 import '../../data/models/product_inventory.dart';
+import '../../data/models/publication_summary.dart';
 import '../../data/models/product_inventory_history.dart';
 import '../../data/models/direct_purchase.dart';
 import '../../data/services/product_inventory_service.dart';
@@ -28,10 +32,12 @@ enum ProductsStatus { idle, loading, ready, error }
 class ProductsViewModel extends ChangeNotifier {
   ProductsViewModel({required this._productsRepository});
 
+  static const _listTimeout = Duration(seconds: 12);
   final ProductsRepository _productsRepository;
 
   // Conserva los modelos activos y retira su acceso al cerrar sesión.
-  final _inventoryModels = <String, ProductInventoryViewModel>{};
+  final _inventoryModels =
+      <String, (ProductInventoryViewModel, AgriculturalProduct)>{};
   String? _inventoryOwner;
   StreamSubscription<void>? _inventorySignOuts;
   int _inventoryGeneration = 0;
@@ -52,6 +58,7 @@ class ProductsViewModel extends ChangeNotifier {
       account: account,
       productId: productId,
       product: product,
+      enabled: false,
       negotiated: negotiated,
       slot: _productsRepository.purchaseJournal(account, productId),
       sessionActive: () =>
@@ -70,17 +77,25 @@ class ProductsViewModel extends ChangeNotifier {
     String chatId,
     bool Function() active,
   ) => _productsRepository.directPurchases.readChat(
-    chatId, () => active() && account == _productsRepository.currentUserId,
+    chatId,
+    () => active() && account == _productsRepository.currentUserId,
   );
 
-  Future<bool> hasPendingDirectPurchase(String account, String productId) async {
-    try {
-      return account == _productsRepository.currentUserId &&
-          await _productsRepository.purchaseJournal(account, productId).read() != null &&
-          account == _productsRepository.currentUserId;
-    } catch (_) {
-      return false;
+  // No declarar libre el diario si su lectura falló o cambió la cuenta.
+  Future<bool> hasPendingDirectPurchase(
+    String account,
+    String productId,
+  ) async {
+    if (account != _productsRepository.currentUserId) {
+      throw StateError('La sesión comercial cambió.');
     }
+    final saved = await _productsRepository
+        .purchaseJournal(account, productId)
+        .read();
+    if (account != _productsRepository.currentUserId) {
+      throw StateError('La sesión comercial cambió.');
+    }
+    return saved != null;
   }
 
   // Vincula la lectura de la pantalla a la cuenta que abrió Inventario.
@@ -104,7 +119,7 @@ class ProductsViewModel extends ChangeNotifier {
     );
   }
 
-  ProductInventoryViewModel inventoryFor(String productId, {String? phaseName}) {
+  ProductInventoryViewModel inventoryFor(AgriculturalProduct product) {
     final owner = _productsRepository.currentUserId;
     if (owner == null) {
       throw StateError('La sesión de inventario no está activa.');
@@ -116,40 +131,48 @@ class ProductsViewModel extends ChangeNotifier {
       _disposeInventoryModels();
       _inventoryOwner = owner;
     }
+    final productId = product.id;
     final generation = _inventoryGeneration;
-    final model = _inventoryModels.putIfAbsent(
-      productId,
-      () => ProductInventoryViewModel(
-        productId: productId,
-        journal: _productsRepository.inventoryJournal(owner, productId),
-        externalEnabled: inventoryEnabled && externalSalesEnabled,
-        phaseName: phaseName,
-        checkHistoryV2: () async {
-          _checkInventorySession(owner);
-          await _productsRepository.readInventoryHistory(
-            productId, InventoryHistoryFilter.all, null, null, null,
-          );
-        },
-        readCorrectedHundredths: (originalId, active) =>
-            _productsRepository.readExternalCorrections(productId, originalId, active),
-        sessionActive: () =>
-            generation == _inventoryGeneration &&
-            owner == _productsRepository.currentUserId,
-        receipt: (id, movement) {
-          _checkInventorySession(owner);
-          return _productsRepository.verifyInventory(id, movement);
-        },
-        read: (id) {
-          _checkInventorySession(owner);
-          return readInventory(id);
-        },
-        move: (id, movement) {
-          _checkInventorySession(owner);
-          return _productsRepository.moveInventory(id, movement);
-        },
-      ),
-    );
-    model.phaseName = phaseName;
+    final model =
+        _inventoryModels[productId]?.$1 ??
+        ProductInventoryViewModel(
+          productId: productId,
+          journal: _productsRepository.inventoryJournal(owner, productId),
+          writesEnabled: inventoryEnabled,
+          externalEnabled: inventoryEnabled && externalSalesEnabled,
+          phaseName: product.phaseName,
+          checkHistoryV2: () async {
+            _checkInventorySession(owner);
+            await _productsRepository.readInventoryHistory(
+              productId,
+              InventoryHistoryFilter.externalSales,
+              null,
+              null,
+              null,
+            );
+          },
+          readCorrectedHundredths: (originalId, active) => _productsRepository
+              .readExternalCorrections(productId, originalId, active),
+          sessionActive: () =>
+              generation == _inventoryGeneration &&
+              owner == _productsRepository.currentUserId,
+          receipt: (id, movement) {
+            _checkInventorySession(owner);
+            return _productsRepository.verifyInventory(id, movement);
+          },
+          read: (id) {
+            _checkInventorySession(owner);
+            return _productsRepository.readPublicationInventory(
+              _inventoryModels[id]?.$2 ?? product,
+            );
+          },
+          move: (id, movement) {
+            _checkInventorySession(owner);
+            return _productsRepository.moveInventory(id, movement);
+          },
+        );
+    model.phaseName = product.phaseName;
+    _inventoryModels[productId] = (model, product);
     return model;
   }
 
@@ -165,17 +188,10 @@ class ProductsViewModel extends ChangeNotifier {
 
   void _disposeInventoryModels() {
     _inventoryGeneration++;
-    for (final model in _inventoryModels.values) {
+    for (final (model, _) in _inventoryModels.values) {
       model.dispose();
     }
     _inventoryModels.clear();
-  }
-
-  @override
-  void dispose() {
-    unawaited(_inventorySignOuts?.cancel());
-    _disposeInventoryModels();
-    super.dispose();
   }
 
   // Datos en memoria, mensajes y bloqueos utilizados por las pantallas del modulo.
@@ -188,16 +204,156 @@ class ProductsViewModel extends ChangeNotifier {
   bool _publicationRequiresReview = false;
   ProductUploadException? _lastUploadError;
   Completer<void>? _catalogueLoad;
+  Future<void>? _categoryLoad;
+  String? categoryError;
+  bool get categoriesLoading => _categoryLoad != null;
+  String? _catalogueOwner;
+  DateTime? _catalogueAt;
+  int _catalogueRevision = MarketplaceRevision.value;
+  bool _disposed = false;
+
+  CataloguePagingViewModel createCataloguePager() => CataloguePagingViewModel(
+    _productsRepository,
+    seed:
+        _catalogueStatus == ProductsStatus.ready &&
+            _catalogueOwner == _productsRepository.currentUserId &&
+            _catalogueRevision == MarketplaceRevision.value &&
+            _catalogueAt != null &&
+            DateTime.now().difference(_catalogueAt!) <
+                const Duration(seconds: 30)
+        ? _products
+        : null,
+  );
+
+  Future<void> loadCategories({bool force = false}) {
+    if (_categoryLoad != null) return _categoryLoad!;
+    if (force) _productsRepository.invalidateCategories();
+    final owner = _productsRepository.currentUserId,
+        revision = MarketplaceRevision.references;
+    return _categoryLoad = (() async {
+      try {
+        final result = await _catalogueOperation(
+          'getCategories / categorias_agricolas',
+          _productsRepository.getCategories,
+        ).timeout(_listTimeout);
+        if (_disposed ||
+            owner != _productsRepository.currentUserId ||
+            revision != MarketplaceRevision.references) {
+          return;
+        }
+        final same =
+            _categories.length == result.length &&
+            List.generate(
+              result.length,
+              (i) =>
+                  _categories[i].id == result[i].id &&
+                  _categories[i].name == result[i].name,
+            ).every((v) => v);
+        if (!same) _categories = List.unmodifiable(result);
+        categoryError = null;
+      } catch (_) {
+        if (!_disposed && owner == _productsRepository.currentUserId) {
+          categoryError = 'No se pudieron actualizar las categorias.';
+        }
+      } finally {
+        _categoryLoad = null;
+        if (!_disposed) notifyListeners();
+      }
+    })();
+  }
+
+  final _suggestionCache =
+      <String, ({DateTime at, List<ProductNameSuggestion> options})>{};
+  Timer? _suggestionDebounce;
+  Completer<List<ProductNameSuggestion>>? _pendingSuggestions;
+  String? _pendingSuggestionQuery;
+  String? _suggestionOwner;
+  int _suggestionReferenceRevision = MarketplaceRevision.references;
 
   // Lectura del estado publico; las operaciones inferiores controlan sus actualizaciones.
   ProductsStatus get catalogueStatus => _catalogueStatus;
-  List<AgriculturalProduct> get products => _products;
+  List<AgriculturalProduct> get products =>
+      _catalogueOwner == _productsRepository.currentUserId &&
+          _catalogueRevision == MarketplaceRevision.value
+      ? _products
+      : const [];
   List<AgriculturalCategory> get categories => _categories;
   String? get errorMessage => _errorMessage;
   String? get publicationWarning => _publicationWarning;
   bool get isSubmitting => _isSubmitting;
   bool get publicationRequiresReview => _publicationRequiresReview;
   ProductUploadException? get lastUploadError => _lastUploadError;
+
+  /// Agrupa escritura rápida y conserva por unos minutos solo respuestas validadas.
+  Future<List<ProductNameSuggestion>> searchProductNames(String input) {
+    final query = ProductNameSuggestion.normalizeQuery(input);
+    final owner = _productsRepository.currentUserId;
+    if (owner != _suggestionOwner ||
+        _suggestionReferenceRevision != MarketplaceRevision.references) {
+      _suggestionReferenceRevision = MarketplaceRevision.references;
+      _cancelSuggestionSearch();
+      _suggestionCache.clear();
+      _suggestionOwner = owner;
+    }
+    if (query == _pendingSuggestionQuery && _pendingSuggestions != null) {
+      return _pendingSuggestions!.future;
+    }
+    _cancelSuggestionSearch();
+
+    if (owner == null || query.length < 3) return Future.value(const []);
+
+    final cached = _suggestionCache[query];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < const Duration(minutes: 1)) {
+      return Future.value(cached.options);
+    }
+
+    final request = Completer<List<ProductNameSuggestion>>();
+    _pendingSuggestionQuery = query;
+    _pendingSuggestions = request;
+    _suggestionDebounce = Timer(const Duration(milliseconds: 400), () async {
+      List<ProductNameSuggestion> results;
+      try {
+        results = await _productsRepository
+            .searchProductNames(query)
+            .timeout(const Duration(seconds: 4));
+        if (_pendingSuggestions != request) return;
+        _suggestionCache.remove(query);
+        _suggestionCache[query] = (at: DateTime.now(), options: results);
+        if (_suggestionCache.length > 24) {
+          _suggestionCache.remove(_suggestionCache.keys.first);
+        }
+      } on Exception {
+        if (_pendingSuggestions != request) return;
+        results =
+            cached != null &&
+                DateTime.now().difference(cached.at) <
+                    const Duration(minutes: 5)
+            ? cached.options
+            : const [];
+      }
+      _pendingSuggestions = null;
+      _pendingSuggestionQuery = null;
+      request.complete(results);
+    });
+    return request.future;
+  }
+
+  void _cancelSuggestionSearch() {
+    _suggestionDebounce?.cancel();
+    _pendingSuggestions?.complete(const []);
+    _pendingSuggestions = null;
+    _pendingSuggestionQuery = null;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _cancelSuggestionSearch();
+    unawaited(_inventorySignOuts?.cancel());
+    _disposeInventoryModels();
+    super.dispose();
+  }
 
   /// Publica en memoria unicamente una transicion confirmada con historial por la RPC.
   Future<AgriculturalProduct?> transitionToDirectSale(
@@ -326,14 +482,31 @@ class ProductsViewModel extends ChangeNotifier {
 
   // La lista privada se vincula a la sesion para no mostrar publicaciones de una cuenta anterior.
   List<AgriculturalProduct> _myProducts = const [];
+  Map<String, PublicationSummary> _myPublicationSummaries = const {};
+  bool _mySummariesLoading = false;
   ProductsStatus _myStatus = ProductsStatus.idle;
   String? _myOwnerId;
   String? _myError;
   String? _visibilityWarning;
   Completer<void>? _myLoad;
+  DateTime? _myLoadedAt;
+  int _myRevision = MarketplaceRevision.value;
+  int? _myLoadingRevision;
   String? _myLoadingOwner;
   List<AgriculturalProduct> get myProducts =>
-      _myOwnerId == _productsRepository.currentUserId ? _myProducts : const [];
+      _myOwnerId == _productsRepository.currentUserId &&
+          _myRevision == MarketplaceRevision.value
+      ? _myProducts
+      : const [];
+  Map<String, PublicationSummary> get myPublicationSummaries =>
+      _myOwnerId == _productsRepository.currentUserId &&
+          _myRevision == MarketplaceRevision.value
+      ? _myPublicationSummaries
+      : const {};
+  bool get mySummariesLoading =>
+      _myOwnerId == _productsRepository.currentUserId &&
+      _myRevision == MarketplaceRevision.value &&
+      _mySummariesLoading;
   ProductsStatus get myStatus => _myOwnerId == _productsRepository.currentUserId
       ? _myStatus
       : ProductsStatus.idle;
@@ -350,9 +523,18 @@ class ProductsViewModel extends ChangeNotifier {
   /// Carga privada con control de solicitudes simultaneas y de cambios de sesion.
   Future<void> loadMyPublications({bool force = false}) async {
     final owner = _productsRepository.currentUserId;
-    if (_myLoad != null && _myLoadingOwner == owner) {
+    final revision = MarketplaceRevision.value;
+    if (_myLoad != null &&
+        _myLoadingOwner == owner &&
+        _myLoadingRevision == revision) {
       await _myLoad!.future;
-      if (force) await loadMyPublications(force: true);
+      if (!_disposed &&
+          _productsRepository.currentUserId == owner &&
+          (force ||
+              (_myStatus == ProductsStatus.idle &&
+                  _myRevision != MarketplaceRevision.value))) {
+        await loadMyPublications(force: force);
+      }
       return;
     }
     if (_myOwnerId != owner) {
@@ -360,18 +542,67 @@ class ProductsViewModel extends ChangeNotifier {
       _myOwnerId = owner;
       _myStatus = ProductsStatus.idle;
     }
-    if (!force && _myStatus == ProductsStatus.ready) return;
+    if (!force &&
+        _myStatus == ProductsStatus.ready &&
+        _myRevision == MarketplaceRevision.value &&
+        _myLoadedAt != null &&
+        DateTime.now().difference(_myLoadedAt!) < const Duration(seconds: 30)) {
+      return;
+    }
     final completion = Completer<void>();
     _myLoad = completion;
     _myLoadingOwner = owner;
+    _myLoadingRevision = revision;
+    _myPublicationSummaries = const {};
+    _mySummariesLoading = false;
     _myStatus = ProductsStatus.loading;
     _myError = null;
     notifyListeners();
     try {
-      final rows = await _productsRepository.getMyProducts();
-      if (_productsRepository.currentUserId == owner && _myOwnerId == owner) {
+      final rows = await _productsRepository.getMyProducts().timeout(
+        _listTimeout,
+      );
+      if (!_disposed &&
+          identical(_myLoad, completion) &&
+          _productsRepository.currentUserId == owner &&
+          _myOwnerId == owner &&
+          revision == MarketplaceRevision.value) {
         _myProducts = rows;
+        _myLoadedAt = DateTime.now();
+        _myRevision = MarketplaceRevision.value;
         _myStatus = ProductsStatus.ready;
+        if (owner != null &&
+            rows.any(
+              (product) =>
+                  product.isDirectSale ||
+                  product.isAlternativeChannels ||
+                  product.isOrganic,
+            )) {
+          // Las tarjetas aparecen de inmediato; el resumen tiene su propia carga.
+          _mySummariesLoading = true;
+          notifyListeners();
+          try {
+            final summaries = await _productsRepository
+                .getMyPublicationSummaries(owner, rows)
+                .timeout(_listTimeout);
+            if (!_disposed &&
+                identical(_myLoad, completion) &&
+                _productsRepository.currentUserId == owner &&
+                revision == MarketplaceRevision.value) {
+              _myPublicationSummaries = Map.unmodifiable(summaries);
+            }
+          } catch (error) {
+            ProductsRepository.debugReadError(
+              'loadMyPublicationSummaries',
+              error,
+            );
+          }
+        }
+      } else if (!_disposed &&
+          identical(_myLoad, completion) &&
+          _myOwnerId == owner) {
+        _myStatus = ProductsStatus.idle;
+        _myLoadedAt = null;
       }
     } catch (error, stackTrace) {
       if (kDebugMode) {
@@ -379,20 +610,25 @@ class ProductsViewModel extends ChangeNotifier {
         ProductsRepository.debugReadError('loadMyPublications', error);
         debugPrintStack(stackTrace: stackTrace);
       }
-      if (_myOwnerId == owner) {
+      if (!_disposed && identical(_myLoad, completion) && _myOwnerId == owner) {
         _myStatus = ProductsStatus.error;
         _myError =
             'No pudimos cargar tus publicaciones. Intenta actualizar de nuevo.';
       }
     } finally {
-      if (identical(_myLoad, completion)) _myLoad = null;
+      if (identical(_myLoad, completion)) {
+        _myLoad = null;
+        _mySummariesLoading = false;
+      }
       completion.complete();
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
   /// Conservar la separacion entre el catalogo publico y la lista del propietario.
   Future<void> _refreshLists() async {
+    MarketplaceRevision.invalidate();
+    await _catalogueLoad?.future;
     await loadCatalogue(force: true);
     if (_myOwnerId != null) await loadMyPublications(force: true);
   }
@@ -417,45 +653,69 @@ class ProductsViewModel extends ChangeNotifier {
   }
 
   /// Reutiliza la carga en curso y permite forzar un refresco explicito.
-  Future<void> loadCatalogue({bool force = false}) async {
-    if (_catalogueStatus == ProductsStatus.loading) {
-      await _catalogueLoad?.future;
-      if (force) await loadCatalogue(force: true);
+  Future<void> loadCatalogue({bool force = false, Duration? timeout}) async {
+    if (_disposed) return;
+    if (_catalogueLoad != null) {
+      if (_catalogueOwner == _productsRepository.currentUserId) {
+        await _catalogueLoad!.future;
+        if (!_disposed &&
+            _catalogueStatus == ProductsStatus.idle &&
+            _catalogueRevision != MarketplaceRevision.value) {
+          await loadCatalogue(force: force, timeout: timeout);
+        }
+        return;
+      }
+      await _catalogueLoad!.future;
+      if (!_disposed) await loadCatalogue(force: true, timeout: timeout);
       return;
     }
-    if (!force && _catalogueStatus == ProductsStatus.ready) {
+    final owner = _productsRepository.currentUserId;
+    if (!force &&
+        _catalogueStatus == ProductsStatus.ready &&
+        _catalogueOwner == owner &&
+        _catalogueRevision == MarketplaceRevision.value &&
+        _catalogueAt != null &&
+        DateTime.now().difference(_catalogueAt!) <
+            const Duration(seconds: 30)) {
       return;
     }
     final completion = Completer<void>();
     _catalogueLoad = completion;
+    final revision = MarketplaceRevision.value;
+    if (_catalogueOwner != owner) _products = const [];
+    _catalogueOwner = owner;
     _catalogueStatus = ProductsStatus.loading;
     _errorMessage = null;
     notifyListeners();
+    unawaited(loadCategories(force: force));
     try {
-      // Productos y categorias se consultan en paralelo y se aplican si ambas cargas terminan bien.
-      final results = await Future.wait([
-        _catalogueOperation(
-          'getPublishedProducts / productos y relaciones',
-          _productsRepository.getPublishedProducts,
-        ),
-        _catalogueOperation(
-          'getCategories / categorias_agricolas',
-          _productsRepository.getCategories,
-        ),
-      ]);
-      _products = results[0] as List<AgriculturalProduct>;
-      _categories = results[1] as List<AgriculturalCategory>;
-      _catalogueStatus = ProductsStatus.ready;
-    } catch (error) {
-      if (kDebugMode) {
-        ProductsRepository.debugReadError('loadCatalogue', error);
+      final result = await _catalogueOperation(
+        'getPublishedProducts / productos y relaciones',
+        _productsRepository.getPublishedProducts,
+      ).timeout(timeout ?? _listTimeout);
+      if (!_disposed &&
+          owner == _productsRepository.currentUserId &&
+          revision == MarketplaceRevision.value) {
+        _products = List.unmodifiable(result);
+        _catalogueStatus = ProductsStatus.ready;
+        _catalogueAt = DateTime.now();
+        _catalogueRevision = revision;
+      } else if (!_disposed) {
+        _catalogueStatus = ProductsStatus.idle;
       }
-      _catalogueStatus = ProductsStatus.error;
-      _errorMessage =
-          'No pudimos cargar el catalogo. Intenta actualizarlo de nuevo.';
+    } catch (_) {
+      if (!_disposed && owner == _productsRepository.currentUserId) {
+        // Conservar el resultado confirmado localmente si falla solo la relectura.
+        _catalogueAt = null;
+        _catalogueStatus = ProductsStatus.error;
+        _errorMessage =
+            'No pudimos cargar el catalogo. Intenta actualizarlo de nuevo.';
+      }
+    } finally {
+      if (!_disposed) notifyListeners();
+      _catalogueLoad = null;
+      completion.complete();
     }
-    completion.complete();
-    notifyListeners();
   }
 
   /// Publica una preventa y distingue fallos de subida, creacion incierta y guardado parcial.
@@ -522,6 +782,9 @@ class ProductsViewModel extends ChangeNotifier {
     return _productsRepository.getProduct(productId);
   }
 
+  Future<AgriculturalProduct?> getPublishedProduct(String productId) =>
+      _productsRepository.getPublishedProduct(productId);
+
   /// Compatibilidad con llamadas anteriores: siempre es ocultacion logica, nunca borrado.
   Future<bool> deleteProduct(String productId) =>
       setVisibility(productId, false);
@@ -577,16 +840,20 @@ class ProductsViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
+      final owner = _productsRepository.currentUserId;
+      final previous = products.where((p) => p.id == productId).firstOrNull;
       await _productsRepository.updateQuantity(productId, quantity, unit: unit);
-      _products = _products
-          .map(
-            (product) => product.id == productId
-                ? product.withQuantity(quantity, unit: unit)
-                : product,
-          )
-          .toList();
-      notifyListeners();
+      final expectedRevision = MarketplaceRevision.value + 1;
       await _refreshLists();
+      // Si falla la lectura, se conserva únicamente la ficha con saldo confirmado.
+      if (!_disposed &&
+          previous != null &&
+          owner == _productsRepository.currentUserId &&
+          _catalogueStatus == ProductsStatus.error &&
+          MarketplaceRevision.value == expectedRevision) {
+        _products = [previous.withQuantity(quantity, unit: unit)];
+        _catalogueRevision = expectedRevision;
+      }
       return true;
     } on ProductEditException catch (error) {
       _errorMessage = error.message;

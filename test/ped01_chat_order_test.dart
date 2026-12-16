@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/features/chat/data/models/unified_chat.dart';
 import 'package:proyecto_agro/features/chat/data/repositories/chat_orders_repository.dart';
+import 'package:proyecto_agro/features/chat/data/repositories/unified_negotiations_repository.dart';
 import 'package:proyecto_agro/features/chat/presentation/widgets/chat_order_section.dart';
 import 'package:proyecto_agro/features/products/data/models/direct_purchase.dart';
 
@@ -65,6 +66,7 @@ class _Projection extends Fake implements ChatOrdersRepository {
   final changes = StreamController<Map<String, dynamic>>.broadcast();
   final calls = <(String, Map<String, Object?>)>[];
   PostgrestException? failure;
+  Map<String, dynamic>? pendingAttempt;
 
   @override
   Stream<Map<String, dynamic>> watch(String account, String deal) =>
@@ -72,7 +74,8 @@ class _Projection extends Fake implements ChatOrdersRepository {
   @override
   Future<Map<String, dynamic>> read(String account, String deal) async => data;
   @override
-  Future<Map<String, dynamic>?> pending(String a, String d) async => null;
+  Future<Map<String, dynamic>?> pending(String a, String d) async =>
+      pendingAttempt;
   @override
   Future<Map<String, dynamic>?> recover(String a, String d) async => null;
   @override
@@ -150,9 +153,75 @@ Future<void> _mount(
 }
 
 void main() {
-  test('el indicador de pedidos está deshabilitado por defecto', () {
-    expect(ped01Enabled, isFalse);
-  });
+  test(
+    'NEG-01 recupera argumentos y clave tras recrear el repositorio',
+    () async {
+      final calls = <Map<String, Object?>>[];
+      final service = _Service(
+        SupabaseClient(
+          'https://example.test',
+          'test-key',
+          httpClient: MockClient((request) async {
+            if (request.url.path.endsWith('/neg01_operar')) {
+              calls.add(
+                Map<String, Object?>.from(jsonDecode(request.body) as Map),
+              );
+              if (calls.length == 1) {
+                throw http.ClientException('respuesta perdida');
+              }
+            }
+            return http.Response(
+              '{}',
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }),
+        ),
+      );
+      addTearDown(service.client.dispose);
+      final storage = _Storage();
+      final args = <String, Object?>{
+        'p_accion': 'crear',
+        'p_solicitud': 'solicitud',
+        'p_cantidad': '2',
+        'p_unidad': 'kg',
+        'p_precio': '3.125',
+      };
+      final first = UnifiedNegotiationsRepository(service, storage: storage);
+      await expectLater(first.send('productor', args), throwsA(anything));
+      final restored = UnifiedNegotiationsRepository(service, storage: storage);
+      expect(await restored.pending('productor', 'solicitud'), args);
+      await expectLater(
+        restored.send('productor', {...args, 'p_precio': '5'}),
+        throwsStateError,
+      );
+      expect(calls, hasLength(1));
+      await restored.send('productor', args);
+      expect(calls, [calls.first, calls.first]);
+      expect(calls.first['p_clave'], isNotEmpty);
+      expect(await restored.pending('productor', 'solicitud'), isNull);
+    },
+  );
+
+  // Se ejecuta este archivo por defecto, con true y con false explícitos.
+  const configured = bool.hasEnvironment('AGRO_PED01_ENABLED');
+  const enabled = bool.fromEnvironment('AGRO_PED01_ENABLED');
+  test(
+    'PED-01 permanece apagado sin configuración explícita',
+    () => expect(ped01Enabled, isFalse),
+    skip: configured,
+  );
+  test(
+    'PED-01 se activa únicamente cuando se solicita',
+    () => expect(ped01Enabled, isTrue),
+    skip: !configured || !enabled,
+  );
+  test(
+    'PED-01 respeta la desactivación explícita',
+    () => expect(ped01Enabled, isFalse),
+    skip: !configured || enabled,
+  );
 
   for (final origin in ['negociada', 'precio_publicado']) {
     testWidgets('confirma el acuerdo $origin y actualiza la tarjeta', (
@@ -172,7 +241,7 @@ void main() {
       });
       addTearDown(repo.changes.close);
       await _mount(tester, repo, origin);
-      await tester.tap(find.text('Confirmar pedido'));
+      await tester.tap(find.text('Confirmar pedido y reservar 2 kg'));
       await tester.pumpAndSettle();
       expect(
         find.text('Precio unitario histórico: 3.1234 USD'),
@@ -189,7 +258,7 @@ void main() {
         'p_version': 1,
       });
       expect(find.text('Pedido · Confirmado'), findsOneWidget);
-      expect(find.text('Confirmar pedido'), findsNothing);
+      expect(find.textContaining('Confirmar pedido y reservar'), findsNothing);
     });
   }
 
@@ -197,12 +266,24 @@ void main() {
     tester,
   ) async {
     final repo = _Projection(
-      _order('con_incidencia', 3, ['reanudar'], stage: 'en_entrega'),
+      _order('con_incidencia', 3, ['reanudar'], stage: 'en_entrega')
+        ..['eventos'] = [
+          {
+            'accion': 'reportar_incidencia',
+            'categoria': 'clima',
+            'motivo': 'Lluvia en la ruta',
+            'anterior': 'en_entrega',
+            'estado': 'con_incidencia',
+            'fecha': '2026-12-15T15:00:00Z',
+            'propio': false,
+          },
+        ],
     );
     addTearDown(repo.changes.close);
     await _mount(tester, repo, 'negociada');
     expect(find.text('Etapa alcanzada: En entrega'), findsOneWidget);
-    await tester.tap(find.text('Reanudar operación'));
+    expect(find.text('Clima · Lluvia en la ruta'), findsOneWidget);
+    await tester.tap(find.text('Reanudar pedido'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirmar'));
     await tester.pumpAndSettle();
@@ -214,33 +295,79 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Pedido · Cancelación solicitada'), findsOneWidget);
-    expect(find.text('Registrar recuperación apta'), findsOneWidget);
-    await tester.tap(find.text('Registrar recuperación apta'));
+    expect(find.text('Registrar recuperación y pérdida'), findsOneWidget);
+    await tester.tap(find.text('Registrar recuperación y pérdida'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, '1');
-    await tester.enterText(find.byType(TextFormField).last, 'Apta');
+    await tester.enterText(find.byType(TextFormField).at(1), '0,5');
+    await tester.enterText(find.byType(TextFormField).last, 'Parte no es apta');
+    await tester.ensureVisible(find.text('Confirmar'));
     await tester.tap(find.text('Confirmar'));
     await tester.pumpAndSettle();
     expect(repo.calls.last.$2['p_accion'], 'conciliar_cancelacion');
     expect(repo.calls.last.$2['p_recuperada'], '1');
+    expect(repo.calls.last.$2['p_perdida'], '0.5');
     repo.emit(_order('entregado', 6, []));
     await tester.pumpAndSettle();
     expect(find.text('Pedido · Entregado'), findsOneWidget);
-    expect(find.text('Registrar recuperación apta'), findsNothing);
+    expect(find.text('Registrar recuperación y pérdida'), findsNothing);
   });
+
+  test(
+    'el diario conserva los fallos inciertos y retira el rechazo de inventario',
+    () async {
+      final storage = _Storage();
+      String? reason = 'inventario_no_conciliado';
+      final client = SupabaseClient(
+        'https://prueba.invalid',
+        'clave-sintetica',
+        httpClient: MockClient(
+          (request) async => http.Response(
+            jsonEncode({
+              'code': '55000',
+              'details': reason,
+              'message': 'Fallo',
+            }),
+            400,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          ),
+        ),
+      );
+      addTearDown(client.dispose);
+      final repo = ChatOrdersRepository(_Service(client), storage: storage);
+      Future<void> submit() =>
+          repo.submit('productor', 'acuerdo', 'agro_confirmar_pedido', {
+            'p_negociacion': 'acuerdo',
+            'p_propuesta': 'propuesta',
+            'p_version': 1,
+          });
+
+      await expectLater(submit(), throwsA(isA<PostgrestException>()));
+      expect(storage.values, isEmpty);
+      reason = null;
+      await expectLater(submit(), throwsA(isA<PostgrestException>()));
+      expect(storage.values, hasLength(1));
+    },
+  );
 
   testWidgets('muestra pendiente y reporta rechazo de stock', (tester) async {
     final repo = _Projection({'estado_acuerdo': 'aceptada', 'acciones': []});
     addTearDown(repo.changes.close);
     await _mount(tester, repo, 'precio_publicado');
-    expect(
-      find.text('Pendiente de confirmación del productor'),
-      findsOneWidget,
-    );
-    expect(find.text('Confirmar pedido'), findsNothing);
+    expect(find.text('Esperando confirmación del productor'), findsOneWidget);
+    expect(find.textContaining('Confirmar pedido y reservar'), findsNothing);
+    repo.emit({
+      'estado_acuerdo': 'aceptada',
+      'acciones': [],
+      'motivo_confirmacion': 'operacion_pausada',
+    });
+    await tester.pumpAndSettle();
+    expect(find.textContaining('temporalmente pausada'), findsOneWidget);
     repo.failure = const PostgrestException(
       message: 'Sin saldo',
       code: '23514',
+      details: 'saldo_insuficiente',
     );
     repo.emit({
       'estado_acuerdo': 'aceptada',
@@ -251,11 +378,53 @@ void main() {
       'libre_estimado': 0,
     });
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Confirmar pedido'));
+    await tester.tap(find.text('Confirmar pedido y reservar 2 kg'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirmar'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Revisa el stock disponible'), findsOneWidget);
+    expect(
+      find.textContaining('No hay suficiente saldo disponible'),
+      findsOneWidget,
+    );
+  });
+
+  // La misma pantalla prioriza el despacho y conserva la recuperación local.
+  testWidgets('prioriza la acción autorizada y protege un intento pendiente', (
+    tester,
+  ) async {
+    final repo = _Projection(
+      _order('en_preparacion', 1, [
+        'solicitar_cancelacion',
+        'reportar_incidencia',
+        'despachar',
+      ]),
+    );
+    addTearDown(repo.changes.close);
+    await _mount(tester, repo, 'negociada');
+    expect(
+      find.widgetWithText(FilledButton, 'Registrar despacho'),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(TextButton, 'Reportar incidencia'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Registrar despacho'));
+    await tester.pumpAndSettle();
+    repo.emit(_order('en_entrega', 2, ['solicitar_cancelacion']));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+    expect(repo.calls, isEmpty);
+    expect(find.textContaining('El pedido cambió'), findsOneWidget);
+
+    repo.pendingAttempt = {'rpc': 'agro_operar_pedido'};
+    await tester.tap(find.text('Actualizar pedido'));
+    await tester.pumpAndSettle();
+    expect(find.text('Consultar recibo'), findsOneWidget);
+    expect(find.text('Reintentar operación original'), findsOneWidget);
+    expect(find.text('Solicitar cancelación'), findsNothing);
+    expect(repo.calls, isEmpty);
   });
 
   test(

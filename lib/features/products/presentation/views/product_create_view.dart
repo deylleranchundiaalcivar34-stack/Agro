@@ -12,11 +12,14 @@ import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../widgets/product_image_picker.dart';
+import '../widgets/product_name_field.dart';
 import '../../data/models/product_unit.dart';
 import '../widgets/product_quantity_fields.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
 
@@ -38,6 +41,8 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   ProductInitialPhase _initialPhase = ProductInitialPhase.preorder;
   ProductUnit? _unit;
   int? _category;
+  bool _searchingProduct = false;
+  bool _categoryFromCatalogue = false;
   XFile? _selectedImage;
   bool _isSelectingImage = false;
   DateTime? _harvest;
@@ -75,7 +80,10 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   /// Evita envios simultaneos, valida los campos y muestra el resultado de la publicacion.
   Future<void> _submit() async {
     final vm = context.read<ProductsViewModel>();
-    if (vm.isSubmitting || vm.publicationRequiresReview || _isSelectingImage) {
+    if (vm.isSubmitting ||
+        vm.publicationRequiresReview ||
+        _isSelectingImage ||
+        _searchingProduct) {
       return;
     }
     // Valida el formulario y delega la publicacion en el ViewModel.
@@ -101,6 +109,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     );
     if (!mounted) return;
     if (ok) {
+      context.read<UsageAnalytics?>()?.record(UsageEvent.publicationCreated);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -157,18 +166,13 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   style: GoogleFonts.inter(color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 24),
-                DropdownButtonFormField<ProductInitialPhase>(
-                  isExpanded: true,
+                AgroSelectField<ProductInitialPhase>(
                   initialValue: _initialPhase,
                   decoration: const InputDecoration(labelText: 'Fase inicial'),
-                  items: ProductInitialPhase.values
-                      .map(
-                        (phase) => DropdownMenuItem(
-                          value: phase,
-                          child: Text(phase.label),
-                        ),
-                      )
-                      .toList(),
+                  options: [
+                    for (final phase in ProductInitialPhase.values)
+                      AgroSelectOption(phase, phase.label),
+                  ],
                   onChanged: vm.isSubmitting
                       ? null
                       : (phase) {
@@ -183,37 +187,50 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   'Informacion del producto',
                   subtitle: 'Los campos indicados como obligatorios deben completarse.',
                 ),
-                TextFormField(
+                ProductNameField(
                   controller: _name,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Nombre del producto',
-                    helperText: 'Obligatorio',
-                    hintText: 'Ej. Aguacate Hass',
-                    prefixIcon: Icon(Icons.eco_outlined),
-                  ),
-                  validator: (v) => v == null || v.trim().length < 3
-                      ? 'Escribe un nombre de al menos 3 caracteres.'
-                      : null,
+                  search: vm.searchProductNames,
+                  enabled: !vm.isSubmitting,
+                  onNameChanged: () => setState(() {
+                    _category = null;
+                    _categoryFromCatalogue = false;
+                  }),
+                  onSearchingChanged: (searching) =>
+                      setState(() => _searchingProduct = searching),
+                  onCategoryResolved: (id) => setState(() {
+                    _category = id;
+                    _categoryFromCatalogue = true;
+                  }),
+                  onSuggestionSelected: () {
+                    context.read<UsageAnalytics?>()?.record(
+                      UsageEvent.autocompleteSelected,
+                    );
+                  },
                 ),
                 const SizedBox(height: 16),
-                DropdownButtonFormField<int>(
+                AgroSelectField<int>(
                   validator: (value) =>
-                      value == null ? 'Selecciona una categoria.' : null,
+                      value == null ? 'Selecciona una categoría.' : null,
                   initialValue: _category,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Categoria agricola',
-                    helperText: 'Obligatorio',
-                    prefixIcon: Icon(Icons.category_outlined),
+                  decoration: InputDecoration(
+                    labelText: 'Categoría agrícola',
+                    helperText: _searchingProduct
+                        ? 'Esperando el resultado de la búsqueda…'
+                        : _categoryFromCatalogue
+                        ? 'Asignada por el catálogo agrícola'
+                        : 'Obligatorio',
+                    helperMaxLines: 2,
+                    prefixIcon: const Icon(Icons.category_outlined),
                   ),
-                  items: vm.categories
-                      .map(
-                        (c) =>
-                            DropdownMenuItem(value: c.id, child: Text(c.name)),
-                      )
-                      .toList(),
-                  onChanged: vm.catalogueStatus == ProductsStatus.loading
+                  options: [
+                    for (final category in vm.categories)
+                      AgroSelectOption(category.id, category.name),
+                  ],
+                  onChanged:
+                      vm.isSubmitting ||
+                          _searchingProduct ||
+                          _categoryFromCatalogue ||
+                          vm.catalogueStatus == ProductsStatus.loading
                       ? null
                       : (value) => setState(() => _category = value),
                 ),
@@ -298,6 +315,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                 FilledButton.icon(
                   onPressed:
                       vm.isSubmitting ||
+                          _searchingProduct ||
                           _isSelectingImage ||
                           vm.publicationRequiresReview
                       ? null

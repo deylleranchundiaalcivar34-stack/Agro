@@ -25,7 +25,7 @@ class ProfileSupportView extends StatelessWidget {
     ),
     (
       '¿Donde encuentro mis pedidos y avisos?',
-      'Abre el menu de cuenta para consultar tus pedidos y las notificaciones recibidas en Agro+.',
+      'Consulta tus pedidos en el menú de cuenta y abre la campana para ver tus notificaciones.',
     ),
   ];
 

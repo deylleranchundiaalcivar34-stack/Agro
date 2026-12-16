@@ -15,6 +15,9 @@ class ProductInventory {
     required this.unit,
     required this.incorporated,
     this.organicQuantity,
+    this.reserved,
+    this.movements,
+    this.externalSales,
   });
 
   final String productId;
@@ -22,9 +25,45 @@ class ProductInventory {
   final ProductUnit? unit;
   final bool incorporated;
   final double? organicQuantity;
+  final double? reserved;
+  final InventoryCapability? movements;
+  final InventoryCapability? externalSales;
 
   // La cantidad destinada a orgánico queda fuera del saldo comercial.
   bool get depleted => incorporated && quantity == 0 && organicQuantity == null;
+
+  /// El saldo reservado puede llegar de una consulta autorizada del libro.
+  ProductInventory withReserved(double? amount) => ProductInventory(
+    productId: productId,
+    quantity: quantity,
+    unit: unit,
+    incorporated: incorporated,
+    organicQuantity: organicQuantity,
+    reserved: amount,
+    movements: movements,
+    externalSales: externalSales,
+  );
+
+  // Los movimientos cambian el disponible. Las reservas conservan su saldo.
+  double balanceAfter(InventoryAction action, double amount) {
+    final delta = (amount * 100).round();
+    final signedDelta =
+        action == InventoryAction.loss || action == InventoryAction.externalSale
+        ? -delta
+        : delta;
+    return ((quantity * 100).round() + signedDelta) / 100;
+  }
+
+  String? balanceError(InventoryAction action, double amount) {
+    final next = balanceAfter(action, amount);
+    if (next < 0) return 'La cantidad supera el saldo libre disponible.';
+    final committed = ((reserved ?? 0) * 100).round();
+    if ((next * 100).round() + committed >
+        (ProductQuantity.maximum * 100).round()) {
+      return 'El saldo resultante supera la capacidad del inventario.';
+    }
+    return null;
+  }
 
   factory ProductInventory.fromMap(Map<String, dynamic> map) {
     final productId = map['id_producto'];
@@ -32,6 +71,8 @@ class ProductInventory {
     final incorporated = map['incorporado'];
     final organicQuantity = map['cantidad_organica'];
     final unit = ProductUnit.fromValue(map['unidad_medida']);
+    final operations = map['operaciones'];
+    final reserved = map['reservado'];
     if (productId is! String ||
         quantity is! num ||
         !quantity.isFinite ||
@@ -54,16 +95,72 @@ class ProductInventory {
       unit: unit,
       incorporated: incorporated,
       organicQuantity: (organicQuantity as num?)?.toDouble(),
+      reserved:
+          incorporated &&
+              organicQuantity == null &&
+              reserved is num &&
+              reserved.isFinite &&
+              reserved >= 0 &&
+              reserved <= ProductQuantity.maximum
+          ? reserved.toDouble()
+          : null,
+      movements: InventoryCapability.fromValue(
+        operations is Map ? operations['inventario'] : null,
+      ),
+      externalSales: InventoryCapability.fromValue(
+        operations is Map ? operations['ventas_externas'] : null,
+      ),
     );
   }
 }
 
+/// Capacidad informada por HAB-02.2. El contrato anterior omite este dato.
+class InventoryCapability {
+  const InventoryCapability(this.enabled, {this.reason});
+
+  final bool enabled;
+  final String? reason;
+
+  static InventoryCapability? fromValue(Object? value) {
+    if (value is! Map || value['habilitada'] is! bool) return null;
+    final reason = value['motivo'];
+    return InventoryCapability(
+      value['habilitada'] as bool,
+      reason: reason is String ? reason : null,
+    );
+  }
+}
+
+/// Traduce motivos estables de HAB-02.2 sin mostrar mensajes internos de SQL.
+String? inventoryReasonMessage(Object? reason, {bool externalSale = false}) =>
+    switch (reason) {
+      // Las dos capacidades pueden estar pausadas de forma independiente.
+      'operacion_pausada' =>
+        externalSale
+            ? 'Las ventas fuera de Agro+ están temporalmente pausadas.'
+            : 'Los movimientos de inventario están temporalmente pausados.',
+      'no_autorizado' =>
+        'Solo el productor titular puede realizar esta operación.',
+      'fase_no_elegible' =>
+        'La fase actual del producto no permite este movimiento.',
+      'inventario_sin_apertura' =>
+        'El inventario aún no tiene un saldo incorporado.',
+      'inventario_no_conciliado' =>
+        'El saldo requiere conciliación. Actualiza el inventario.',
+      'unidad_incompatible' =>
+        'La unidad cambió. Actualiza el inventario antes de continuar.',
+      'saldo_insuficiente' =>
+        'El saldo libre es insuficiente. Actualiza el inventario.',
+      'capacidad_excedida' => 'La cantidad supera la capacidad del inventario.',
+      _ => null,
+    };
+
 /// El ajuste admite signo; la entrada y la pérdida usan magnitudes positivas.
 enum InventoryAction {
-  entry('Añadir cantidad'),
-  adjustment('Ajustar cantidad'),
+  entry('Agregar stock'),
+  adjustment('Ajustar cantidad de inventario'),
   loss('Registrar pérdida'),
-  externalSale('Registrar venta externa'),
+  externalSale('Registrar venta fuera de Agro+'),
   externalCorrection('Corregir venta');
 
   const InventoryAction(this.label);

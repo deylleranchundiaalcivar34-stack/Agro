@@ -6,7 +6,8 @@ const { esquema, prepareNegotiationFixture } = require('../test/inventory_base_p
 const { cierreB1, cierreC, generarLote, seccionesLote, tablasTruncate } =
   require('./lotes_despliegue_qa_03.cjs');
 
-const migrations = join(__dirname, '..', 'supabase', 'migrations');
+// El ensayo reproduce la cadena comercial previa a los contratos can?nicos.
+const migrations = join(__dirname, '..', 'supabase', 'historico_no_ejecutar', 'int-04.1');
 const read = (name) => readFileSync(join(migrations, name), 'utf8');
 const files = [
   '20261205000000_negociacion_comercial.sql',

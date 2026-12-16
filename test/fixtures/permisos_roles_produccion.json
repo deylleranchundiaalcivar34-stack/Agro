@@ -1,0 +1,211 @@
+{
+  "policies": [
+    {
+      "cmd": "SELECT",
+      "qual": "true",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "alternativas_aprovechamiento",
+      "permissive": "PERMISSIVE",
+      "policyname": "alternativas_select_authenticated",
+      "schemaname": "public",
+      "with_check": null
+    },
+    {
+      "cmd": "SELECT",
+      "qual": "private.can_view_product(id_producto)",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "fotografias_producto",
+      "permissive": "PERMISSIVE",
+      "policyname": "fotografias_select_visible_product",
+      "schemaname": "public",
+      "with_check": null
+    },
+    {
+      "cmd": "INSERT",
+      "qual": null,
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "fotografias_producto",
+      "permissive": "PERMISSIVE",
+      "policyname": "fotografias_insert_product_owner",
+      "schemaname": "public",
+      "with_check": "private.owns_product(id_producto)"
+    },
+    {
+      "cmd": "UPDATE",
+      "qual": "private.owns_product(id_producto)",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "fotografias_producto",
+      "permissive": "PERMISSIVE",
+      "policyname": "fotografias_update_product_owner",
+      "schemaname": "public",
+      "with_check": "private.owns_product(id_producto)"
+    },
+    {
+      "cmd": "DELETE",
+      "qual": "private.owns_product(id_producto)",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "fotografias_producto",
+      "permissive": "PERMISSIVE",
+      "policyname": "fotografias_delete_product_owner",
+      "schemaname": "public",
+      "with_check": null
+    },
+    {
+      "cmd": "SELECT",
+      "qual": "(id_usuario = ( SELECT auth.uid() AS uid))",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "productos_favoritos",
+      "permissive": "PERMISSIVE",
+      "policyname": "Users read their own favorites",
+      "schemaname": "public",
+      "with_check": null
+    },
+    {
+      "cmd": "INSERT",
+      "qual": null,
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "productos_favoritos",
+      "permissive": "PERMISSIVE",
+      "policyname": "Users save available products from other producers",
+      "schemaname": "public",
+      "with_check": "((id_usuario = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM productos p\n  WHERE ((p.id_producto = productos_favoritos.id_producto) AND (p.estado_publicacion IS TRUE) AND (p.id_productor <> ( SELECT auth.uid() AS uid))))))"
+    },
+    {
+      "cmd": "DELETE",
+      "qual": "(id_usuario = ( SELECT auth.uid() AS uid))",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "productos_favoritos",
+      "permissive": "PERMISSIVE",
+      "policyname": "Users remove their own favorites",
+      "schemaname": "public",
+      "with_check": null
+    },
+    {
+      "cmd": "SELECT",
+      "qual": "private.can_access_chat(id_chat)",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "chats_lecturas",
+      "permissive": "PERMISSIVE",
+      "policyname": "chats_lecturas_participant_select",
+      "schemaname": "public",
+      "with_check": null
+    },
+    {
+      "cmd": "INSERT",
+      "qual": null,
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "chats_lecturas",
+      "permissive": "PERMISSIVE",
+      "policyname": "chats_lecturas_self_insert",
+      "schemaname": "public",
+      "with_check": "((id_usuario = ( SELECT auth.uid() AS uid)) AND private.can_access_chat(id_chat))"
+    },
+    {
+      "cmd": "UPDATE",
+      "qual": "((id_usuario = ( SELECT auth.uid() AS uid)) AND private.can_access_chat(id_chat))",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "chats_lecturas",
+      "permissive": "PERMISSIVE",
+      "policyname": "chats_lecturas_self_update",
+      "schemaname": "public",
+      "with_check": "((id_usuario = ( SELECT auth.uid() AS uid)) AND private.can_access_chat(id_chat))"
+    },
+    {
+      "cmd": "SELECT",
+      "qual": "(id_usuario = ( SELECT auth.uid() AS uid))",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "perfiles_contacto_privados",
+      "permissive": "PERMISSIVE",
+      "policyname": "private_contact_profiles_read_self",
+      "schemaname": "public",
+      "with_check": null
+    },
+    {
+      "cmd": "INSERT",
+      "qual": null,
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "perfiles_contacto_privados",
+      "permissive": "PERMISSIVE",
+      "policyname": "private_contact_profiles_insert_self",
+      "schemaname": "public",
+      "with_check": "(id_usuario = ( SELECT auth.uid() AS uid))"
+    },
+    {
+      "cmd": "UPDATE",
+      "qual": "(id_usuario = ( SELECT auth.uid() AS uid))",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "perfiles_contacto_privados",
+      "permissive": "PERMISSIVE",
+      "policyname": "private_contact_profiles_update_self",
+      "schemaname": "public",
+      "with_check": "(id_usuario = ( SELECT auth.uid() AS uid))"
+    },
+    {
+      "cmd": "DELETE",
+      "qual": "(id_usuario = ( SELECT auth.uid() AS uid))",
+      "roles": [
+        "authenticated"
+      ],
+      "tablename": "perfiles_contacto_privados",
+      "permissive": "PERMISSIVE",
+      "policyname": "private_contact_profiles_delete_self",
+      "schemaname": "public",
+      "with_check": null
+    }
+  ],
+  "helpers": [
+    {
+      "schema": "private",
+      "proname": "can_access_chat",
+      "ddl": "CREATE OR REPLACE FUNCTION private.can_access_chat(chat_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\n  SELECT EXISTS (\r\n    SELECT 1 FROM public.conversaciones_chats_historicos h WHERE h.id_chat = chat_id\r\n  ) AND private.chat03_acceso(chat_id, false);\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "can_view_product",
+      "ddl": "CREATE OR REPLACE FUNCTION private.can_view_product(product_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  select exists (\n    select 1\n    from public.productos\n    where id_producto = product_id\n      and (estado_publicacion = true or id_productor = (select auth.uid()))\n  );\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "chat03_acceso",
+      "ddl": "CREATE OR REPLACE FUNCTION private.chat03_acceso(p_id uuid, p_escritura boolean)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\n  SELECT EXISTS (\r\n    SELECT 1 FROM public.conversaciones_privadas v\r\n    WHERE (v.id_conversacion = p_id OR EXISTS (\r\n      SELECT 1 FROM public.conversaciones_chats_historicos h\r\n      WHERE h.id_chat = p_id AND h.id_conversacion = v.id_conversacion\r\n    ))\r\n    AND (SELECT auth.uid()) IN (v.usuario_menor, v.usuario_mayor)\r\n    AND (NOT p_escritura OR v.habilitada_en IS NOT NULL)\r\n  );\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "has_role",
+      "ddl": "CREATE OR REPLACE FUNCTION private.has_role(expected_role text)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  select exists (\n    select 1\n    from public.usuarios u\n    join public.tipos_usuario t on t.id_tipo_usuario = u.id_tipo_usuario\n    where u.id_usuario = (select auth.uid())\n      and t.nombre_tipo = expected_role\n  );\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "owns_product",
+      "ddl": "CREATE OR REPLACE FUNCTION private.owns_product(product_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  select exists (\n    select 1\n    from public.productos\n    where id_producto = product_id\n      and id_productor = (select auth.uid())\n  );\n$function$\n"
+    }
+  ]
+}

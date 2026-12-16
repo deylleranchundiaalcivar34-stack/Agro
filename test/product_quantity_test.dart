@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
+import 'package:proyecto_agro/core/widgets/agro_select_field.dart';
 import 'package:proyecto_agro/features/auth/data/repositories/profile_repository.dart';
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:proyecto_agro/features/products/data/models/agricultural_product.dart';
@@ -261,7 +262,7 @@ void main() {
     expect(find.text('Selecciona la unidad de medida.'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField), '5kg');
     expect(controller.text, '5');
-    await tester.tap(find.byType(DropdownButtonFormField<ProductUnit>));
+    await tester.tap(find.byType(AgroSelectField<ProductUnit>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Unidades (unidades)').last);
     await tester.pumpAndSettle();

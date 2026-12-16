@@ -201,12 +201,14 @@ void main() {
     late List<http.Request> requests;
     late Map<String, dynamic> row;
     late bool inventoryAvailable;
+    late bool informationOnly;
     late bool incorporated;
     late bool inventoryError;
 
     setUp(() async {
       requests = [];
       inventoryAvailable = false;
+      informationOnly = false;
       incorporated = false;
       inventoryError = false;
       row = {
@@ -296,6 +298,7 @@ void main() {
                 builder: (_, _) => ProductEditView(
                   productId: 'product-1',
                   inventoryAvailable: inventoryAvailable,
+                  informationOnly: informationOnly,
                 ),
               ),
             ],
@@ -337,6 +340,44 @@ void main() {
         ),
         isTrue,
       );
+    });
+
+    testWidgets('HAB-03.2 editar información conserva el saldo y la visibilidad', (
+      tester,
+    ) async {
+      informationOnly = true;
+      row['fase'] = {'nombre_fase': 'Venta directa'};
+      row['cantidad_disponible'] = 0;
+      await open(tester);
+      expect(find.text('Gestionar publicación'), findsNothing);
+      expect(find.text('Ocultar producto'), findsNothing);
+      expect(find.text('Eliminar definitivamente'), findsNothing);
+      await tester.tap(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      final patch = requests.singleWhere((request) => request.method == 'PATCH');
+      final sent = jsonDecode(patch.body) as Map<String, dynamic>;
+      expect(sent.containsKey('cantidad_disponible'), isFalse);
+      expect(sent.containsKey('unidad_medida'), isFalse);
+      expect(sent.containsKey('estado_publicacion'), isFalse);
+    });
+
+    testWidgets('el saldo incorporado se protege con la bandera apagada', (
+      tester,
+    ) async {
+      row['fase'] = {'nombre_fase': 'Venta directa'};
+      incorporated = true;
+      row['cantidad_disponible'] = 0;
+      await open(tester);
+      expect(
+        requests.any((r) => r.url.path.endsWith('/rpc/agro_consultar_inventario')),
+        isTrue,
+      );
+      await tester.tap(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      final patch = requests.singleWhere((request) => request.method == 'PATCH');
+      final sent = jsonDecode(patch.body) as Map<String, dynamic>;
+      expect(sent.containsKey('cantidad_disponible'), isFalse);
+      expect(sent.containsKey('unidad_medida'), isFalse);
     });
 
     for (final failed in [false, true]) {

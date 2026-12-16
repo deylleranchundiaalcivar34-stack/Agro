@@ -1,0 +1,248 @@
+{
+  "source": "Catálogos PostgreSQL de Agro, solo lectura, 2026-12-09",
+  "original_sql_available": false,
+  "not_data_backup": true,
+  "sql_file": "inventario_estado_vigente.sql",
+  "sha256": "f7eae2c3259435ae78e768250bdb999a1ce6e0d37d12f3b73b625ac8a1254f0a",
+  "tables": [
+    "public.movimientos_inventario",
+    "private.ventas_externas",
+    "private.agro_inventario_piloto",
+    "private.agro_inventario_corte"
+  ],
+  "functions": [
+    {
+      "schema": "agro_direct_sale_private",
+      "name": "agro_inventario_integrar_fase",
+      "signature": "agro_direct_sale_private.agro_inventario_integrar_fase(productos,productos)",
+      "sha256": "31a5edb15c1f27f20c20584cb3febeed0dad94d234eb9354a47d76eded0f2283",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "agro_direct_sale_executor=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_inventario_abrir",
+      "signature": "private.agro_inventario_abrir(uuid,uuid,text,uuid)",
+      "sha256": "0155a217a177ccca5ba479c4be148abc32945648a6f81d11b19de64ffccfbd9b",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_inventario_alta",
+      "signature": "private.agro_inventario_alta()",
+      "sha256": "f8d5e891be61eb4ff57766037ef0e198479c38ff38a25a8c94b546840990def8",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_inventario_cambio_fase",
+      "signature": "private.agro_inventario_cambio_fase()",
+      "sha256": "9e4e2b5527cff2ea59e18250ea69de162cf73303ebd5526261097ef6d70ab195",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_inventario_exigir_piloto",
+      "signature": "private.agro_inventario_exigir_piloto(uuid,text)",
+      "sha256": "357bfb683d874dd3811f7e39539644c8ebaab873d14053d446fcaab7f84bc945",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_inventario_mover",
+      "signature": "private.agro_inventario_mover(uuid,text,numeric,text,uuid)",
+      "sha256": "a43737a65f3c716722f88d55be993fd55836e766304f7d7f113016109d1cb683",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_inventario_proteger_saldo",
+      "signature": "private.agro_inventario_proteger_saldo()",
+      "sha256": "7d457afa8e49463a14dc588bcf95c34b4440708074ba9b416d5772cc71fc4cdf",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_inventario_validar_solicitud",
+      "signature": "private.agro_inventario_validar_solicitud()",
+      "sha256": "b72904e5a18373b38cc3b88c1c99919b4d370161c447200fda41b27ddb8f1ee4",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_venta_externa_autorizar",
+      "signature": "private.agro_venta_externa_autorizar(uuid)",
+      "sha256": "695e69996d227bc298991caaefd77182bbef934a565e9a18f1ec3714a9cc7746",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_venta_externa_detalle",
+      "signature": "private.agro_venta_externa_detalle(movimientos_inventario,private.ventas_externas)",
+      "sha256": "3c4150c61960c50a4ad01c0677176e2b06acf5a4c5873336e09719a4daf2642f",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "private",
+      "name": "agro_venta_externa_escribir",
+      "signature": "private.agro_venta_externa_escribir(uuid,uuid,numeric,text,date,numeric,numeric,text,text,bigint,text,boolean)",
+      "sha256": "2a94b47b6b9fd97ea51fafe54687c4bce59d776edf4f808250379f3ba00f70ed",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_ajustar_inventario_libre",
+      "signature": "public.agro_ajustar_inventario_libre(uuid,numeric,text,uuid)",
+      "sha256": "474bce32ca6b2ccf47a6000f15f65289d952514f223271755f82f6a188abc981",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_consultar_inventario",
+      "signature": "public.agro_consultar_inventario(uuid)",
+      "sha256": "36ba56e3febd85c3ea08575f7104da0b9249ff007dd9e56195b8b2cac91edcae",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_consultar_venta_externa",
+      "signature": "public.agro_consultar_venta_externa(uuid,bigint)",
+      "sha256": "3f963595972a6b4be66362aceb0b55ece0f4e39230b3ac359a7a613d27d53bd4",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_corregir_venta_externa",
+      "signature": "public.agro_corregir_venta_externa(uuid,bigint,numeric,text,boolean,uuid)",
+      "sha256": "c308cbf0864faf878e8a2f9b65af8a8b0f2b7efb3866322b72a6125d5b05b86c",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_listar_movimientos_inventario",
+      "signature": "public.agro_listar_movimientos_inventario(uuid,text[],timestamp with time zone,timestamp with time zone,bigint,integer)",
+      "sha256": "13241c901f3be741c0fcbe0f1b5e1b515510d8df3663a278dd7a61b9b5d39817",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_listar_movimientos_inventario_v2",
+      "signature": "public.agro_listar_movimientos_inventario_v2(uuid,text[],timestamp with time zone,timestamp with time zone,bigint,integer)",
+      "sha256": "09e884d8170d48d9d63cb5d29cb2e4fdb4e65e4fffe8596740b82ebeea633a9b",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_registrar_entrada_inventario",
+      "signature": "public.agro_registrar_entrada_inventario(uuid,numeric,text,uuid)",
+      "sha256": "9ada0ba3b7966d4f10ee7b58f9dcd41f3a4ce5da1ab4eebeebb42cf11ea3c174",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_registrar_perdida_inventario",
+      "signature": "public.agro_registrar_perdida_inventario(uuid,numeric,text,uuid)",
+      "sha256": "4d1e235ea52384d6501d75eba9ec9393bbdac0c7609dddd9f20a024677bc7085",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_registrar_venta_externa",
+      "signature": "public.agro_registrar_venta_externa(uuid,numeric,text,text,uuid,date,numeric,numeric,text)",
+      "sha256": "a160714371cb2215507600854ce8611e2b427b43442d3be9c7cc2d1283923653",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_verificar_movimiento_inventario",
+      "signature": "public.agro_verificar_movimiento_inventario(uuid,uuid,text,numeric,text)",
+      "sha256": "d1654477bc5b5c3fc8db47d1a1cd3f4cc3ee38b99f70e22b9ceb6d6f1b86dc8d",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    },
+    {
+      "schema": "public",
+      "name": "agro_verificar_venta_externa",
+      "signature": "public.agro_verificar_venta_externa(uuid,uuid,jsonb)",
+      "sha256": "616b9bda468d0ba0974156fb2b4bf3bbece96b1e742f92a8202a665399f39328",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ]
+    }
+  ],
+  "hash_normalization": "UTF-8 con saltos de linea LF para portabilidad Git"
+}

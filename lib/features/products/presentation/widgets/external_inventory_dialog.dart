@@ -5,6 +5,7 @@ import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/models/product_inventory.dart';
 import '../../data/models/product_inventory_history.dart';
 import '../../data/models/product_quantity.dart';
+import 'stock_balance_preview.dart';
 
 typedef ExternalInventoryDraft = (double, String, ExternalInventoryFields);
 
@@ -78,6 +79,9 @@ class _ExternalInventoryDialogState extends State<ExternalInventoryDialog> {
     }
     final original = widget.original;
     final correction = original != null;
+    final action = correction
+        ? InventoryAction.externalCorrection
+        : InventoryAction.externalSale;
     final stock = widget.stock.quantity;
     final unit = widget.stock.unit!;
     final remaining = original == null
@@ -100,7 +104,7 @@ class _ExternalInventoryDialogState extends State<ExternalInventoryDialog> {
     return AlertDialog(
       scrollable: true,
       title: Text(
-        correction ? 'Corregir venta externa' : 'Registrar venta externa',
+        correction ? 'Corregir venta externa' : action.label,
       ),
       content: Form(
         key: _form,
@@ -136,10 +140,7 @@ class _ExternalInventoryDialogState extends State<ExternalInventoryDialog> {
                       ? 'La cantidad supera lo pendiente de restituir.'
                       : 'La cantidad supera el stock libre.';
                 }
-                if (correction && stock + quantity > ProductQuantity.maximum) {
-                  return 'El saldo resultante supera el máximo permitido.';
-                }
-                return null;
+                return widget.stock.balanceError(action, quantity);
               },
             ),
             if (!correction) ...[
@@ -201,10 +202,11 @@ class _ExternalInventoryDialogState extends State<ExternalInventoryDialog> {
               maxLength: 500,
               validator: correction ? InventoryMovement.validateReason : null,
             ),
-            if (validInput &&
-                (correction ? quantity <= remaining : quantity <= stock))
-              Text(
-                'Saldo estimado: ${amount(correction ? stock + quantity : stock - quantity)}',
+            if (validInput && (!correction || quantity <= remaining))
+              StockBalancePreview(
+                stock: widget.stock,
+                action: action,
+                quantity: quantity,
               ),
             if (correction)
               FormField<bool>(

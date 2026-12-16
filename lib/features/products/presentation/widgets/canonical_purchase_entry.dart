@@ -16,10 +16,12 @@ class CanonicalPurchaseEntry extends StatefulWidget {
     required this.account,
     required this.productId,
     this.product,
+    this.allowNew = true,
   });
   final String account;
   final String productId;
   final AgriculturalProduct? product;
+  final bool allowNew;
 
   @override
   State<CanonicalPurchaseEntry> createState() => _CanonicalPurchaseEntryState();
@@ -41,7 +43,8 @@ class _CanonicalPurchaseEntryState extends State<CanonicalPurchaseEntry> {
       String? quantity;
       String? price;
       if (!recover) {
-        if (product == null ||
+        if (!widget.allowNew ||
+            product == null ||
             !product.isDirectSale ||
             !canRequestDirectPurchase(product, widget.account)) {
           return;
@@ -101,6 +104,7 @@ class _CanonicalPurchaseEntryState extends State<CanonicalPurchaseEntry> {
       final product = widget.product;
       if (snapshot.connectionState != ConnectionState.done ||
           snapshot.hasError ||
+          !widget.allowNew ||
           product == null ||
           !product.isDirectSale ||
           !canRequestDirectPurchase(product, widget.account)) {

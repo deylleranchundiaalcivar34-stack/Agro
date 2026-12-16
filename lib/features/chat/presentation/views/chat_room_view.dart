@@ -5,8 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/permission_notice.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/network/agro_image_source.dart';
+import '../../../../core/widgets/agro_page_app_bar.dart';
+import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../profile/data/models/public_contact_profile.dart';
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
@@ -18,10 +23,7 @@ import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/canonical_purchases_repository.dart';
 import '../../data/repositories/contact_requests_repository.dart';
 import '../../data/repositories/chat_typing_service.dart';
-import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../utils/chat_timestamp_formatter.dart';
-import '../../../products/data/models/direct_purchase.dart';
-import '../widgets/commercial_chat_panel.dart';
 import '../widgets/chat_contact_dialog.dart';
 import '../widgets/conversation_request_card.dart';
 import '../widgets/canonical_purchase_card.dart';
@@ -33,13 +35,19 @@ class ChatRoomView extends StatefulWidget {
     super.key,
     required this.roomId,
     this.requestId,
+    this.purchaseId,
+    this.negotiationId,
     this.repository,
     this.readOnly = false,
+    this.standalone = false,
   });
   final String roomId;
   final String? requestId;
+  final String? purchaseId;
+  final String? negotiationId;
   final ChatRepository? repository;
   final bool readOnly;
+  final bool standalone;
 
   @override
   State<ChatRoomView> createState() => _ChatRoomViewState();
@@ -119,9 +127,12 @@ class _ChatRoomViewState extends State<ChatRoomView>
       _draft.clear();
       _draftFocus.unfocus();
       _start();
-    } else if (oldWidget.requestId != widget.requestId) {
+    } else if (oldWidget.requestId != widget.requestId ||
+        oldWidget.purchaseId != widget.purchaseId ||
+        oldWidget.negotiationId != widget.negotiationId) {
       _shownNotice = null;
       _focusRequestNotice();
+      _focusPurchaseNotice();
     }
   }
 
@@ -211,6 +222,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
                   _purchases = purchases;
                   _purchasesFailed = false;
                 });
+                _focusPurchaseNotice();
               },
               onError: (Object _) {
                 if (mounted && generation == _generation) {
@@ -389,7 +401,11 @@ class _ChatRoomViewState extends State<ChatRoomView>
   }
 
   Future<void> _attachImage() async {
-    if (!_canWrite || _sendingImage) return;
+    if (!_canWrite || _sendingImage || _chat == null) return;
+    if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
+      showPermissionNotice(context, addPhotoPermissionMessage);
+      return;
+    }
     final generation = _generation;
     try {
       final image = await _imagePicker.pickImage(
@@ -505,8 +521,9 @@ class _ChatRoomViewState extends State<ChatRoomView>
   }
 
   void _markLatestIncomingRead() {
-    if (widget.readOnly) return;
-    if (!_isAppResumed || !_isNearLatest || _chat == null) return;
+    if (widget.readOnly || !_isAppResumed || !_isNearLatest || _chat == null) {
+      return;
+    }
     final currentUserId = _repository.currentUserId;
     if (_chat!.unified != null) {
       for (final entry in latestIncomingByThread(
@@ -592,12 +609,24 @@ class _ChatRoomViewState extends State<ChatRoomView>
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.background,
+    // Fuera del shell, el chat ofrece su propio regreso y acceso al contacto.
+    appBar: widget.standalone
+        ? AgroPageAppBar(
+            title: 'Conversación',
+            actions: [
+              if (_chat != null)
+                IconButton(
+                  tooltip: 'Información del contacto',
+                  onPressed: _showContactDetails,
+                  icon: const Icon(Icons.info_outline),
+                ),
+            ],
+          )
+        : null,
     body: SafeArea(
       top: false,
       child: Column(
         children: [
-          if (commercialNegotiationEnabled && !widget.readOnly && _chat != null)
-            CommercialChatButton(chat: _chat!),
           Expanded(
             child: Stack(
               children: [
@@ -975,6 +1004,39 @@ class _ChatRoomViewState extends State<ChatRoomView>
     }
   }
 
+  void _focusPurchaseNotice() {
+    final id = widget.purchaseId;
+    if (id == null || _shownNotice == id) return;
+    final purchase = _purchases.where((item) => item.deal.id == id).firstOrNull;
+    if (purchase == null) return;
+    _shownNotice = id;
+    final generation = _generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _generation || widget.purchaseId != id) {
+        return;
+      }
+      unawaited(
+        showModalBottomSheet<void>(
+          context: context,
+          useSafeArea: true,
+          isScrollControlled: true,
+          builder: (sheet) => SingleChildScrollView(
+            child: CanonicalPurchaseCard(
+              purchase: purchase,
+              account: _repository.currentUserId,
+              onAction: widget.readOnly
+                  ? null
+                  : (action) {
+                      Navigator.of(sheet).pop();
+                      unawaited(_respondToPurchase(purchase, action));
+                    },
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
   // Los enlaces a solicitudes abren la tarjeta exacta, incluso fuera de pantalla.
   void _focusRequestNotice() {
     final id = widget.requestId;
@@ -995,6 +1057,14 @@ class _ChatRoomViewState extends State<ChatRoomView>
           builder: (sheet) => SingleChildScrollView(
             child: ConversationRequestCard(
               request: request,
+              commercialDetails: neg01Enabled && request.isAccepted
+                  ? UnifiedNegotiationDetails(
+                      request: request,
+                      account: _repository.currentUserId,
+                      readOnly: widget.readOnly,
+                      negotiationId: widget.negotiationId,
+                    )
+                  : null,
               onRespond:
                   !widget.readOnly &&
                       request.canRespond(_repository.currentUserId)
@@ -1221,6 +1291,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
               child: CachedNetworkImage(
                 imageUrl: url,
                 fit: BoxFit.contain,
+                memCacheWidth: 2048,
                 placeholder: (_, _) => const Center(
                   child: CircularProgressIndicator(color: AppColors.surface),
                 ),
@@ -1325,7 +1396,17 @@ class _MessageImage extends StatelessWidget {
                   ),
                 )
               : CachedNetworkImage(
-                  imageUrl: imageUrl!,
+                  imageUrl: AgroImageSource.thumbnail(
+                    imageUrl!,
+                    AgroImageSource.pixels(
+                      width,
+                      MediaQuery.devicePixelRatioOf(context),
+                    ),
+                  ),
+                  memCacheWidth: AgroImageSource.pixels(
+                    width,
+                    MediaQuery.devicePixelRatioOf(context),
+                  ),
                   fit: BoxFit.cover,
                   placeholder: (_, _) => const ColoredBox(
                     color: AppColors.surfaceVariant,

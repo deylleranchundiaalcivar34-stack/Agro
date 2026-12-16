@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: marco transparente de 288dp; logo de 112dp como en Flutter. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="288dp" android:height="288dp" android:drawable="@android:color/transparent" />
+    <item android:width="112dp" android:height="112dp" android:gravity="center" android:drawable="@drawable/logotipo_arranque" />
+</layer-list>

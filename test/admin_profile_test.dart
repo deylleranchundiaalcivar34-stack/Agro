@@ -56,11 +56,11 @@ class _ProfileService extends SupabaseService {
       );
     }
 
-    if (resource == 'agro_cambiar_tipo_propio') {
-      final args = jsonDecode(request.body) as Map<String, dynamic>;
-      role = args['p_tipo'] as String;
+    if (write &&
+        (resource == 'usuarios' ||
+            resource == 'agro_admin_actualizar_mi_perfil')) {
+      await pendingSave?.future;
     }
-    if (resource == 'usuarios' && write) await pendingSave?.future;
     final row = <String, dynamic>{
       'id_usuario': 'cuenta-sintetica',
       'nombres': 'Nombre',
@@ -73,7 +73,12 @@ class _ProfileService extends SupabaseService {
     };
     final Object payload = switch (resource) {
       'usuarios' => write ? row : [row],
-      'agro_cambiar_tipo_propio' => row,
+      'agro_admin_actualizar_mi_perfil' => {
+        ...row,
+        'nombres': (jsonDecode(request.body) as Map)['p_nombres'],
+        'apellidos': (jsonDecode(request.body) as Map)['p_apellidos'],
+        'avatar_url': (jsonDecode(request.body) as Map)['p_avatar_url'],
+      },
       'perfiles_contacto_privados' => [],
       'perfiles_contacto_publicos' =>
         write ? jsonDecode(request.body) as Object : [],
@@ -151,7 +156,7 @@ void main() {
       ))!;
       auth.switchAdminMode(mode);
       await showProfile(tester, auth, service);
-      expect(find.text('Tipo de cuenta: Administrador'), findsOneWidget);
+      expect(find.text('Rol asignado'), findsOneWidget);
       expect(find.byType(DropdownButtonFormField<UserRole>), findsNothing);
 
       final names = find.widgetWithText(TextFormField, 'Nombres');
@@ -167,25 +172,25 @@ void main() {
       expect(auth.adminMode, mode);
       expect(auth.currentUser, same(service.user));
       expect(auth.isAuthenticated, isTrue);
-      expect(service.writes.first.method, 'PATCH');
+      final request = service.writes.single;
+      expect(request.method, 'POST');
       expect(
-        service.writes.first.url.queryParameters['id_usuario'],
-        'eq.cuenta-sintetica',
+        request.url.path,
+        endsWith('/rpc/agro_admin_actualizar_mi_perfil'),
       );
-      expect(jsonDecode(service.writes.first.body), {
-        'nombres': 'Nombre nuevo',
-        'apellidos': 'Apellido',
-        'nombre_empresa': 'Finca',
+      expect(jsonDecode(request.body), {
+        'p_nombres': 'Nombre nuevo',
+        'p_apellidos': 'Apellido',
+        'p_avatar_url': null,
       });
-      expect(service.writes, hasLength(3));
       expect(await auth.updateUserRole(UserRole.buyer), isFalse);
-      expect(service.writes, hasLength(3));
+      expect(service.writes, hasLength(1));
     });
   }
 
   for (final role in [UserRole.buyer, UserRole.producer]) {
     test(
-      'el perfil ${role.name} guarda y usa la RPC para cambiar de tipo',
+      'el perfil ${role.name} guarda sus datos y conserva el rol sin solicitar un cambio',
       () async {
         final (auth, service) = await session(role.value);
         expect(
@@ -204,11 +209,10 @@ void main() {
         final destination = role == UserRole.buyer
             ? UserRole.producer
             : UserRole.buyer;
-        expect(await auth.updateUserRole(destination), isTrue);
-        final request = service.writes.last;
-        expect(request.url.path, endsWith('/rpc/agro_cambiar_tipo_propio'));
-        expect(jsonDecode(request.body), {'p_tipo': destination.value});
-        expect(auth.selectedRole, destination);
+        expect(await auth.updateUserRole(role), isTrue);
+        expect(await auth.updateUserRole(destination), isFalse);
+        expect(service.writes, hasLength(1));
+        expect(auth.selectedRole, role);
         expect(auth.isAuthenticated, isTrue);
       },
     );
@@ -224,10 +228,10 @@ void main() {
       admin.switchAdminMode(AdminNavigationMode.producer);
       adminService.deny = true;
       expect(
-        await admin.updateProfileData(
+        await admin.updateAdminProfileData(
           firstName: 'Nuevo',
           lastName: 'Apellido',
-          companyName: '',
+          avatarUrl: null,
         ),
         isFalse,
       );
@@ -238,7 +242,8 @@ void main() {
       final (buyer, buyerService) = await session('buyer');
       buyerService.deny = true;
       expect(await buyer.updateUserRole(UserRole.producer), isFalse);
-      expect(buyer.errorMessage, contains('no tiene permiso'));
+      expect(buyer.errorMessage, contains('no está disponible'));
+      expect(buyerService.writes, isEmpty);
       expect(buyer.selectedRole, UserRole.buyer);
       expect(buyer.isAuthenticated, isTrue);
     },
@@ -249,10 +254,10 @@ void main() {
     () async {
       final (auth, service) = await session('admin', enableAdminEditing: true);
       service.pendingSave = Completer<void>();
-      final saving = auth.updateProfileData(
+      final saving = auth.updateAdminProfileData(
         firstName: 'Nuevo',
         lastName: 'Apellido',
-        companyName: '',
+        avatarUrl: null,
       );
       service.user = null;
       service.events.add(const AuthState(AuthChangeEvent.signedOut, null));

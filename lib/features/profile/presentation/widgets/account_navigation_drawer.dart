@@ -13,6 +13,19 @@ import 'public_profile_avatar.dart';
 class AccountNavigationDrawer extends StatelessWidget {
   const AccountNavigationDrawer({super.key});
 
+  static void open(BuildContext context) {
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      transitionDuration: Duration.zero,
+      pageBuilder: (_, _, _) => const Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: AccountNavigationDrawer(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
@@ -120,9 +133,9 @@ class AccountNavigationDrawer extends StatelessWidget {
                                   onSelected: (selected) {
                                     if (!selected) return;
                                     final router = GoRouter.of(context);
-                                    final scaffold = Scaffold.of(context);
+                                    final navigator = Navigator.of(context);
+                                    navigator.pop();
                                     if (!auth.switchAdminMode(mode)) return;
-                                    scaffold.closeEndDrawer();
                                     router.go(
                                       mode == AdminNavigationMode.administrator
                                           ? AppRoutes.adminHome
@@ -135,6 +148,24 @@ class AccountNavigationDrawer extends StatelessWidget {
                         ],
                       ),
                     ),
+                  if (auth.isVerifiedAdministrator &&
+                      !auth.isAdminProducerMode) ...[
+                    _sectionLabel(context, 'SUPERVISIÓN'),
+                    _destination(
+                      context,
+                      icon: Icons.preview_outlined,
+                      label: 'Vista previa del productor',
+                      route: AppRoutes.adminProducerPreview,
+                    ),
+                    _sectionLabel(context, 'ADMINISTRACIÓN'),
+                    _destination(
+                      context,
+                      icon: Icons.file_download_outlined,
+                      label: 'Reportes y exportación',
+                      route: AppRoutes.adminReports,
+                    ),
+                    const Divider(indent: 20, endIndent: 20),
+                  ],
                   _sectionLabel(context, 'CUENTA'),
                   if (isMarketplaceUser) ...[
                     _destination(
@@ -150,12 +181,6 @@ class AccountNavigationDrawer extends StatelessWidget {
                       route: AppRoutes.profileFavorites,
                     ),
                   ],
-                  _destination(
-                    context,
-                    icon: Icons.notifications_none_rounded,
-                    label: 'Notificaciones',
-                    route: AppRoutes.profileNotifications,
-                  ),
                   _destination(
                     context,
                     icon: Icons.shield_outlined,
@@ -202,7 +227,7 @@ class AccountNavigationDrawer extends StatelessWidget {
               child: ListTile(
                 minLeadingWidth: 24,
                 leading: const Icon(Icons.logout_rounded),
-                title: const Text('Cerrar sesion'),
+                title: const Text('Cerrar sesión'),
                 textColor: AppColors.error,
                 iconColor: AppColors.error,
                 shape: RoundedRectangleBorder(
@@ -234,6 +259,16 @@ class AccountNavigationDrawer extends StatelessWidget {
     required IconData icon,
     required String label,
     required String route,
+  }) => _menuItem(
+    icon: icon,
+    label: label,
+    onTap: () => _openDestination(context, route),
+  );
+
+  Widget _menuItem({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
   }) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 10),
     child: ListTile(
@@ -241,14 +276,15 @@ class AccountNavigationDrawer extends StatelessWidget {
       leading: Icon(icon, color: AppColors.textSecondary),
       title: Text(label),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      onTap: () => _openDestination(context, route),
+      onTap: onTap,
     ),
   );
 }
 
 void _openDestination(BuildContext context, String route) {
+  final router = GoRouter.of(context);
   Navigator.of(context).pop();
-  context.push(route);
+  router.push(route);
 }
 
 Future<void> confirmSignOut(BuildContext context) async {

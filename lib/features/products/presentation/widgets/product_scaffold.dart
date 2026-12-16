@@ -106,16 +106,24 @@ class ProductScaffold extends StatelessWidget {
               ),
         bottomNavigationBar: bottomNavigationBar == null
             ? null
-            : Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.viewInsetsOf(context).bottom,
-                ),
-                child: constrained(bottomNavigationBar!),
-              ),
+            : _ProductBottomActions(child: constrained(bottomNavigationBar!)),
         floatingActionButton: floatingActionButton,
       ),
     );
   }
+}
+
+// Listen to the keyboard here so its animation doesn't recreate the theme.
+class _ProductBottomActions extends StatelessWidget {
+  const _ProductBottomActions({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: SafeArea(top: false, child: child),
+  );
 }
 
 /// Presenta el titulo y la descripcion de una seccion de productos.

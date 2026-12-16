@@ -82,7 +82,10 @@ void main() {
         contains('fotografias_producto(id_fotografia,url_fotografia)'),
       );
       expect(r.url.queryParameters['estado_publicacion'], 'eq.true');
-      expect(r.url.queryParameters['order'], 'created_at.desc.nullslast');
+      expect(
+        r.url.queryParameters['order'],
+        'created_at.desc.nullslast,id_producto.desc.nullslast',
+      );
       if (select.contains('unidad_medida')) return missingUnit(r);
       return http.Response(jsonEncode([row]), 200, request: r);
     });

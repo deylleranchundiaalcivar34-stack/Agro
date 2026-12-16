@@ -1,10 +1,12 @@
 # Agro+ · Inventario · Matriz manual Android
 
+**Referencia histórica de la etapa 02.4.** Para HAB-06.2 rige la [matriz de activación de inventario](hab062_activacion_inventario.md). El arranque vigente usa definiciones de compilación y el corte automático ya está instalado. Los casos AND-05 a AND-10 sirven como referencia de interrupciones y almacenamiento. El alcance de la regresión 14/14 no permite dar esos casos por aprobados sin evidencia individual.
+
 ## Preparación
 
 Ejecutar después de aprobar la instalación QA y disponer de productos sintéticos incorporados. Registrar dispositivo, fabricante, nivel API, versión del APK, revisión base y referencia QA. Usar un dispositivo físico con Android 12 o posterior y otro con Android 11 o anterior, o documentar la cobertura que falte. Registrar el cliente anterior acordado y el candidato 02.4, con una variante futura que habilite la UI mediante `AGRO_INVENTORY_ENABLED` exclusivamente en QA autorizado. Mantener la compilación ordinaria con la bandera apagada.
 
-El arranque actual lee `SUPABASE_URL` y `SUPABASE_ANON_KEY` con dotenv y el manifiesto de activos incluye `.env`. La compilación normal queda bloqueada por la restricción de no acceder ni empaquetar ese archivo. Antes de construir, preparar fuera de este árbol una variante QA aprobada que inyecte únicamente los valores sintéticos y retire ese activo de su empaquetado. Usar fuentes seleccionadas sin copiar la carpeta completa ni acceder al archivo original. Verificar configuración de destino, lista de activos y huella de ambos APK. Si no existe una variante segura del cliente anterior, registrar el caso pendiente.
+En la etapa 02.4 el arranque dependía de dotenv. Esa limitación se resolvió en INT-05.1. En HAB-06.2 verificar el destino y los indicadores efectivos de la compilación sin exponer credenciales. Si no existe una variante segura del cliente anterior, registrar el caso pendiente.
 
 Ruta principal: **Mis publicaciones → Detalle → Inventario → Historial**. Preparar dos productos de A y uno de B para aislamiento, más fixtures de preventa, venta directa, canales alternativos y orgánico. Para cada caso registrar estado inicial y final, fase, saldo, conteo de asientos y resultado del recibo QA cuando aplique.
 

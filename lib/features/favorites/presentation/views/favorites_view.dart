@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -97,18 +96,12 @@ class FavoritesView extends StatelessWidget {
                         itemBuilder: (context, index) {
                           final product = active[index].product!;
                           return ProductCard(
-                                product: product,
-                                imageHeight: imageHeight,
-                                onTap: () => context.go(
-                                  '${AppRoutes.products}/${product.id}',
-                                ),
-                              )
-                              .animate()
-                              .fadeIn(
-                                duration: 240.ms,
-                                delay: Duration(milliseconds: index * 35),
-                              )
-                              .slideY(begin: .035, end: 0, duration: 240.ms);
+                            product: product,
+                            imageHeight: imageHeight,
+                            onTap: () => context.go(
+                              '${AppRoutes.products}/${product.id}',
+                            ),
+                          );
                         },
                       ),
                     );
@@ -270,7 +263,7 @@ class _EmptyFavorites extends StatelessWidget {
             label: const Text('Explorar productos'),
           ),
         ],
-      ).animate().fadeIn(duration: 260.ms).slideY(begin: .04, end: 0),
+      ),
     ),
   );
 }

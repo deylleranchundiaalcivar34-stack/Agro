@@ -1,3 +1,4 @@
+import '../../../../core/network/marketplace_revision.dart';
 import '../../../../core/network/supabase_service.dart';
 
 /// Invoca las RPC de categorías con la sesión autenticada.
@@ -19,6 +20,7 @@ class AdminCategoriesService {
       id == null ? 'agro_admin_crear_categoria' : 'agro_admin_editar_categoria',
       params: {'p_nombre': name, 'p_id_categoria': ?id},
     );
+    MarketplaceRevision.invalidateReferences();
   }
 
   // El servidor comprueba las dependencias antes de eliminar.
@@ -27,5 +29,6 @@ class AdminCategoriesService {
       'agro_admin_eliminar_categoria',
       params: {'p_id_categoria': id},
     );
+    MarketplaceRevision.invalidateReferences();
   }
 }

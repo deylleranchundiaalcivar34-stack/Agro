@@ -63,9 +63,7 @@ class _Rule extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => AnimatedContainer(
-    duration: const Duration(milliseconds: 180),
-    curve: Curves.easeOut,
+  Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(top: 6),
     child: Row(
       children: [
@@ -75,11 +73,13 @@ class _Rule extends StatelessWidget {
           color: done ? AppColors.primary : AppColors.textSecondary,
         ),
         const SizedBox(width: 8),
-        Text(
-          text,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: done ? AppColors.primaryDark : AppColors.textSecondary,
-            fontWeight: done ? FontWeight.w700 : FontWeight.w400,
+        Expanded(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: done ? AppColors.primaryDark : AppColors.textSecondary,
+              fontWeight: done ? FontWeight.w700 : FontWeight.w400,
+            ),
           ),
         ),
       ],

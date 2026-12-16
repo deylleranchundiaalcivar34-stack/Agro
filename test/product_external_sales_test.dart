@@ -287,7 +287,7 @@ void main() {
         ),
         false,
       );
-      expect(model.error, contains('stock libre'));
+      expect(model.error, contains('saldo libre'));
       expect(
         await model.submit(
           InventoryAction.externalSale,
@@ -332,7 +332,19 @@ void main() {
   });
 
   test('banderas y fases bloquean el sondeo o la escritura externa', () async {
-    expect(externalSalesEnabled, false);
+    // Sin definición explícita se mantiene el valor seguro del APK anterior.
+    if (!const bool.hasEnvironment('AGRO_EXTERNAL_SALES_ENABLED')) {
+      expect(externalSalesEnabled, isFalse);
+    }
+    // El candidato debe poder utilizar V2 en una fase comercial habilitada.
+    final candidate = _model(
+      journal: MemoryInventoryJournal(),
+      enabled: inventoryEnabled && externalSalesEnabled,
+      move: (_, _) async => fail('Consultar la disponibilidad no escribe'),
+    );
+    addTearDown(candidate.dispose);
+    await candidate.load();
+    expect(candidate.canSellExternally, inventoryEnabled && externalSalesEnabled);
     for (final (enabled, phase) in [
       (false, 'Venta directa'),
       (true, 'Preventa'),
@@ -430,7 +442,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Registrar venta externa'));
+    await tester.tap(find.text('Registrar venta fuera de Agro+'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Cantidad vendida (kg)'),
@@ -441,6 +453,7 @@ void main() {
       '2,1234',
     );
     await tester.pumpAndSettle();
+    expect(find.text('Saldo disponible: 5 kg → 3,75 kg'), findsOneWidget);
     final channel = find.text('Canal de venta');
     await tester.ensureVisible(channel);
     await tester.tap(channel);
@@ -535,6 +548,8 @@ void main() {
     );
     expect(writes, 0);
     await tester.enterText(input, '0,75');
+    await tester.pump();
+    expect(find.text('Saldo disponible: 5 kg → 5,75 kg'), findsOneWidget);
     await tester.tap(find.text('Confirmar corrección'));
     await tester.pumpAndSettle();
     expect(find.text('Confirma la recuperación física.'), findsOneWidget);

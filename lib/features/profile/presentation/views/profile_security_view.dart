@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/analytics/usage_analytics_consent.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../auth/presentation/widgets/password_rules.dart';
 import '../../data/services/local_biometric_lock.dart';
+import '../widgets/device_permissions_section.dart';
 import '../widgets/profile_subpage.dart';
 
 /// Presenta las opciones de seguridad de la cuenta.
@@ -45,6 +47,16 @@ class _ProfileSecurityViewState extends State<ProfileSecurityView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         children: [
+          DevicePermissionsSection(
+            isAdministrator: auth.isVerifiedAdministrator,
+          ),
+          const UsageAnalyticsPrivacySection(),
+          const SizedBox(height: 24),
+          Text(
+            'Protección de la cuenta',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
           Card(
             color: AppColors.surface,
             elevation: 0,

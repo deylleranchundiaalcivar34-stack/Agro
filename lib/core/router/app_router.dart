@@ -1,3 +1,5 @@
+import 'auth_transition.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,7 +9,6 @@ import '../widgets/agro_page_app_bar.dart';
 import '../../features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../features/auth/presentation/views/login_view.dart';
 import '../../features/auth/presentation/views/register_view.dart';
-import '../../features/auth/presentation/views/profile_selection_view.dart';
 import '../../features/auth/presentation/views/forgot_password_view.dart';
 import '../../features/auth/presentation/views/reset_password_view.dart';
 import '../../features/auth/presentation/views/email_confirmed_view.dart';
@@ -33,9 +34,11 @@ import '../../features/profile/presentation/views/public_producer_profile_view.d
 import '../../features/splash/splash_view.dart';
 import '../../features/main/presentation/views/main_navigation_view.dart';
 import '../../features/admin/presentation/views/admin_dashboard_view.dart';
+import '../../features/admin/presentation/views/admin_producer_preview_view.dart';
 import '../../features/admin/presentation/views/admin_users_view.dart';
 import '../../features/admin/presentation/views/admin_products_view.dart';
-import '../../features/admin/presentation/views/admin_categories_view.dart';
+import '../../features/admin/presentation/views/admin_catalog_view.dart';
+import '../../features/admin/presentation/views/admin_reports_view.dart';
 import '../../features/admin/presentation/widgets/admin_navigation.dart';
 
 class AppRouter {
@@ -71,7 +74,8 @@ class AppRouter {
       if (!producerMode && marketRoute) return AppRoutes.adminHome;
       return null;
     }
-    if (role != UserRole.admin && adminRoute) return AppRoutes.home;
+    if (location == AppRoutes.profileSelection) return AppRoutes.home;
+    if (adminRoute) return AppRoutes.home;
     if (role != UserRole.producer &&
         (location == AppRoutes.publicLocation ||
             location == AppRoutes.producerRoutes ||
@@ -92,7 +96,7 @@ class AppRouter {
   AppRouter({required this.authViewModel, required this.initialLocation});
 
   String get _modeHome =>
-      authViewModel.selectedRole == UserRole.admin &&
+      authViewModel.isVerifiedAdministrator &&
           !authViewModel.isAdminProducerMode
       ? AppRoutes.adminHome
       : AppRoutes.home;
@@ -122,8 +126,13 @@ class AppRouter {
 
       // Separa las rutas del mercado de las administrativas por rol autenticado.
       if (isAuthenticated) {
+        final role = authViewModel.selectedRole;
+        final verifiedRole =
+            role == UserRole.admin && !authViewModel.isVerifiedAdministrator
+            ? UserRole.buyer
+            : role;
         final destination = roleRedirect(
-          authViewModel.selectedRole,
+          verifiedRole,
           state.uri,
           mode: authViewModel.adminMode,
         );
@@ -151,6 +160,21 @@ class AppRouter {
     refreshListenable: authViewModel,
 
     routes: [
+      GoRoute(
+        path: AppRoutes.adminProducerPreview,
+        builder: (_, _) => const AdminProducerPreviewView(),
+        routes: [
+          GoRoute(
+            path: 'productos/:id',
+            builder: (_, state) => AdminPreviewFrame(
+              child: ProductDetailView(
+                productId: state.pathParameters['id']!,
+                preview: true,
+              ),
+            ),
+          ),
+        ],
+      ),
       // Las cuatro secciones comparten cabecera, menú y barra administrativa.
       ShellRoute(
         builder: (context, state, child) =>
@@ -170,7 +194,11 @@ class AppRouter {
           ),
           GoRoute(
             path: AppRoutes.adminCategories,
-            builder: (_, _) => const AdminCategoriesView(),
+            builder: (_, _) => const AdminCatalogView(),
+          ),
+          GoRoute(
+            path: AppRoutes.adminReports,
+            builder: (_, _) => const AdminReportsView(),
           ),
         ],
       ),
@@ -189,9 +217,9 @@ class AppRouter {
 
       GoRoute(
         path: AppRoutes.login,
-        pageBuilder: (context, state) => _fadeTransition(
+        pageBuilder: (context, state) => authTransitionPage(
           context: context,
-          state: state,
+          key: state.pageKey,
           child: LoginView(
             adminOnly: state.uri.queryParameters['mode'] == 'admin',
           ),
@@ -199,33 +227,31 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.register,
-        pageBuilder: (context, state) => _slideTransition(
+        pageBuilder: (context, state) => authTransitionPage(
           context: context,
-          state: state,
+          key: state.pageKey,
           child: const RegisterView(),
         ),
       ),
       GoRoute(
         path: AppRoutes.profileSelection,
-        pageBuilder: (context, state) => _slideTransition(
-          context: context,
-          state: state,
-          child: const ProfileSelectionView(),
-        ),
+        // La elección del rol público pertenece al formulario de registro.
+        redirect: (_, _) =>
+            authViewModel.isAuthenticated ? _modeHome : AppRoutes.register,
       ),
       GoRoute(
         path: AppRoutes.forgotPassword,
-        pageBuilder: (context, state) => _slideTransition(
+        pageBuilder: (context, state) => authTransitionPage(
           context: context,
-          state: state,
+          key: state.pageKey,
           child: const ForgotPasswordView(),
         ),
       ),
       GoRoute(
         path: AppRoutes.resetPassword,
-        pageBuilder: (context, state) => _slideTransition(
+        pageBuilder: (context, state) => authTransitionPage(
           context: context,
-          state: state,
+          key: state.pageKey,
           child: const ResetPasswordView(),
         ),
       ),
@@ -292,6 +318,20 @@ class AppRouter {
           child: const ProfileOrdersView(),
         ),
       ),
+      // Mis pedidos ya está sobre el shell principal. Abre el chat en la
+      // raíz para conservar Atrás sin apilar otra página del mismo shell.
+      GoRoute(
+        path: AppRoutes.profileOrderChat,
+        pageBuilder: (context, state) => _slideTransition(
+          context: context,
+          state: state,
+          child: ChatRoomView(
+            roomId: state.pathParameters['roomId']!,
+            readOnly: authViewModel.isAdminProducerMode,
+            standalone: true,
+          ),
+        ),
+      ),
       GoRoute(
         path: AppRoutes.profileFavorites,
         pageBuilder: (context, state) => _accountTransition(
@@ -341,7 +381,7 @@ class AppRouter {
           );
         },
         navigatorContainerBuilder: (context, navigationShell, children) =>
-            AnimatedBranchContainer(
+            ModuleBranchContainer(
               navigationShell: navigationShell,
               children: children,
             ),
@@ -391,6 +431,9 @@ class AppRouter {
                                 )
                               : ProductEditView(
                                   productId: state.pathParameters['id']!,
+                                  informationOnly:
+                                      state.uri.queryParameters['information'] ==
+                                      '1',
                                   quantityOnly:
                                       state.uri.queryParameters['quantity'] ==
                                       '1',
@@ -448,6 +491,8 @@ class AppRouter {
                         roomId: state.pathParameters['roomId']!,
                         requestId: state.uri.queryParameters['solicitud'],
                         readOnly: authViewModel.isAdminProducerMode,
+                        purchaseId: state.uri.queryParameters['compra'],
+                        negotiationId: state.uri.queryParameters['negociacion'],
                       ),
                     ),
                   ),

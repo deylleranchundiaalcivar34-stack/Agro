@@ -4,6 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../chat/data/models/unified_chat.dart' show ped01Enabled;
+import '../../../chat/data/repositories/chat_orders_repository.dart';
 import '../../data/models/profile_order.dart';
 import '../../data/repositories/profile_orders_repository.dart';
 import '../widgets/profile_subpage.dart';
@@ -13,9 +14,10 @@ import 'package:provider/provider.dart';
 
 /// Presenta los pedidos de la cuenta.
 class ProfileOrdersView extends StatefulWidget {
-  const ProfileOrdersView({super.key, this.repository});
+  const ProfileOrdersView({super.key, this.repository, this.productId});
 
   final ProfileOrdersRepository? repository;
+  final String? productId;
 
   @override
   State<ProfileOrdersView> createState() => _ProfileOrdersViewState();
@@ -26,24 +28,44 @@ class _ProfileOrdersViewState extends State<ProfileOrdersView> {
   late final ProfileOrdersRepository _repository =
       widget.repository ??
       ProfileOrdersRepository(supabaseService: SupabaseService());
+  late final _cycles = ChatOrdersRepository(SupabaseService());
   List<ProfileOrder> _orders = const [];
   bool _loading = true;
   String? _error;
+  String? _productOwner;
+
+  bool _canReadProductOrders(AuthViewModel auth) =>
+      _productOwner != null &&
+      auth.currentUser?.id == _productOwner &&
+      auth.selectedRole == UserRole.producer &&
+      !auth.isAdminProducerMode;
 
   @override
   void initState() {
     super.initState();
-    if (!ped01Enabled) _load();
+    if (widget.productId != null) {
+      _productOwner = context.read<AuthViewModel>().currentUser?.id;
+      _load();
+    } else if (!ped01Enabled) {
+      _load();
+    }
   }
 
   Future<void> _load() async {
+    final auth = context.read<AuthViewModel>();
+    final productId = widget.productId;
+    if (productId != null && !_canReadProductOrders(auth)) return;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final orders = await _repository.listMine();
-      if (!mounted) return;
+      final orders = productId == null
+          ? await _repository.listMine()
+          : await _repository.listForProduct(_productOwner!, productId);
+      if (!mounted || (productId != null && !_canReadProductOrders(auth))) {
+        return;
+      }
       setState(() {
         _orders = orders;
         _loading = false;
@@ -62,23 +84,34 @@ class _ProfileOrdersViewState extends State<ProfileOrdersView> {
     final auth = context.watch<AuthViewModel>();
     final userId = auth.currentUser?.id;
     // El indicador conserva la pantalla histórica mientras el nuevo contrato está cerrado.
-    if (ped01Enabled && userId != null) {
+    if (widget.productId == null && ped01Enabled && userId != null) {
       final canSell = auth.selectedRole == UserRole.producer;
       return CanonicalProfileOrdersView(
         key: ValueKey((userId, canSell)),
         account: userId,
         canSell: canSell,
         repository: _repository,
+        ordersRepository: widget.repository == null ? _cycles : null,
       );
     }
-    if (ped01Enabled) {
+    if (widget.productId != null && !_canReadProductOrders(auth)) {
+      return const ProfileSubpage(
+        title: 'Pedidos asociados',
+        child: Center(
+          child: Text(
+            'Solo el productor titular puede consultar estos pedidos.',
+          ),
+        ),
+      );
+    }
+    if (widget.productId == null && ped01Enabled) {
       return const ProfileSubpage(
         title: 'Mis pedidos',
         child: Center(child: Text('Inicia sesión para consultar tus pedidos.')),
       );
     }
     return ProfileSubpage(
-      title: 'Mis pedidos',
+      title: widget.productId == null ? 'Mis pedidos' : 'Pedidos asociados',
       actions: [
         IconButton(
           tooltip: 'Actualizar pedidos',
@@ -96,9 +129,11 @@ class _ProfileOrdersViewState extends State<ProfileOrdersView> {
               onPressed: _load,
             )
           : _orders.isEmpty
-          ? const _StateMessage(
+          ? _StateMessage(
               icon: Icons.receipt_long_outlined,
-              message: 'Todavia no tienes pedidos registrados.',
+              message: widget.productId == null
+                  ? 'Todavia no tienes pedidos registrados.'
+                  : 'Este producto todavía no tiene pedidos registrados.',
             )
           : RefreshIndicator(
               onRefresh: _load,

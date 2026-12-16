@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -373,9 +372,7 @@ class _PhaseTransitionFormState extends State<_PhaseTransitionForm> {
               Flexible(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
-                  child: MediaQuery.disableAnimationsOf(context)
-                      ? form
-                      : form.animate().fadeIn(duration: 250.ms),
+                  child: form,
                 ),
               ),
             ],

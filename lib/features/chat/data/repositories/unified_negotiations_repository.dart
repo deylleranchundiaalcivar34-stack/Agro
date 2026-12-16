@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/network/marketplace_revision.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../products/data/models/direct_purchase.dart';
 import 'chat_realtime.dart';
+import 'commercial_push.dart';
 
 class UnifiedNegotiationsSnapshot {
   UnifiedNegotiationsSnapshot.fromMap(Map<String, dynamic> row)
@@ -25,9 +29,11 @@ class UnifiedNegotiationsSnapshot {
 
 /// Lee por solicitud y reintenta la misma operación con la misma clave.
 class UnifiedNegotiationsRepository {
-  UnifiedNegotiationsRepository(this.service);
+  UnifiedNegotiationsRepository(this.service, {SharedPreferencesAsync? storage})
+    : _storage = storage ?? SharedPreferencesAsync();
 
   final SupabaseService service;
+  final SharedPreferencesAsync _storage;
 
   Stream<UnifiedNegotiationsSnapshot> watch(String account, String requestId) =>
       liveChatSnapshots(
@@ -56,27 +62,96 @@ class UnifiedNegotiationsRepository {
     }
   }
 
+  static final _sending = <String>{};
+
+  String _slot(String account, String request) =>
+      'agro.neg01.operation.$account.$request';
+
+  /// Recupera solo datos del diario de la solicitud y sesión actuales.
+  Future<Map<String, Object?>?> pending(String account, String request) async {
+    _requireAccount(account);
+    final raw = await _storage.getString(
+      _slot(account, request),
+    );
+    _requireAccount(account);
+    if (raw == null) return null;
+    final record = jsonDecode(raw) as Map<String, dynamic>;
+    final args = Map<String, Object?>.from(record['args'] as Map);
+    if (args['p_solicitud'] != request || record['key'] is! String) {
+      throw const FormatException('Intento de negociación inválido.');
+    }
+    return args;
+  }
+
   Future<void> send(String account, Map<String, Object?> arguments) async {
     _requireAccount(account);
-    // Conserva solo la clave local; las condiciones privadas permanecen en el servidor.
-    final storage = SharedPreferencesAsync();
-    final digest = const Uuid().v5(
-      Namespace.url.value,
-      jsonEncode([account, arguments]),
-    );
-    final key = 'agro.neg01.pending.$digest';
-    final recorded = await storage.getString(key);
-    final attempt = recorded ?? const Uuid().v4();
-    if (recorded == null) await storage.setString(key, attempt);
-    _requireAccount(account);
-    await service.client.rpc(
-      'neg01_operar',
-      params: {...arguments, 'p_clave': attempt},
-    );
+    final request = arguments['p_solicitud'] as String;
+    final slot = _slot(account, request);
+    if (!_sending.add(slot)) {
+      throw StateError('Ya se está procesando la propuesta.');
+    }
+    final storage = _storage;
+    var firstAttempt = false;
     try {
-      await storage.remove(key);
-    } on Exception {
-      // Si falla la limpieza, conservar la clave es más seguro que duplicar el envío.
+      // Si ya existía la huella de una versión anterior, conserva su clave.
+      final digest = const Uuid().v5(
+        Namespace.url.value,
+        jsonEncode([account, arguments]),
+      );
+      final previousKey = 'agro.neg01.pending.$digest';
+      final raw = await storage.getString(slot);
+      final saved = raw == null
+          ? null
+          : jsonDecode(raw) as Map<String, dynamic>;
+      if (saved != null && jsonEncode(saved['args']) != jsonEncode(arguments)) {
+        throw StateError('Recupera la propuesta pendiente antes de continuar.');
+      }
+      final attempt =
+          saved?['key'] as String? ??
+          await storage.getString(previousKey) ??
+          const Uuid().v4();
+      _requireAccount(account);
+      if (saved == null) {
+        await storage.setString(
+          slot,
+          jsonEncode({'key': attempt, 'args': arguments}),
+        );
+        firstAttempt = true;
+      }
+      _requireAccount(account);
+      await service.client.rpc(
+        'neg01_operar',
+        params: {...arguments, 'p_clave': attempt},
+      );
+      MarketplaceRevision.invalidate();
+      unawaited(sendCommercialPush(service, account, 'negotiation', attempt));
+      try {
+        await storage.remove(previousKey);
+        await storage.remove(slot);
+      } on Exception {
+        // Conserva el intento si la limpieza falla.
+      }
+    } on PostgrestException catch (e) {
+      // Una denegación al verificar un intento previo no demuestra que nunca se confirmó.
+      if (firstAttempt &&
+          const {
+            'PGRST202',
+            '42883',
+            '42501',
+            'P0001',
+            '23514',
+            '22023',
+            '23505',
+          }.contains(e.code)) {
+        try {
+          await storage.remove(slot);
+        } on Exception {
+          // Conserva el intento si la limpieza falla.
+        }
+      }
+      rethrow;
+    } finally {
+      _sending.remove(slot);
     }
   }
 }

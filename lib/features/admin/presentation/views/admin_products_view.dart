@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/widgets/agro_select_field.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../data/repositories/admin_products_repository.dart';
 import '../../data/services/admin_products_service.dart';
 import '../viewmodels/admin_products_viewmodel.dart';
@@ -61,7 +63,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Publicaciones registradas',
+            'Publicaciones comerciales',
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 12),
@@ -105,22 +107,16 @@ class _AdminProductsViewState extends State<AdminProductsView> {
             },
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
+          AgroSelectField<int>(
             initialValue: model.category,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Categoría',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              const DropdownMenuItem<int>(value: null, child: Text('Todas')),
-              for (final c in page?.categories ?? <Map<String, dynamic>>[])
-                DropdownMenuItem<int>(
-                  value: (c['id'] as num).toInt(),
-                  child: Text(
-                    c['nombre'] as String,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+            decoration: const InputDecoration(labelText: 'Categoría'),
+            options: [
+              const AgroSelectOption(null, 'Todas'),
+              for (final category
+                  in page?.categories ?? <Map<String, dynamic>>[])
+                AgroSelectOption(
+                  (category['id'] as num).toInt(),
+                  category['nombre'] as String,
                 ),
             ],
             onChanged: (value) {
@@ -129,20 +125,13 @@ class _AdminProductsViewState extends State<AdminProductsView> {
             },
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
+          AgroSelectField<String>(
             initialValue: model.phase,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Fase comercial',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              const DropdownMenuItem<String>(value: null, child: Text('Todas')),
+            decoration: const InputDecoration(labelText: 'Fase comercial'),
+            options: [
+              const AgroSelectOption(null, 'Todas'),
               for (final phase in AdminProductsViewModel.phases)
-                DropdownMenuItem(
-                  value: phase,
-                  child: Text(phase, overflow: TextOverflow.ellipsis),
-                ),
+                AgroSelectOption(phase, phase),
             ],
             onChanged: (value) {
               model.phase = value;
@@ -150,21 +139,19 @@ class _AdminProductsViewState extends State<AdminProductsView> {
             },
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
+          AgroSelectField<String>(
             initialValue: model.visible == null
                 ? 'all'
                 : model.visible!
                 ? 'yes'
                 : 'no',
-            isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Visibilidad comercial',
-              border: OutlineInputBorder(),
             ),
-            items: const [
-              DropdownMenuItem(value: 'all', child: Text('Todas')),
-              DropdownMenuItem(value: 'yes', child: Text('Visible')),
-              DropdownMenuItem(value: 'no', child: Text('Oculto')),
+            options: const [
+              AgroSelectOption('all', 'Todas'),
+              AgroSelectOption('yes', 'Visible'),
+              AgroSelectOption('no', 'Oculto'),
             ],
             onChanged: (value) {
               model.visible = value == 'all' ? null : value == 'yes';
@@ -210,7 +197,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
             for (final product in page.products)
               Card(
                 child: InkWell(
-                  onTap: () => Navigator.of(context).push(
+                  onTap: () => Navigator.of(context, rootNavigator: true).push(
                     MaterialPageRoute<void>(
                       builder: (_) => AdminProductDetailView(product: product),
                     ),
@@ -240,18 +227,44 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                               Text(
                                 'Productor: ${product.producer.isEmpty ? 'No disponible' : product.producer}',
                               ),
+                              if (product.category.isNotEmpty)
+                                Text(
+                                  product.category,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
                               Text('Cantidad: ${product.amount}'),
                               if (!product.organic && product.price != null)
                                 Text(
-                                  'Precio: \$${product.price!.toStringAsFixed(2)}',
+                                  'Precio: \$${product.price!.toStringAsFixed(2)}${product.unit == null ? '' : ' / ${product.unit}'}',
                                 ),
-                              Text(
-                                product.phase,
-                                style: const TextStyle(
-                                  color: AppColors.primaryDark,
-                                ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  if (product.phase.isNotEmpty)
+                                    Text(
+                                      product.phase,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge
+                                          ?.copyWith(
+                                            color: AppColors.primaryDark,
+                                          ),
+                                    ),
+                                  AgroTag(
+                                    product.visibility,
+                                    muted: product.visible != true,
+                                  ),
+                                ],
                               ),
-                              Text(product.visibility),
+                              if (product.registered case final date?)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    'Publicada: ${MaterialLocalizations.of(context).formatCompactDate(date.toLocal())}',
+                                  ),
+                                ),
                             ],
                           ),
                         ),

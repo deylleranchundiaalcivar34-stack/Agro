@@ -100,8 +100,7 @@ class AdminCategoriesViewModel extends ChangeNotifier {
         await load();
       }
       return switch (exception.code) {
-        '23503' =>
-          'No se puede eliminar la categoría porque tiene dependencias.',
+        '23503' => 'No se puede eliminar esta categoría. Está vinculada a publicaciones, recomendaciones o referencias del catálogo agrícola.',
         '42501' => 'Tu sesión no tiene permiso para eliminar categorías.',
         'P0002' => 'La categoría ya no existe.',
         _ => 'No se pudo eliminar la categoría. Intenta de nuevo.',

@@ -57,6 +57,27 @@ void main() {
     expect((await repository.getMyProducts()).single.producerId, 'owner');
   });
 
+  test(
+    'la supervisión excluye lotes ocultos incluso si pertenecen al usuario',
+    () async {
+      final client = SupabaseClient(
+        'https://example.supabase.co',
+        'fake',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient((request) async {
+          expect(request.url.queryParameters['estado_publicacion'], 'eq.true');
+          expect(request.url.queryParameters['id_producto'], 'eq.p1');
+          return http.Response(jsonEncode(row), 200, request: request);
+        }),
+      );
+      addTearDown(client.dispose);
+      final repository = ProductsRepository(
+        supabaseService: DeleteTestSupabase(client),
+      );
+      expect(await repository.getPublishedProduct('p1'), isNull);
+    },
+  );
+
   // Prueba columnas ausentes de forma independiente y en ambos ordenes de respuesta.
   for (final missing in [
     <String>[],
@@ -197,7 +218,9 @@ void main() {
       addTearDown(vm.dispose);
       if (table == 'categorias_agricolas') {
         await vm.loadCatalogue();
-        expect(vm.catalogueStatus, ProductsStatus.error);
+        expect(vm.catalogueStatus, ProductsStatus.ready);
+        expect(vm.categoryError, isNotNull);
+        expect(vm.categories, isEmpty);
         // El fallo del filtro de categorias no impide cargar las publicaciones propias.
         await vm.loadMyPublications();
         expect(vm.myStatus, ProductsStatus.ready);

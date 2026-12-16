@@ -87,4 +87,22 @@ class ProfileOrdersRepository {
 
     return rows.map((row) => ProfileOrder.fromMap(row)).toList(growable: false);
   }
+
+  /// Filtra por el ID de la línea del pedido y conserva la autorización de RLS.
+  Future<List<ProfileOrder>> listForProduct(
+    String account,
+    String productId,
+  ) async {
+    _requireAccount(account);
+    final rows = await _supabaseService.client
+        .from('pedidos')
+        .select(
+          'id_pedido,id_comprador,id_productor,monto_total,estado_pedido,'
+          'detalles_pedido!inner(id_detalle,cantidad_solicitada,productos(nombre_producto))',
+        )
+        .eq('id_productor', account)
+        .eq('detalles_pedido.id_producto', productId);
+    _requireAccount(account);
+    return rows.map(ProfileOrder.fromMap).toList(growable: false);
+  }
 }

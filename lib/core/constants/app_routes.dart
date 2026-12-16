@@ -15,6 +15,11 @@ abstract class AppRoutes {
   static const String adminUsers = '/admin/users';
   static const String adminProducts = '/admin/products';
   static const String adminCategories = '/admin/categories';
+  static const String adminProducerPreview = '/admin/vista-productor';
+  static const String adminReports = '/admin/reportes';
+
+  static String adminPreviewProduct(String id) =>
+      '$adminProducerPreview/productos/${Uri.encodeComponent(id)}';
 
   static const String products = '/products';
   static const String productDetail = '/products/:id';
@@ -32,6 +37,7 @@ abstract class AppRoutes {
   static const String producerRoutes = '/profile/recorridos';
   static const String frequentPoints = '$producerRoutes/puntos-frecuentes';
   static const String profileOrders = '/profile/orders';
+  static const String profileOrderChat = '$profileOrders/chat/:roomId';
   static const String profileFavorites = '/profile/favorites';
   static const String profileData = '/profile/data';
   static const String profileNotifications = '/profile/notifications';

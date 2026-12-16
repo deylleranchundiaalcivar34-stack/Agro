@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-/// Shared timing for short, purposeful Agro+ motion.
+/// Decorative motion is immediate; Material feedback still identifies taps.
 abstract final class AppDurations {
-  static const Duration tapFeedback = Duration(milliseconds: 120);
-  static const Duration stateChange = Duration(milliseconds: 180);
-  static const Duration routeTransition = Duration(milliseconds: 180);
-  static const Duration accountTransition = Duration(milliseconds: 150);
+  static const Duration tapFeedback = Duration.zero;
+  static const Duration stateChange = Duration.zero;
+  static const Duration routeTransition = Duration.zero;
+  static const Duration accountTransition = Duration.zero;
 
   /// Resolves motion against the operating-system reduced-motion preference.
   static Duration resolve(BuildContext context, Duration duration) =>

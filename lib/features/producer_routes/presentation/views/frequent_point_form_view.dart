@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/behavior/device_features.dart';
+import '../../../../core/widgets/permission_notice.dart';
 import '../../../map/presentation/widgets/map_point_picker.dart';
 import '../../../profile/presentation/widgets/profile_subpage.dart';
 import '../../data/models/frequent_point.dart';
@@ -60,7 +61,10 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
       await features.load();
       if (!mounted || selectionVersion != _selectionVersion) return;
       if (!features.isEnabled(DeviceFeature.location)) {
-        setState(() => _mapError = 'Activa Ubicación para usar tu posición.');
+        showPermissionNotice(
+          context,
+          'Activa Ubicación para usar tu posición.',
+        );
         return;
       }
       if (!await Geolocator.isLocationServiceEnabled()) {
@@ -70,22 +74,18 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
         return;
       }
       var permission = await Geolocator.checkPermission();
-      if (!mounted) return;
+      if (!mounted ||
+          selectionVersion != _selectionVersion ||
+          !features.isEnabled(DeviceFeature.location)) {
+        return;
+      }
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
       if (!mounted) return;
       if (permission != LocationPermission.always &&
           permission != LocationPermission.whileInUse) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Permite el acceso a tu ubicación.'),
-            action: SnackBarAction(
-              label: 'Abrir permisos',
-              onPressed: Geolocator.openAppSettings,
-            ),
-          ),
-        );
+        showPermissionNotice(context, 'Permite el acceso a tu ubicación.');
         return;
       }
       if (!features.isEnabled(DeviceFeature.location) ||

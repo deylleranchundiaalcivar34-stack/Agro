@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
@@ -9,6 +11,17 @@ import 'package:proyecto_agro/features/products/data/models/agricultural_product
 // La solicitud guarda el producto y la cantidad sin abrir el chat directamente.
 class _Requests extends ContactRequestsRepository {
   _Requests() : super(supabaseService: SupabaseService());
+  final events = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> changes(String account) => events.stream;
+
+  @override
+  Future<ContactRequest?> readProductContact({
+    required String account,
+    required String productId,
+  }) async => null;
+
   String? productId;
   double? quantity;
   @override
@@ -51,16 +64,21 @@ void main() {
   testWidgets(
     'cerrar la consulta con el campo activo no usa controladores dispuestos',
     (tester) async {
+      final repository = _Requests();
+      addTearDown(repository.events.close);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: ContactProducerButton(
+              account: 'buyer',
+              productId: product.id,
               product: product,
-              repository: _Requests(),
+              repository: repository,
             ),
           ),
         ),
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Consultar al productor'));
       await tester.pumpAndSettle();
       await tester.showKeyboard(find.byType(TextFormField).first);

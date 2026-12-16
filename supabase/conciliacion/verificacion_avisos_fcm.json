@@ -1,0 +1,188 @@
+{
+  "date": "2026-12-09",
+  "project_ref": "tatxjpawpldvlfsxozxd",
+  "migrations": [
+    {
+      "name": "reintentos_push_por_dispositivo",
+      "version": "20261210001317"
+    },
+    {
+      "name": "avisos_comerciales_y_navegacion",
+      "version": "20261210001320"
+    }
+  ],
+  "edge_function": "send-push",
+  "previous_version": 13,
+  "deployed_version": 14,
+  "verify_jwt": true,
+  "local_remote_sql_equal": true,
+  "local_remote_function_equal": true,
+  "checks": {
+    "existing_records_unchanged": true,
+    "existing_functions_unchanged": true,
+    "only_two_migrations_added": true,
+    "history_preserved": true
+  },
+  "acl": [
+    {
+      "anon": false,
+      "function": "chat05_autorizar_push_v2",
+      "service_role": true,
+      "authenticated": false
+    },
+    {
+      "anon": false,
+      "function": "chat05_finalizar_dispositivo_v2",
+      "service_role": true,
+      "authenticated": false
+    },
+    {
+      "anon": false,
+      "function": "chat05_reservar_dispositivo_v2",
+      "service_role": true,
+      "authenticated": false
+    },
+    {
+      "anon": false,
+      "function": "chat06_autorizar_push",
+      "service_role": true,
+      "authenticated": false
+    },
+    {
+      "anon": false,
+      "function": "chat06_notificar_evento_comercial",
+      "service_role": false,
+      "authenticated": false
+    },
+    {
+      "anon": false,
+      "function": "chat06_resolver_aviso",
+      "service_role": true,
+      "authenticated": true
+    }
+  ],
+  "rows_before": [
+    {
+      "rows": 20,
+      "table": "private.chat05_push_emitidos",
+      "fingerprint": "9a353768b933522eb6829b981c7a8000"
+    },
+    {
+      "rows": 4,
+      "table": "private.eventos_negociacion",
+      "fingerprint": "902772825bfe634ac3f5d2b34cffbba5"
+    },
+    {
+      "rows": 2,
+      "table": "private.negociaciones_comerciales",
+      "fingerprint": "0d3bb99a6332e013e5e70efd42e078d6"
+    },
+    {
+      "rows": 2,
+      "table": "private.ventas_externas",
+      "fingerprint": "8095237fd7e835d529c3902e47829db6"
+    },
+    {
+      "rows": 36,
+      "table": "public.alertas_notificaciones",
+      "fingerprint": "fc428542aa470bf3f9afbfd6df40fd1d"
+    },
+    {
+      "rows": 7,
+      "table": "public.conversaciones_privadas",
+      "fingerprint": "c54b05d76eca8238791e8318a7470e8f"
+    },
+    {
+      "rows": 55,
+      "table": "public.mensajes",
+      "fingerprint": "15f0325059e6a95464640b778565205f"
+    },
+    {
+      "rows": 6,
+      "table": "public.movimientos_inventario",
+      "fingerprint": "ce530fa61d951bee65b5548122395b84"
+    },
+    {
+      "rows": 0,
+      "table": "public.pedidos",
+      "fingerprint": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "rows": 11,
+      "table": "public.productos",
+      "fingerprint": "dcd90ed5726921ecd4bb2e56d0b2e226"
+    },
+    {
+      "rows": 12,
+      "table": "public.solicitudes_contacto",
+      "fingerprint": "d19f741c8536d155fae46a5a7339edf4"
+    }
+  ],
+  "rows_after": [
+    {
+      "rows": 20,
+      "table": "private.chat05_push_emitidos",
+      "fingerprint": "9a353768b933522eb6829b981c7a8000"
+    },
+    {
+      "rows": 4,
+      "table": "private.eventos_negociacion",
+      "fingerprint": "902772825bfe634ac3f5d2b34cffbba5"
+    },
+    {
+      "rows": 2,
+      "table": "private.negociaciones_comerciales",
+      "fingerprint": "0d3bb99a6332e013e5e70efd42e078d6"
+    },
+    {
+      "rows": 2,
+      "table": "private.ventas_externas",
+      "fingerprint": "8095237fd7e835d529c3902e47829db6"
+    },
+    {
+      "rows": 36,
+      "table": "public.alertas_notificaciones",
+      "fingerprint": "fc428542aa470bf3f9afbfd6df40fd1d"
+    },
+    {
+      "rows": 7,
+      "table": "public.conversaciones_privadas",
+      "fingerprint": "c54b05d76eca8238791e8318a7470e8f"
+    },
+    {
+      "rows": 55,
+      "table": "public.mensajes",
+      "fingerprint": "15f0325059e6a95464640b778565205f"
+    },
+    {
+      "rows": 6,
+      "table": "public.movimientos_inventario",
+      "fingerprint": "ce530fa61d951bee65b5548122395b84"
+    },
+    {
+      "rows": 0,
+      "table": "public.pedidos",
+      "fingerprint": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    {
+      "rows": 11,
+      "table": "public.productos",
+      "fingerprint": "dcd90ed5726921ecd4bb2e56d0b2e226"
+    },
+    {
+      "rows": 12,
+      "table": "public.solicitudes_contacto",
+      "fingerprint": "d19f741c8536d155fae46a5a7339edf4"
+    }
+  ],
+  "manual_pending": [
+    "Recepcion y pulsacion en dispositivos reales: primer plano, segundo plano y arranque cerrado.",
+    "Conectividad real intermitente con varios dispositivos."
+  ],
+  "automated_tests": [
+    "SQL: permisos, aislamiento, reservas vencidas, reintentos, duplicados y avisos transaccionales.",
+    "Edge: entregas parciales, 429/503, Retry-After, payloads y autorizacion.",
+    "Flutter: flujos canonicos con indicadores activos; pruebas legadas con indicadores por defecto.",
+    "HTTP remoto sin autenticacion: 401."
+  ]
+}

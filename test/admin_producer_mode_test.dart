@@ -113,6 +113,14 @@ class _Products extends ProductsRepository {
   Future<List<AgriculturalProduct>> getPublishedProducts() async => [];
 
   @override
+  Future<List<AgriculturalProduct>> getCataloguePage({
+    int offset = 0,
+    String query = '',
+    String? category,
+    String? excludedProducer,
+  }) async => [];
+
+  @override
   Future<List<AgriculturalCategory>> getCategories() async => [];
 
   @override
@@ -147,6 +155,7 @@ void main() {
       await restore('a');
       expect(auth.adminMode, AdminNavigationMode.administrator);
       final session = service.session;
+      final requestsAfterHydration = service.clientRequests;
       final profile = auth.profile;
       expect(auth.switchAdminMode(AdminNavigationMode.producer), isTrue);
       expect(auth.showsProducerNavigation, isTrue);
@@ -159,7 +168,7 @@ void main() {
       expect(await auth.updateUserRole(UserRole.producer), isFalse);
       expect(auth.selectedRole, UserRole.admin);
       expect(profiles.writes, 0);
-      expect(service.clientRequests, 0);
+      expect(service.clientRequests, requestsAfterHydration);
     },
   );
 
@@ -300,6 +309,7 @@ void main() {
     (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
       await restore('a');
+      final requestsAfterHydration = service.clientRequests;
       final repo = _Products(service);
       final products = ProductsViewModel(productsRepository: repo);
       final router = AppRouter(
@@ -308,6 +318,13 @@ void main() {
       ).router;
       addTearDown(products.dispose);
       addTearDown(router.dispose);
+      // Inicio puede seguir animando una carga independiente de la navegación.
+      Future<void> renderNavigation() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump();
+      }
+
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -317,9 +334,9 @@ void main() {
           child: MaterialApp.router(routerConfig: router),
         ),
       );
-      await tester.pumpAndSettle();
+      await renderNavigation();
       expect(find.byType(AdminDashboardView), findsOneWidget);
-      expect(find.text('Categorías'), findsOneWidget);
+      expect(find.text('Catálogo'), findsOneWidget);
 
       Future<void> openMenu() async {
         await tester.tap(
@@ -330,7 +347,7 @@ void main() {
               )
               .first,
         );
-        await tester.pumpAndSettle();
+        await renderNavigation();
       }
 
       await openMenu();
@@ -343,12 +360,12 @@ void main() {
       expect(tester.widget<ChoiceChip>(adminChip).selected, isTrue);
       expect(find.text('Mis publicaciones'), findsNothing);
       await tester.tap(producerChip);
-      await tester.pumpAndSettle();
+      await renderNavigation();
       expect(find.byType(HomeView), findsOneWidget);
       expect(find.byType(WeatherSummaryCard), findsOneWidget);
       expect(find.byType(AccountNavigationDrawer).hitTestable(), findsNothing);
       expect(find.text('Comprar'), findsWidgets);
-      expect(find.text('Categorías'), findsNothing);
+      expect(find.byType(AdminDashboardView), findsNothing);
       expect(
         tester
             .widget<IconButton>(
@@ -371,7 +388,7 @@ void main() {
         ),
       );
       await tester.tap(publications);
-      await tester.pumpAndSettle();
+      await renderNavigation();
       expect(find.byType(ProductsCatalogView), findsOneWidget);
       expect(repo.ownReads, greaterThan(0));
       expect(find.text(adminCommercialWriteNotice), findsOneWidget);
@@ -379,20 +396,20 @@ void main() {
 
       for (final path in [AppRoutes.productCreate, '/products/123/edit']) {
         router.go(path);
-        await tester.pumpAndSettle();
+        await renderNavigation();
         expect(find.text(adminCommercialWriteNotice), findsWidgets);
         expect(find.byType(ProductCreateView), findsNothing);
         expect(find.byType(ProductEditView), findsNothing);
       }
       router.go(AppRoutes.adminUsers);
-      await tester.pumpAndSettle();
+      await renderNavigation();
       expect(find.byType(HomeView), findsOneWidget);
       await openMenu();
       await tester.tap(adminChip);
-      await tester.pumpAndSettle();
+      await renderNavigation();
       expect(find.byType(AdminDashboardView), findsOneWidget);
       await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
+      await renderNavigation();
       expect(
         GoRouter.of(tester.element(find.byType(AdminDashboardView)))
             .routeInformationProvider
@@ -403,7 +420,7 @@ void main() {
       );
       expect(auth.selectedRole, UserRole.admin);
       expect(profiles.writes, 0);
-      expect(service.clientRequests, 0);
+      expect(service.clientRequests, requestsAfterHydration);
     },
   );
 }

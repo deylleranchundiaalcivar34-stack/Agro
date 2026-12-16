@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../data/models/admin_product.dart';
@@ -21,8 +23,16 @@ class AdminProductsViewModel extends ChangeNotifier {
   bool? visible;
   int offset = 0, _request = 0;
   bool loading = false, error = false, _disposed = false;
+  Completer<void>? _pendingLoad;
+  Object? _pendingKey;
   Future<void> load({bool reset = false}) async {
+    if (_disposed) return;
     if (reset) offset = 0;
+    final key = (query, category, phase, visible, offset);
+    if (_pendingLoad != null && _pendingKey == key) return _pendingLoad!.future;
+    final completion = Completer<void>();
+    _pendingLoad = completion;
+    _pendingKey = key;
     final request = ++_request;
     loading = true;
     error = false;
@@ -42,6 +52,11 @@ class AdminProductsViewModel extends ChangeNotifier {
       if (_disposed || request != _request) return;
       error = true;
     } finally {
+      completion.complete();
+      if (identical(_pendingLoad, completion)) {
+        _pendingLoad = null;
+        _pendingKey = null;
+      }
       if (!_disposed && request == _request) {
         loading = false;
         notifyListeners();

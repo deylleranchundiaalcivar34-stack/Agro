@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
+import 'package:proyecto_agro/features/chat/data/models/unified_chat.dart'
+    show comp01Enabled;
 import 'package:proyecto_agro/features/chat/presentation/widgets/commercial_chat_panel.dart';
 import 'package:proyecto_agro/features/products/data/models/agricultural_product.dart';
 import 'package:proyecto_agro/features/products/data/models/direct_purchase.dart';
@@ -126,6 +129,9 @@ class _Auth extends ChangeNotifier implements AuthViewModel {
   String account = _buyer;
   @override
   bool get isAdminProducerMode => false;
+
+  @override
+  bool get isVerifiedAdministrator => false;
   @override
   UserRole get selectedRole => UserRole.buyer;
   @override
@@ -151,7 +157,43 @@ Widget _app(Widget page, _Auth auth) =>
       child: MaterialApp(home: page),
     );
 
+class _NoLegacyNetwork extends SupabaseService {
+  @override
+  SupabaseClient get client =>
+      throw StateError('El contrato legado no debe consultar la red.');
+}
+
 void main() {
+  test(
+    'la app bloquea escritor y recibo legados sin alterar el intento',
+    () async {
+      final attempt = DirectPurchaseAttempt(
+        account: _buyer,
+        productId: _product,
+        productName: 'Tomate',
+        chatId: _chat,
+        key: _key,
+        quantity: '1.25',
+        unit: ProductUnit.kg,
+        expectedPrice: '2.0100',
+        observation: '',
+        reviewedPhase: 'venta directa',
+      );
+      final slot = _Slot();
+      await slot.save(attempt);
+      final service = DirectPurchaseService(_NoLegacyNetwork());
+      await expectLater(
+        service.submit(attempt),
+        throwsA(isA<PurchaseFailure>()),
+      );
+      await expectLater(
+        service.checkReceipt(attempt),
+        throwsA(isA<PurchaseFailure>()),
+      );
+      expect(await slot.read(), same(attempt));
+    },
+  );
+
   test(
     'un recibo legado confirmado se recupera sin invocar el escritor',
     () async {
@@ -824,7 +866,7 @@ void main() {
     addTearDown(auth.dispose);
     expect(commercialNegotiationEnabled, false);
     for (final (enabled, lot) in [
-      (false, _lot()),
+      if (!comp01Enabled) (false, _lot()),
       (true, _lot(seller: _buyer)),
     ]) {
       await tester.pumpWidget(

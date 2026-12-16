@@ -90,6 +90,57 @@ Map<String, Object?> _message(
 };
 
 void main() {
+  test(
+    'la lectura por producto solo busca consultas activas de la cuenta',
+    () async {
+      final client = SupabaseClient(
+        'https://example.test',
+        'test-key',
+        httpClient: MockClient((request) async {
+          final table = unifiedChatEnabled
+              ? 'chat03_tarjetas_solicitud'
+              : 'solicitudes_contacto';
+          expect(request.url.path, endsWith('/$table'));
+          final query = request.url.queryParameters;
+          expect(query['id_comprador'], 'eq.ana');
+          expect(query['id_producto'], 'eq.p1');
+          expect(query['estado_solicitud'], 'in.("pendiente","aceptada")');
+          expect(
+            query['order'],
+            matches(r'^estado_solicitud\.desc[^,]*,created_at\.desc'),
+          );
+          expect(query['limit'], '1');
+          final row = {..._cards.first};
+          if (!unifiedChatEnabled) {
+            row.remove('id_conversacion');
+            row['id_chat'] = 'hilo-a';
+          }
+          return http.Response(
+            jsonEncode([row]),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      );
+      addTearDown(client.dispose);
+      final repository = ContactRequestsRepository(
+        supabaseService: _Account(client, 'ana'),
+      );
+      final request = await repository.readProductContact(
+        account: 'ana',
+        productId: 'p1',
+      );
+      expect(request?.isAccepted, isTrue);
+      expect(request?.productId, 'p1');
+      expect(request?.chatId, unifiedChatEnabled ? 'pareja' : 'hilo-a');
+      await expectLater(
+        repository.readProductContact(account: 'beto', productId: 'p1'),
+        throwsStateError,
+      );
+    },
+  );
+
   test('el envío conserva un UUID por solicitud y abre la misma conversación para dos productos', () async {
     final sent = <Map<String, dynamic>>[];
     final client = SupabaseClient(

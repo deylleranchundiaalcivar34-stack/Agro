@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_colors.dart';
+import '../../../../core/widgets/agro_ui.dart';
 
 /// Etiqueta compartida de fase y visibilidad con altura predecible.
 class ProductStatusBadge extends StatelessWidget {
@@ -9,25 +9,13 @@ class ProductStatusBadge extends StatelessWidget {
     super.key,
     this.muted = false,
     this.style,
+    this.multiline = false,
   });
   final String label;
   final bool muted;
   final TextStyle? style;
+  final bool multiline;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-    decoration: BoxDecoration(
-      color: muted ? AppColors.surfaceVariant : AppColors.primarySurface,
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Text(
-      label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: (style ?? Theme.of(context).textTheme.labelMedium)?.copyWith(
-        fontWeight: FontWeight.w700,
-        color: muted ? AppColors.textSecondary : AppColors.primaryDark,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      AgroTag(label, muted: muted, style: style, multiline: multiline);
 }

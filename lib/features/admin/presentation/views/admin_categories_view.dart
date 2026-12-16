@@ -11,8 +11,13 @@ import '../viewmodels/admin_categories_viewmodel.dart';
 
 /// Gestiona las categorías desde la sección administrativa.
 class AdminCategoriesView extends StatefulWidget {
-  const AdminCategoriesView({super.key, this.viewModel});
+  const AdminCategoriesView({
+    super.key,
+    this.viewModel,
+    this.catalogRevision = 0,
+  });
   final AdminCategoriesViewModel? viewModel;
+  final int catalogRevision;
 
   @override
   State<AdminCategoriesView> createState() => _AdminCategoriesViewState();
@@ -33,6 +38,14 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
         );
     model.addListener(_changed);
     model.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminCategoriesView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.catalogRevision != widget.catalogRevision) {
+      unawaited(_refresh());
+    }
   }
 
   void _changed() {
@@ -145,22 +158,26 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
             const Center(child: Text('No se encontraron categorías.'))
           else
             for (final category in result.categories) _buildCard(category),
+          if (!model.loading &&
+              !model.error &&
+              (result?.categories.any(
+                    (category) => category.references == null,
+                  ) ??
+                  false))
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Conteo de referencias no disponible'),
+            ),
         ],
       ),
     );
   }
 
-  // Explica el bloqueo local y solicita confirmación antes de llamar a la RPC.
+  // Bloquea la eliminación si hay dependencias protegidas o falta el conteo de referencias.
   Future<void> _confirmDelete(AdminCategory category) async {
-    if (model.saving) return;
-    final dependencies = [
-      if (category.products > 0) 'productos',
-      if (category.recommendations > 0) 'recomendaciones',
-    ];
-    if (dependencies.isNotEmpty) {
-      _showDeleteMessage(
-        'No se puede eliminar porque tiene ${dependencies.join(' y ')}.',
-      );
+    if (model.saving ||
+        category.hasDependencies ||
+        category.references == null) {
       return;
     }
 
@@ -243,63 +260,78 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
   }
 
   // El candado señala relaciones existentes. La edición del nombre sigue disponible.
-  Widget _buildCard(AdminCategory category) => Card(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  category.name,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                Wrap(
-                  spacing: 12,
-                  children: [
-                    Text('Productos: ${category.products}'),
-                    Text('Recomendaciones: ${category.recommendations}'),
-                  ],
-                ),
-                if (category.products > 0 || category.recommendations > 0)
-                  const Wrap(
-                    spacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+  Widget _buildCard(AdminCategory category) {
+    final dependencies = [
+      if (category.products > 0) 'publicaciones comerciales',
+      if (category.recommendations > 0) 'recomendaciones',
+      if ((category.references ?? 0) > 0) 'referencias del catálogo agrícola',
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    category.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Wrap(
+                    spacing: 12,
                     children: [
-                      Icon(
-                        Icons.lock_outline,
-                        color: AppColors.primaryDark,
-                        size: 16,
-                      ),
-                      Text(
-                        'Con dependencias',
-                        style: TextStyle(color: AppColors.primaryDark),
-                      ),
+                      Text('Publicaciones comerciales: ${category.products}'),
+                      Text('Recomendaciones: ${category.recommendations}'),
+                      if (category.references case final count?)
+                        Text('Referencias del catálogo: $count'),
                     ],
                   ),
-              ],
+                  if (dependencies.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.lock_outline,
+                            color: AppColors.primaryDark,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Eliminación bloqueada por ${dependencies.join(' y ')}.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppColors.primaryDark),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: 'Editar ${category.name}',
-            onPressed: model.saving ? null : () => _openEditor(category),
-            icon: const Icon(Icons.edit_outlined),
-          ),
-          IconButton(
-            tooltip: 'Eliminar ${category.name}',
-            color: category.products > 0 || category.recommendations > 0
-                ? Theme.of(context).disabledColor
-                : Theme.of(context).colorScheme.error,
-            onPressed: model.saving ? null : () => _confirmDelete(category),
-            icon: const Icon(Icons.delete_outline),
-          ),
-        ],
+            IconButton(
+              tooltip: 'Editar ${category.name}',
+              onPressed: model.saving ? null : () => _openEditor(category),
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            if (category.references != null && !category.hasDependencies)
+              IconButton(
+                tooltip: 'Eliminar ${category.name}',
+                color: AppColors.error,
+                onPressed: model.saving ? null : () => _confirmDelete(category),
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Usa el mismo formulario para crear o renombrar una categoría existente.

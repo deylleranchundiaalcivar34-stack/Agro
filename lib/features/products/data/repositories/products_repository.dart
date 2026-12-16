@@ -1,3 +1,4 @@
+import '../../../../core/network/marketplace_revision.dart';
 // Acceso a datos del catalogo y coordinacion del alta de preventas con fotografia.
 
 import '../models/product_initial_phase.dart';
@@ -21,8 +22,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../models/agricultural_category.dart';
 import '../models/agricultural_product.dart';
+import '../models/product_name_suggestion.dart';
 import '../models/product_quantity.dart';
 import '../models/product_unit.dart';
+import '../models/publication_summary.dart';
 
 import 'package:image_picker/image_picker.dart';
 
@@ -77,6 +80,37 @@ class ProductsRepository {
 
   Future<ProductInventory> readInventory(String productId) =>
       _inventory.read(productId);
+
+  /// Completa el saldo reservado con la misma lectura autorizada de HAB-03.1.
+  Future<ProductInventory> readPublicationInventory(
+    AgriculturalProduct product,
+  ) async {
+    final account = currentUserId;
+    final stock = await readInventory(product.id);
+    if (account == null ||
+        account != product.producerId ||
+        !stock.incorporated ||
+        stock.organicQuantity != null ||
+        stock.reserved != null) {
+      return stock;
+    }
+    try {
+      final summaries = await getMyPublicationSummaries(
+        account,
+        [product],
+      ).timeout(const Duration(seconds: 5));
+      final summary = summaries[product.id];
+      if (summary != null &&
+          summary.unit == stock.unit &&
+          (summary.available == null || summary.available == stock.quantity)) {
+        return stock.withReserved(summary.reserved);
+      }
+    } catch (error) {
+      debugReadError('saldo reservado de la publicación', error);
+    }
+    // El saldo libre conserva su lectura aunque el reservado sea desconocido.
+    return stock;
+  }
 
   // Consulta paginada del mismo libro que alimenta el saldo.
   Future<InventoryHistoryPage> readInventoryHistory(
@@ -189,6 +223,138 @@ class ProductsRepository {
     });
   }
 
+  // Lee el resumen privado en lotes acotados. Solo la ausencia de la RPC
+  // permite recurrir a las lecturas de pedidos ya expuestas por PED-01.
+  Future<Map<String, PublicationSummary>> getMyPublicationSummaries(
+    String account,
+    List<AgriculturalProduct> products,
+  ) async {
+    const pageSize = 50;
+    final candidates = [
+      for (final product in products)
+        if (product.producerId == account &&
+            (product.isDirectSale ||
+                product.isAlternativeChannels ||
+                product.isOrganic))
+          product,
+    ];
+    final summaries = <String, PublicationSummary>{};
+    var hasBatchRpc = true;
+    for (var start = 0; start < candidates.length; start += pageSize) {
+      if (currentUserId != account) return const {};
+      final page = candidates.skip(start).take(pageSize);
+      final ownProducts = {for (final product in page) product.id: product};
+      try {
+        if (hasBatchRpc) {
+          try {
+            final rows = await _supabaseService.client.rpc(
+              'agro_resumir_mis_publicaciones',
+              params: {'p_productos': ownProducts.keys.toList()},
+            ) as List;
+            for (final row in rows.whereType<Map<String, dynamic>>()) {
+              final product = ownProducts[row['id_producto']];
+              if (product != null &&
+                  row['id_fase_actual'] == product.phaseId &&
+                  row['id_productor'] == account) {
+                summaries[product.id] = PublicationSummary.fromMap(row);
+              }
+            }
+            continue;
+          } on PostgrestException catch (error) {
+            final (code, _) = _postgrestFields(error);
+            if (code != 'PGRST202' && code != '42883') rethrow;
+            hasBatchRpc = false;
+          }
+        }
+        if (currentUserId != account) return const {};
+        summaries.addAll(await _readLegacyPublicationOrders(account, page));
+      } catch (error) {
+        // La lista sigue disponible aunque este lote no tenga resumen.
+        debugReadError('resumen de mis publicaciones', error);
+      }
+    }
+    return currentUserId == account ? summaries : const {};
+  }
+
+  // PED-01 conserva la cantidad inicial hasta entrar en conciliación de una
+  // cancelación. En ese estado, el remanente solo se conoce desde el libro.
+  Future<Map<String, PublicationSummary>> _readLegacyPublicationOrders(
+    String account,
+    Iterable<AgriculturalProduct> products,
+  ) async {
+    final commercial = {
+      for (final product in products)
+        if (product.isDirectSale || product.isAlternativeChannels)
+          product.id: product,
+    };
+    if (commercial.isEmpty) return const {};
+    const activeStates = [
+      'confirmado',
+      'en_preparacion',
+      'en_entrega',
+      'con_incidencia',
+      'cancelacion_solicitada',
+    ];
+    final response = await _supabaseService.client
+        .from('detalles_pedido')
+        .select(
+          'id_producto,cantidad_solicitada,unidad_pactada,'
+          'pedidos!inner(id_pedido,id_productor,id_negociacion,estado_pedido)',
+        )
+        .inFilter('id_producto', commercial.keys.toList())
+        .eq('pedidos.id_productor', account)
+        .not('pedidos.id_negociacion', 'is', null)
+        .inFilter('pedidos.estado_pedido', activeStates)
+        .limit(1000)
+        .count(CountOption.exact);
+    if (response.count != response.data.length) return const {};
+
+    final active = {
+      for (final id in commercial.keys) id: <String, double?>{},
+    };
+    for (final row in response.data) {
+      final product = commercial[row['id_producto']];
+      final order = row['pedidos'];
+      if (product == null || order is! Map || order['id_pedido'] is! String) {
+        return const {};
+      }
+      if (order['id_productor'] != account ||
+          order['id_negociacion'] is! String ||
+          !activeStates.contains(order['estado_pedido'])) {
+        return const {};
+      }
+      final unit = ProductUnit.fromValue(row['unidad_pactada']);
+      final quantity = PublicationSummary.quantity(row['cantidad_solicitada']);
+      final amount =
+          unit != null &&
+              unit == product.unit &&
+              order['estado_pedido'] != 'cancelacion_solicitada' &&
+              quantity != null &&
+              quantity > 0
+          ? quantity
+          : null;
+      final orders = active[product.id]!;
+      final id = order['id_pedido'] as String;
+      orders[id] = orders.containsKey(id) && orders[id] != amount
+          ? null
+          : amount;
+    }
+    return active.map(
+      (id, orders) => MapEntry(
+        id,
+        PublicationSummary(
+          unit: commercial[id]!.unit,
+          activeOrders: orders.length,
+          reserved: orders.values.any((amount) => amount == null)
+              ? null
+              : PublicationSummary.quantity(
+                  orders.values.fold<double>(0, (sum, amount) => sum + amount!),
+                ),
+        ),
+      ),
+    );
+  }
+
   /// La misma comprobacion de rol y propiedad protege ambos cambios de visibilidad.
   Future<void> setVisibility(String productId, bool visible) =>
       ProductService(supabaseService: _supabaseService)
@@ -293,7 +459,71 @@ class ProductsRepository {
   }
 
   /// Carga las categorias ordenadas que utilizan los filtros y formularios.
+  /// Recupera solo las sugerencias aprobadas devueltas por la función.
+  Future<List<ProductNameSuggestion>> searchProductNames(String query) async {
+    final rows = await _supabaseService.client.rpc<List<dynamic>>(
+      'agro_buscar_productos_referencia',
+      params: {'p_busqueda': query},
+    );
+    return List.unmodifiable(
+      rows
+          .take(6)
+          .map(
+            (row) => ProductNameSuggestion.fromMap(row as Map<String, dynamic>),
+          ),
+    );
+  }
+
+  Future<List<AgriculturalCategory>>? _categoriesRequest;
+  List<AgriculturalCategory>? _cachedCategories;
+  DateTime? _categoriesAt;
+  String? _categoriesAccount;
+  int _referenceRevision = MarketplaceRevision.references,
+      _categoryGeneration = 0;
+
+  void invalidateCategories() {
+    _categoriesAt = null;
+    _categoriesRequest = null;
+    _categoryGeneration++;
+  }
+
   Future<List<AgriculturalCategory>> getCategories() async {
+    final account = currentUserId;
+    if (_categoriesAccount != account ||
+        _referenceRevision != MarketplaceRevision.references) {
+      _referenceRevision = MarketplaceRevision.references;
+      _categoryGeneration++;
+      _cachedCategories = null;
+      _categoriesAt = null;
+      _categoriesRequest = null;
+      _categoriesAccount = account;
+    }
+    if (_cachedCategories != null &&
+        _categoriesAt != null &&
+        DateTime.now().difference(_categoriesAt!) <
+            const Duration(minutes: 5)) {
+      return _cachedCategories!;
+    }
+    if (_categoriesRequest != null) return _categoriesRequest!;
+    final generation = _categoryGeneration,
+        revision = MarketplaceRevision.references;
+    final request = _readCategories();
+    _categoriesRequest = request;
+    try {
+      final result = await request;
+      if (currentUserId == account &&
+          generation == _categoryGeneration &&
+          revision == MarketplaceRevision.references) {
+        _cachedCategories = List.unmodifiable(result);
+        _categoriesAt = DateTime.now();
+      }
+      return result;
+    } finally {
+      if (identical(_categoriesRequest, request)) _categoriesRequest = null;
+    }
+  }
+
+  Future<List<AgriculturalCategory>> _readCategories() async {
     final rows = await _supabaseService.client
         .from('categorias_agricolas')
         .select()
@@ -304,16 +534,73 @@ class ProductsRepository {
   }
 
   /// Consulta publicaciones activas, sus relaciones y el orden de creacion descendente.
-  Future<List<AgriculturalProduct>> getPublishedProducts() async {
-    final rows = await _withOptionalUnit(
-      (select) async => await _supabaseService.client
+  static const cataloguePageSize = 24;
+
+  /// Primera pagina reutilizada por Inicio; no descarga el catalogo completo.
+  Future<List<AgriculturalProduct>> getPublishedProducts() =>
+      getCataloguePage(excludedProducer: currentUserId);
+
+  /// Filtra antes de paginar; solicita una fila adicional para detectar continuidad.
+  Future<List<AgriculturalProduct>> getCataloguePage({
+    int offset = 0,
+    String query = '',
+    String? category,
+    String? excludedProducer,
+  }) async {
+    if (offset < 0) throw ArgumentError.value(offset, 'offset');
+    final text = query.trim();
+    final matchingCategories = text.isEmpty
+        ? const <int>[]
+        : await _matchingCategoryIds(text);
+    final rows = await _withOptionalUnit((select) async {
+      final projection = category == null
+          ? select
+          : select.replaceFirst(
+              'categoria:categorias_agricolas(',
+              'categoria:categorias_agricolas!inner(',
+            );
+      var request = _supabaseService.client
           .from('productos')
-          .select(select)
-          .eq('estado_publicacion', true)
-          .order('created_at', ascending: false),
-    );
+          .select(projection)
+          .eq('estado_publicacion', true);
+      if (excludedProducer != null) {
+        request = request.neq('id_productor', excludedProducer);
+      }
+      if (category != null) {
+        request = request.eq('categoria.nombre_categoria', category);
+      }
+      if (text.isNotEmpty) {
+        final literal = text
+            .replaceAll(r'\', r'\\')
+            .replaceAll('%', r'\%')
+            .replaceAll('_', r'\_');
+        final quoted = literal.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+        final categories = matchingCategories.isEmpty
+            ? ''
+            : ',id_categoria.in.(${matchingCategories.join(',')})';
+        request = request.or('nombre_producto.ilike."%$quoted%"$categories');
+      }
+      return await request
+          .order('created_at', ascending: false)
+          .order('id_producto', ascending: false)
+          .range(offset, offset + cataloguePageSize);
+    });
     return (rows as List)
-        .map((row) => AgriculturalProduct.fromMap(row as Map<String, dynamic>))
+        .map((r) => AgriculturalProduct.fromMap(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<int>> _matchingCategoryIds(String query) async {
+    // Categoria y busqueda por su nombre se conservan tambien en paginas posteriores.
+    List<AgriculturalCategory> rows;
+    try {
+      rows = await getCategories();
+    } catch (_) {
+      rows = _cachedCategories ?? const [];
+    }
+    return rows
+        .where((c) => c.name.toLowerCase().contains(query.toLowerCase()))
+        .map((c) => c.id)
         .toList();
   }
 
@@ -363,17 +650,28 @@ class ProductsRepository {
   }
 
   /// Busca un lote por ID; una publicacion inactiva solo se devuelve a su propietario.
-  Future<AgriculturalProduct?> getProduct(String productId) async {
-    final row = await _withOptionalUnit(
-      (select) async => await _supabaseService.client
+  Future<AgriculturalProduct?> getProduct(String productId) =>
+      _readProduct(productId, publishedOnly: false);
+
+  Future<AgriculturalProduct?> getPublishedProduct(String productId) =>
+      _readProduct(productId, publishedOnly: true);
+
+  Future<AgriculturalProduct?> _readProduct(
+    String productId, {
+    required bool publishedOnly,
+  }) async {
+    final row = await _withOptionalUnit((select) async {
+      final query = _supabaseService.client
           .from('productos')
           .select(select)
-          .eq('id_producto', productId)
-          .maybeSingle(),
-    );
+          .eq('id_producto', productId);
+      return (publishedOnly ? query.eq('estado_publicacion', true) : query)
+          .maybeSingle();
+    });
     if (row == null) return null;
     if (row['estado_publicacion'] != true &&
-        row['id_productor'] != _supabaseService.currentUser?.id) {
+        (publishedOnly ||
+            row['id_productor'] != _supabaseService.currentUser?.id)) {
       return null;
     }
     return AgriculturalProduct.fromMap(row);

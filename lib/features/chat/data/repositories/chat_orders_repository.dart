@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/network/marketplace_revision.dart';
 import '../../../../core/network/supabase_service.dart';
 import 'chat_realtime.dart';
 
@@ -93,6 +94,8 @@ class ChatOrdersRepository {
         final args = Map<String, dynamic>.from(saved['args'] as Map);
         final receipt = await _receipt(account, deal, args['p_clave']);
         if (receipt != null) {
+          // La recuperación también puede confirmar un cambio de saldo.
+          MarketplaceRevision.invalidate();
           await _storage.remove(slot);
           return receipt;
         }
@@ -126,19 +129,26 @@ class ChatOrdersRepository {
         await service.client.rpc(rpc, params: args) as Map,
       );
     } on PostgrestException catch (error) {
-      if (const {
-        '40001',
-        '42501',
-        '22023',
-        '23505',
-        '23514',
-        'PGRST202',
-        '42883',
-      }.contains(error.code)) {
+      // Estos rechazos de HAB-02.2 ocurren antes de reservar y son definitivos.
+      final inventoryRejected =
+          error.code == '55000' &&
+          (error.details == 'inventario_sin_apertura' ||
+              error.details == 'inventario_no_conciliado');
+      if (inventoryRejected ||
+          const {
+            '40001',
+            '42501',
+            '22023',
+            '23505',
+            '23514',
+            'PGRST202',
+            '42883',
+          }.contains(error.code)) {
         await _storage.remove(slot);
       }
       rethrow;
     }
+    MarketplaceRevision.invalidate();
     await _storage.remove(slot);
     _requireAccount(account);
     return result;

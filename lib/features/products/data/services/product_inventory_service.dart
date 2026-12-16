@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/network/marketplace_revision.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../models/product_inventory.dart';
 import '../models/product_inventory_history.dart';
@@ -13,10 +14,12 @@ class InventoryException implements Exception {
     this.message, {
     this.unavailable = false,
     this.rejected = false,
+    this.reason,
   });
   final String message;
   final bool unavailable;
   final bool rejected;
+  final String? reason;
 }
 
 typedef InventoryRpc = Future<dynamic> Function(
@@ -108,6 +111,7 @@ class ProductInventoryService {
             'p_cantidad': movement.quantity.abs(),
             'p_motivo': movement.reason,
           });
+    if (row['estado'] == 'confirmado') MarketplaceRevision.invalidate();
     return switch (row['estado']) {
       'ausente' => InventoryReceipt.absent,
       'confirmado' => InventoryReceipt.confirmed,
@@ -119,6 +123,7 @@ class ProductInventoryService {
   Future<void> move(String productId, InventoryMovement movement) async {
     if (movement.action.isExternal) {
       await _moveExternal(productId, movement);
+      MarketplaceRevision.invalidate();
       return;
     }
     final rpc = switch (movement.action) {
@@ -141,6 +146,7 @@ class ProductInventoryService {
         row['id_movimiento'] is! num) {
       throw const FormatException('No se pudo verificar el movimiento.');
     }
+    MarketplaceRevision.invalidate();
   }
 
   // Los IDs bigint y el precio se envían como texto exacto a los argumentos tipados.
@@ -232,7 +238,21 @@ class ProductInventoryService {
       }
       return row;
     } on PostgrestException catch (error) {
-      if (name.contains('venta_externa')) {
+      final reason = error.details;
+      // Si el control cambió después de la lectura, identificar la operación rechazada.
+      final externalSale = name.contains('venta_externa');
+      final reasonMessage = inventoryReasonMessage(
+        reason,
+        externalSale: externalSale,
+      );
+      if (reason is String && reasonMessage != null) {
+        throw InventoryException(
+          reasonMessage,
+          reason: reason,
+          rejected: error.code != '23505',
+        );
+      }
+      if (externalSale) {
         final message = switch (error.code) {
           'PGRST202' || '42883' => 'Las operaciones de venta externa aún no están disponibles en el servidor.',
           '23514' =>
