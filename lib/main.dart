@@ -14,6 +14,7 @@ import 'core/analytics/usage_analytics.dart';
 import 'core/network/supabase_service.dart';
 import 'core/behavior/device_features.dart';
 import 'core/constants/app_colors.dart';
+import 'core/services/agro_vision_service.dart';
 import 'core/widgets/agro_ui.dart';
 import 'features/auth/data/repositories/profile_repository.dart';
 import 'features/auth/presentation/viewmodels/auth_viewmodel.dart';
@@ -159,6 +160,10 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
                 create: (_) => UsageAnalytics.firebase()..restore(),
               ),
               ChangeNotifierProvider(create: (_) => LocalBiometricLock()),
+              Provider<AgroVisionService>(
+                create: (_) => AgroVisionService(),
+                dispose: (_, service) => unawaited(service.dispose()),
+              ),
               ChangeNotifierProxyProvider<
                 AuthViewModel,
                 ProfileNotificationsViewModel

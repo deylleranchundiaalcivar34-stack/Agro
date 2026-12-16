@@ -163,6 +163,12 @@ class ProductsViewModel extends ChangeNotifier {
       ? _products
       : const [];
   List<AgriculturalCategory> get categories => _categories;
+
+  /// Consulta referencias y alias aprobados sin alterar el autocompletado activo.
+  Future<List<ProductNameSuggestion>> findRecognitionMatches(String name) =>
+      _productsRepository
+          .searchProductNames(ProductNameSuggestion.normalizeQuery(name))
+          .timeout(const Duration(seconds: 4));
   String? get errorMessage => _errorMessage;
   String? get publicationWarning => _publicationWarning;
   bool get isSubmitting => _isSubmitting;

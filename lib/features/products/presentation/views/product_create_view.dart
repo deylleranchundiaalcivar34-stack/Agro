@@ -1,5 +1,10 @@
 // Pantalla de alta: recoge datos y fotografia, valida y solicita publicar una preventa.
 
+import 'dart:async';
+
+import '../../../../core/services/agro_vision_service.dart';
+import '../../data/models/product_name_suggestion.dart';
+import '../../data/services/product_storage_service.dart';
 import '../../data/models/product_initial_phase.dart';
 
 import 'package:flutter/material.dart';
@@ -23,10 +28,14 @@ import '../../../../core/widgets/agro_select_field.dart';
 import '../../../../core/widgets/unsaved_changes_guard.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
+import '../viewmodels/product_recognition_viewmodel.dart';
 
 /// Formulario para que un productor publique un lote en Preventa o Venta directa.
 class ProductCreateView extends StatefulWidget {
-  const ProductCreateView({super.key});
+  const ProductCreateView({super.key, this.visionService, this.storageService});
+
+  final AgroVisionService? visionService;
+  final ProductStorageService? storageService;
   @override
   State<ProductCreateView> createState() => _ProductCreateViewState();
 }
@@ -46,6 +55,8 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   bool _categoryFromCatalogue = false;
   XFile? _selectedImage;
   bool _isSelectingImage = false;
+  late final ProductRecognitionViewModel _recognition;
+  AgroVisionService? _ownedVisionService;
   DateTime? _harvest;
   bool get _dirty =>
       _name.text.isNotEmpty ||
@@ -60,6 +71,14 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   @override
   void initState() {
     super.initState();
+    final vision =
+        widget.visionService ??
+        context.read<AgroVisionService?>() ??
+        (_ownedVisionService = AgroVisionService());
+    _recognition = ProductRecognitionViewModel(
+      vision: vision,
+      products: context.read<ProductsViewModel>(),
+    );
     // Carga las categorias que se mostraran en el selector del formulario.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => context.read<ProductsViewModel>().loadCatalogue(),
@@ -68,12 +87,78 @@ class _ProductCreateViewState extends State<ProductCreateView> {
 
   @override
   void dispose() {
+    _recognition.dispose();
+    if (_ownedVisionService case final service?) unawaited(service.dispose());
     // Libera los controladores asociados a los campos de texto.
     _name.dispose();
     _description.dispose();
     _quantity.dispose();
     _price.dispose();
     super.dispose();
+  }
+
+  Future<void> _confirmRecognition(
+    String name,
+    int? categoryId,
+    String? description,
+  ) async {
+    final imagePath = _selectedImage?.path;
+    final changesExisting =
+        (_name.text.trim().isNotEmpty &&
+            ProductNameSuggestion.normalizeQuery(_name.text) !=
+                ProductNameSuggestion.normalizeQuery(name)) ||
+        (categoryId != null && _category != null && _category != categoryId) ||
+        (description != null &&
+            description.isNotEmpty &&
+            _description.text.trim().isNotEmpty &&
+            _description.text.trim() != description);
+    if (changesExisting) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Confirmar sugerencia'),
+          content: const Text(
+            'Esta sugerencia reemplazará datos que ya escribiste. Puedes corregirlos después.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Conservar mis datos'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Usar sugerencia'),
+            ),
+          ],
+        ),
+      );
+      if (replace != true) return;
+    }
+    if (!mounted || imagePath != _selectedImage?.path) return;
+    setState(() {
+      _name.value = TextEditingValue(
+        text: name,
+        selection: TextSelection.collapsed(offset: name.length),
+      );
+      if (categoryId != null) {
+        _category = categoryId;
+        _categoryFromCatalogue = false;
+      }
+      if (description != null && description.isNotEmpty) {
+        _description.text = description;
+      }
+    });
+  }
+
+  int? _categoryForHint(String? hint, ProductsViewModel products) {
+    if (hint == null) return null;
+    final normalized = ProductNameSuggestion.normalizeQuery(hint);
+    for (final category in products.categories) {
+      if (ProductNameSuggestion.normalizeQuery(category.name) == normalized) {
+        return category.id;
+      }
+    }
+    return null;
   }
 
   /// Abre el selector de la fecha opcional sin guardar cambios todavia.
@@ -314,6 +399,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   ),
                   ProductImagePicker(
                     enabled: !vm.isSubmitting,
+                    storageService: widget.storageService,
                     onLoadingChanged: (loading) {
                       setState(() => _isSelectingImage = loading);
                     },
@@ -321,6 +407,87 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                       setState(() {
                         _selectedImage = image;
                       });
+                      _recognition.selectImage(image);
+                    },
+                  ),
+                  ListenableBuilder(
+                    listenable: _recognition,
+                    builder: (context, _) {
+                      final detected = _recognition.detected;
+                      if (!_recognition.analyzing &&
+                          detected == null &&
+                          !_recognition.noProduct &&
+                          _recognition.errorMessage == null) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_recognition.analyzing)
+                              const Text('Analizando imagen con Gemini...'),
+                            if (_recognition.noProduct)
+                              const Text(
+                                'No se identificó un producto. Puedes completar los datos manualmente.',
+                              ),
+                            if (_recognition.errorMessage
+                                case final message?) ...[
+                              Text(message),
+                              TextButton(
+                                onPressed: vm.isSubmitting
+                                    ? null
+                                    : _recognition.retry,
+                                child: const Text('Reintentar análisis'),
+                              ),
+                            ],
+                            if (detected != null) ...[
+                              const Text(
+                                'Confirma el producto detectado o corrige los campos manualmente:',
+                              ),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  ActionChip(
+                                    label: Text(
+                                      '${detected.nombreEspanol} · imagen',
+                                    ),
+                                    onPressed: vm.isSubmitting
+                                        ? null
+                                        : () => unawaited(
+                                            _confirmRecognition(
+                                              detected.nombreEspanol,
+                                              _categoryForHint(
+                                                detected.categoriaSugerida,
+                                                vm,
+                                              ),
+                                              detected.descripcion,
+                                            ),
+                                          ),
+                                  ),
+                                  for (final match in _recognition.matches.take(
+                                    3,
+                                  ))
+                                    ActionChip(
+                                      label: Text(
+                                        '${match.name} · ${match.category.name}',
+                                      ),
+                                      onPressed: vm.isSubmitting
+                                          ? null
+                                          : () => unawaited(
+                                              _confirmRecognition(
+                                                match.name,
+                                                match.category.id,
+                                                detected.descripcion,
+                                              ),
+                                            ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
                     },
                   ),
                   const SizedBox(height: 16),
