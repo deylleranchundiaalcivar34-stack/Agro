@@ -69,7 +69,7 @@ class AgroVisionService {
 
   Future<List<AgroProductoDetectado>> _consultarGemini(Uint8List bytes) async {
     if (bytes.isEmpty) {
-      throw const AgroVisionException('Image is empty.');
+      throw const AgroVisionException('La foto está vacía. Elige otra imagen.');
     }
     final decoded = img.decodeImage(bytes);
     if (decoded == null) {
@@ -89,7 +89,7 @@ class AgroVisionService {
       throw const FormatException('La foto es demasiado grande.');
     }
     if (Supabase.instance.client.auth.currentSession == null) {
-      throw const AgroVisionException('Sign in to analyze this photo.');
+      throw const AgroVisionException('Inicia sesión para analizar la foto.');
     }
     final FunctionResponse response;
     try {
@@ -98,26 +98,15 @@ class AgroVisionService {
         body: {'mimeType': 'image/jpeg', 'imageBase64': base64Encode(jpeg)},
       );
     } on FunctionException catch (error) {
-      final details = error.details;
-      final detail = details is Map
-          ? [
-              details['error']?.toString(),
-              if (details['providerMessage'] != null)
-                'Gemini: ${details['providerMessage']}',
-              if (details['model'] != null) 'Model: ${details['model']}',
-            ].whereType<String>().where((value) => value.isNotEmpty).join('\n')
-          : null;
       final message = switch (error.status) {
-        0 => 'No se pudo alcanzar Supabase. Revisa la conexion a internet.',
-        401 => 'Supabase rechazo la sesion. Cierra sesion y vuelve a entrar.',
-        404 => 'La funcion recognize-product no esta desplegada en Supabase.',
-        413 => 'La foto supera el tamano permitido.',
-        429 => 'Se alcanzó el límite de análisis. Inténtalo en un minuto.',
-        502 =>
-          detail ?? 'Gemini no pudo analizar la imagen. Intentalo otra vez.',
-        503 => detail ?? 'El servicio Gemini no esta configurado en Supabase.',
-        504 => detail ?? 'Gemini tardo demasiado al analizar la imagen. Intentalo otra vez.',
-        _ => detail ?? 'El servicio respondio con HTTP ${error.status}.',
+        401 || 403 =>
+          'Tu sesión expiró. Vuelve a iniciar sesión para analizar la foto.',
+        413 => 'La foto es demasiado grande. Elige otra imagen más pequeña.',
+        429 => 'Ya usaste los 5 análisis de este minuto. Espera un minuto antes de reintentar.',
+        502 => 'No pudimos reconocer el producto. Prueba otra foto o inténtalo de nuevo.',
+        503 => 'El reconocimiento no está disponible por ahora. Puedes completar los datos manualmente.',
+        504 => 'El análisis tardó demasiado. Revisa tu conexión e inténtalo de nuevo.',
+        _ => 'No se pudo analizar la foto. Revisa tu conexión o completa los datos manualmente.',
       };
       throw AgroVisionException(message);
     }

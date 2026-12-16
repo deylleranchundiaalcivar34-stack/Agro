@@ -17,6 +17,7 @@ import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../widgets/product_image_picker.dart';
+import '../widgets/product_recognition_card.dart';
 import '../widgets/product_name_field.dart';
 import '../../data/models/product_unit.dart';
 import '../widgets/product_quantity_fields.dart';
@@ -148,6 +149,13 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         _description.text = description;
       }
     });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Sugerencia aplicada. Revisa los datos antes de publicar.',
+        ),
+      ),
+    );
   }
 
   int? _categoryForHint(String? hint, ProductsViewModel products) {
@@ -420,72 +428,15 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                           _recognition.errorMessage == null) {
                         return const SizedBox.shrink();
                       }
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (_recognition.analyzing)
-                              const Text('Analizando imagen con Gemini...'),
-                            if (_recognition.noProduct)
-                              const Text(
-                                'No se identificó un producto. Puedes completar los datos manualmente.',
-                              ),
-                            if (_recognition.errorMessage
-                                case final message?) ...[
-                              Text(message),
-                              TextButton(
-                                onPressed: vm.isSubmitting
-                                    ? null
-                                    : _recognition.retry,
-                                child: const Text('Reintentar análisis'),
-                              ),
-                            ],
-                            if (detected != null) ...[
-                              const Text(
-                                'Confirma el producto detectado o corrige los campos manualmente:',
-                              ),
-                              Wrap(
-                                spacing: 8,
-                                children: [
-                                  ActionChip(
-                                    label: Text(
-                                      '${detected.nombreEspanol} · imagen',
-                                    ),
-                                    onPressed: vm.isSubmitting
-                                        ? null
-                                        : () => unawaited(
-                                            _confirmRecognition(
-                                              detected.nombreEspanol,
-                                              _categoryForHint(
-                                                detected.categoriaSugerida,
-                                                vm,
-                                              ),
-                                              detected.descripcion,
-                                            ),
-                                          ),
-                                  ),
-                                  for (final match in _recognition.matches.take(
-                                    3,
-                                  ))
-                                    ActionChip(
-                                      label: Text(
-                                        '${match.name} · ${match.category.name}',
-                                      ),
-                                      onPressed: vm.isSubmitting
-                                          ? null
-                                          : () => unawaited(
-                                              _confirmRecognition(
-                                                match.name,
-                                                match.category.id,
-                                                detected.descripcion,
-                                              ),
-                                            ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ],
+                      return ProductRecognitionCard(
+                        recognition: _recognition,
+                        enabled: !vm.isSubmitting,
+                        onApply: (name, category, description) => unawaited(
+                          _confirmRecognition(name, category, description),
+                        ),
+                        categoryId: _categoryForHint(
+                          detected?.categoriaSugerida,
+                          vm,
                         ),
                       );
                     },
