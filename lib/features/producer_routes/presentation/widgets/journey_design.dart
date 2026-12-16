@@ -77,15 +77,14 @@ class JourneyDesign extends StatelessWidget {
           selectedColor: AppColors.primary,
           backgroundColor: AppColors.primarySurface,
           checkmarkColor: AppColors.surface,
-          labelStyle: WidgetStateTextStyle.resolveWith(
-            (states) =>
-                (base.textTheme.labelLarge ?? const TextStyle()).copyWith(
-                  color: states.contains(WidgetState.disabled)
-                      ? AppColors.textSecondary
-                      : states.contains(WidgetState.selected)
-                      ? AppColors.surface
-                      : AppColors.primaryDark,
-                ),
+          labelStyle: (base.textTheme.labelLarge ?? const TextStyle()).copyWith(
+            color: WidgetStateColor.resolveWith(
+              (states) => states.contains(WidgetState.disabled)
+                  ? AppColors.textSecondary
+                  : states.contains(WidgetState.selected)
+                  ? AppColors.surface
+                  : AppColors.primaryDark,
+            ),
           ),
         ),
         listTileTheme: base.listTileTheme.copyWith(

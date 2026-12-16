@@ -158,6 +158,36 @@ Future<void> flush() async {
 
 void main() {
   testWidgets(
+    'visitas terminadas no aparecen como próximas y un fallo no es un vacío',
+    (tester) async {
+      final data = publicData();
+      data['recorridos'][0]['puntos'][0]['estado'] = 'completada';
+      final repo = _Repo()
+        ..pendingList = (Completer<Map<String, dynamic>>()..complete(data));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SharedJourneysView(repository: repo, showTiles: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Sin visitas pendientes'), findsOneWidget);
+      expect(find.text('Mercado'), findsNothing);
+      final list = tester.widget<ListView>(find.byType(ListView));
+      expect(list.physics, isA<AlwaysScrollableScrollPhysics>());
+      repo.offline = true;
+      await tester.tap(find.byTooltip('Actualizar visitas'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sin conexión o acceso'), findsOneWidget);
+      expect(
+        find.text('No hay recorridos compartidos disponibles.'),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await repo.events.close();
+    },
+  );
+
+  testWidgets(
     'detalle compartido conserva mapa y oculta el GPS caducado incluso con texto ampliado',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);

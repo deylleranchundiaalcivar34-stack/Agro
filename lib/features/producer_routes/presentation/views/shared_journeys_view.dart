@@ -65,11 +65,9 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
     super.dispose();
   }
 
-  SharedJourneyPoint? _nextVisit(SharedJourney r) =>
-      r.points
-          .where((p) => p.state != 'completada' && p.state != 'omitida')
-          .firstOrNull ??
-      r.points.firstOrNull;
+  SharedJourneyPoint? _nextVisit(SharedJourney r) => r.points
+      .where((p) => p.state != 'completada' && p.state != 'omitida')
+      .firstOrNull;
 
   Future<void> _request(SharedJourney r) => pushPageOnce(
     context,
@@ -261,9 +259,11 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                   muted: r.state != 'en_curso',
                 ),
                 Text(
-                  visit?.arrival == null
+                  visit == null
+                      ? 'Sin visitas pendientes'
+                      : visit.arrival == null
                       ? 'Horario no compartido'
-                      : EcuadorClock.format(visit!.arrival),
+                      : EcuadorClock.format(visit.arrival),
                 ),
               ],
             ),
@@ -334,6 +334,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                 : RefreshIndicator(
                     onRefresh: model.load,
                     child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(16),
                       children: [
                         const Text('Solo visitas comerciales autorizadas.'),
@@ -347,7 +348,8 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                           JourneyFeedback(model.error!, isError: true),
                         if (!model.loading &&
                             model.rows.isEmpty &&
-                            !model.unavailable)
+                            !model.unavailable &&
+                            model.error == null)
                           const JourneyFeedback(
                             'No hay recorridos compartidos disponibles.',
                           ),

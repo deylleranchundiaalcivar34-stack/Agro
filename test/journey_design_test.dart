@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:proyecto_agro/core/constants/app_colors.dart';
+import 'package:proyecto_agro/core/theme/app_theme.dart';
 import 'package:proyecto_agro/features/producer_routes/data/models/producer_journey.dart';
 import 'package:proyecto_agro/features/producer_routes/data/repositories/journey_schedule_repository.dart';
 import 'package:proyecto_agro/features/producer_routes/presentation/viewmodels/journey_schedules_viewmodel.dart';
@@ -27,6 +28,45 @@ Widget app(Widget child, {double scale = 1, double keyboard = 0}) =>
     );
 
 void main() {
+  testWidgets('chips reales conservan contraste al cambiar de selección', (
+    tester,
+  ) async {
+    var selected = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: JourneyDesign(
+          builder: (_) => StatefulBuilder(
+            builder: (context, setState) => Scaffold(
+              body: ChoiceChip(
+                label: const Text('Borradores'),
+                selected: selected,
+                onSelected: (value) => setState(() => selected = value),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Color? renderedColor() => tester
+        .widget<RichText>(
+          find
+              .descendant(
+                of: find.byType(ChoiceChip),
+                matching: find.byType(RichText),
+              )
+              .first,
+        )
+        .text
+        .style
+        ?.color;
+    expect(renderedColor(), AppColors.primaryDark);
+    await tester.tap(find.text('Borradores'));
+    await tester.pumpAndSettle();
+    expect(renderedColor(), AppColors.surface);
+  });
+
   testWidgets(
     'tema de Recorridos no modifica el tema externo; selección con contraste y acciones de 48 px',
     (tester) async {
@@ -55,13 +95,13 @@ void main() {
         inner.filledButtonTheme.style!.minimumSize!.resolve({}),
         const Size(48, 48),
       );
-      final label = WidgetStateProperty.resolveAs<TextStyle>(
-        inner.chipTheme.labelStyle!,
+      final label = WidgetStateProperty.resolveAs<Color?>(
+        inner.chipTheme.labelStyle!.color,
         {WidgetState.selected},
       );
-      expect(label.color, AppColors.surface);
+      expect(label, AppColors.surface);
       final contrast =
-          (label.color!.computeLuminance() + .05) /
+          (label!.computeLuminance() + .05) /
           (inner.chipTheme.selectedColor!.computeLuminance() + .05);
       expect(contrast, greaterThanOrEqualTo(4.5));
       final semantics = tester.ensureSemantics();
@@ -141,6 +181,8 @@ void main() {
       await tester.scrollUntilVisible(find.text('Semanal'), 100);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Semanal'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Semanal'), -100);
       await tester.pumpAndSettle();
       expect(
         tester
