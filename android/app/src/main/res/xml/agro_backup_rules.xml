@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Excluir motivos y operaciones pendientes de las copias de Android. -->
+<full-backup-content>
+    <exclude domain="file" path="inventory_pending/" />
+</full-backup-content>

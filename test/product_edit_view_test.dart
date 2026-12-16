@@ -1,5 +1,10 @@
+import 'package:proyecto_agro/features/products/data/models/agricultural_category.dart';
+
 // Verifica la edicion con HTTP y seleccion de archivos simulados; no modifica servicios reales.
 import 'dart:async';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -36,6 +41,15 @@ class EditSupabase extends SupabaseService {
     'aud': 'authenticated',
     'created_at': '2026-01-01T00:00:00Z',
   });
+}
+
+class EditProductsRepository extends ProductsRepository {
+  EditProductsRepository(SupabaseService service)
+    : super(supabaseService: service);
+  @override
+  Future<List<AgriculturalCategory>> getCategories() async => const [
+    AgriculturalCategory(id: 1, name: 'Hortalizas'),
+  ];
 }
 
 class EditPickerStorage extends ProductStorageService {
@@ -200,9 +214,18 @@ void main() {
     late GoRouter router;
     late List<http.Request> requests;
     late Map<String, dynamic> row;
+    late bool inventoryAvailable;
+    late bool informationOnly;
+    late bool incorporated;
+    late bool inventoryError;
 
     setUp(() async {
+      SharedPreferences.setMockInitialValues({});
       requests = [];
+      inventoryAvailable = false;
+      informationOnly = false;
+      incorporated = false;
+      inventoryError = false;
       row = {
         'id_producto': 'product-1',
         'id_productor': 'owner',
@@ -240,6 +263,22 @@ void main() {
               request: r,
             );
           }
+          if (r.url.path.endsWith('/rpc/agro_consultar_inventario')) {
+            return http.Response(
+              jsonEncode(
+                inventoryError
+                    ? {'code': '42501', 'message': 'Sin acceso'}
+                    : {
+                        'id_producto': 'product-1',
+                        'unidad_medida': 'kg',
+                        'incorporado': incorporated,
+                        'cantidad_disponible': row['cantidad_disponible'],
+                      },
+              ),
+              inventoryError ? 403 : 200,
+              request: r,
+            );
+          }
           if (r.method == 'PATCH') {
             row.addAll(jsonDecode(r.body) as Map<String, dynamic>);
           }
@@ -254,7 +293,7 @@ void main() {
       );
       supabase = EditSupabase(client);
       vm = ProductsViewModel(
-        productsRepository: ProductsRepository(supabaseService: supabase),
+        productsRepository: EditProductsRepository(supabase),
       );
       auth = AuthViewModel(
         supabaseService: supabase,
@@ -271,8 +310,11 @@ void main() {
             routes: [
               GoRoute(
                 path: 'edit',
-                builder: (_, _) =>
-                    const ProductEditView(productId: 'product-1'),
+                builder: (_, _) => ProductEditView(
+                  productId: 'product-1',
+                  inventoryAvailable: inventoryAvailable,
+                  informationOnly: informationOnly,
+                ),
               ),
             ],
           ),
@@ -286,6 +328,7 @@ void main() {
       await client.dispose();
     });
     Future<void> open(WidgetTester tester) async {
+      await tester.runAsync(() => vm.loadCategories());
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -296,6 +339,90 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+    }
+
+    testWidgets('solo una consulta confirmada habilita la edición heredada', (
+      tester,
+    ) async {
+      inventoryAvailable = true;
+      await open(tester);
+      expect(
+        find.text('Cantidad y unidad se gestionan desde Inventario.'),
+        findsNothing,
+      );
+      expect(
+        requests.any(
+          (r) => r.url.path.endsWith('/rpc/agro_consultar_inventario'),
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets(
+      'HAB-03.2 editar información conserva el saldo y la visibilidad',
+      (tester) async {
+        informationOnly = true;
+        row['fase'] = {'nombre_fase': 'Venta directa'};
+        row['cantidad_disponible'] = 0;
+        await open(tester);
+        expect(find.text('Gestionar publicación'), findsNothing);
+        expect(find.text('Ocultar producto'), findsNothing);
+        expect(find.text('Eliminar definitivamente'), findsNothing);
+        await tester.tap(find.text('Guardar cambios'));
+        await tester.pumpAndSettle();
+        final patch = requests.singleWhere(
+          (request) => request.method == 'PATCH',
+        );
+        final sent = jsonDecode(patch.body) as Map<String, dynamic>;
+        expect(sent.containsKey('cantidad_disponible'), isFalse);
+        expect(sent.containsKey('unidad_medida'), isFalse);
+        expect(sent.containsKey('estado_publicacion'), isFalse);
+      },
+    );
+
+    testWidgets('el saldo incorporado se protege con la bandera apagada', (
+      tester,
+    ) async {
+      row['fase'] = {'nombre_fase': 'Venta directa'};
+      incorporated = true;
+      row['cantidad_disponible'] = 0;
+      await open(tester);
+      expect(
+        requests.any(
+          (r) => r.url.path.endsWith('/rpc/agro_consultar_inventario'),
+        ),
+        isTrue,
+      );
+      await tester.tap(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      final patch = requests.singleWhere(
+        (request) => request.method == 'PATCH',
+      );
+      final sent = jsonDecode(patch.body) as Map<String, dynamic>;
+      expect(sent.containsKey('cantidad_disponible'), isFalse);
+      expect(sent.containsKey('unidad_medida'), isFalse);
+    });
+
+    for (final failed in [false, true]) {
+      testWidgets(
+        'el formulario protege stock cero con consulta fallida=$failed',
+        (tester) async {
+          inventoryAvailable = true;
+          incorporated = true;
+          inventoryError = failed;
+          row['cantidad_disponible'] = 0;
+          await open(tester);
+          await tester.tap(find.text('Guardar cambios'));
+          await tester.pumpAndSettle();
+          final patch = requests.singleWhere(
+            (request) => request.method == 'PATCH',
+          );
+          final sent = jsonDecode(patch.body) as Map<String, dynamic>;
+          expect(sent.containsKey('cantidad_disponible'), isFalse);
+          expect(sent.containsKey('unidad_medida'), isFalse);
+          expect(find.text('Detalle actualizado'), findsOneWidget);
+        },
+      );
     }
 
     testWidgets(

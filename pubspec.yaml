@@ -10,11 +10,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   supabase_flutter: ^2.18.3
   archive: ^4.5.2
 
-  flutter_dotenv: ^5.2.1
   app_links: ^7.2.2
   local_auth: ^3.0.2
   shared_preferences: ^2.5.4
@@ -50,7 +51,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - .env
     - assets/images/
     - assets/data/ecuador_administrative_divisions.json
     - assets/data/ecuador_canton_boundaries.json

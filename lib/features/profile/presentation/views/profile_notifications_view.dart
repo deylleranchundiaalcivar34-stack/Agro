@@ -4,10 +4,10 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
-import '../../../../core/network/supabase_service.dart';
 import '../../../chat/data/models/unified_chat.dart';
 import '../../../chat/data/repositories/contact_requests_repository.dart';
 import '../../../chat/utils/chat_notification_route.dart';
+import '../../../../core/network/supabase_service.dart';
 import '../../../../core/widgets/agro_loading.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../data/models/profile_notification.dart';
@@ -88,6 +88,9 @@ class ProfileNotificationsView extends StatelessWidget {
     ProfileNotificationsViewModel inbox,
     ProfileNotification item,
   ) async {
+    final hasReference = item.referenceType != null && item.referenceId != null;
+    final service = hasReference ? SupabaseService() : null;
+    final account = service?.currentUser?.id;
     if (!item.isRead) {
       try {
         if (!await inbox.markAsRead(item.id)) return;
@@ -99,8 +102,12 @@ class ProfileNotificationsView extends StatelessWidget {
         }
       }
     }
-    if (!context.mounted) return;
-    if (item.referenceType == null || item.referenceId == null) return;
+    if (!hasReference ||
+        !context.mounted ||
+        account == null ||
+        service!.currentUser?.id != account) {
+      return;
+    }
     if (item.referenceType == 'visita_comercial') {
       final route = await chatNotificationRoute(
         kind: 'visit_request',
@@ -120,8 +127,6 @@ class ProfileNotificationsView extends StatelessWidget {
       }
       return;
     }
-    final service = SupabaseService();
-    final account = service.currentUser?.id;
     if (item.referenceType == 'purchase' ||
         item.referenceType == 'negotiation') {
       try {

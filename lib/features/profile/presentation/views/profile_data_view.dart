@@ -19,7 +19,9 @@ import '../widgets/public_profile_avatar.dart';
 
 /// Presenta los datos de la cuenta para su edicion.
 class ProfileDataView extends StatelessWidget {
-  const ProfileDataView({super.key});
+  const ProfileDataView({super.key, this.supabaseService});
+
+  final SupabaseService? supabaseService;
 
   @override
   Widget build(BuildContext context) {
@@ -38,12 +40,19 @@ class ProfileDataView extends StatelessWidget {
     return _ProfileDataForm(
       key: ValueKey((profile.id, isAdmin)),
       isAdmin: isAdmin,
+      supabaseService: supabaseService,
     );
   }
 }
 
 class _ProfileDataForm extends StatefulWidget {
-  const _ProfileDataForm({required this.isAdmin, super.key});
+  const _ProfileDataForm({
+    required this.isAdmin,
+    this.supabaseService,
+    super.key,
+  });
+
+  final SupabaseService? supabaseService;
 
   final bool isAdmin;
 
@@ -53,7 +62,7 @@ class _ProfileDataForm extends StatefulWidget {
 
 /// Gestiona la carga y el guardado de los datos de cuenta.
 class _ProfileDataViewState extends State<_ProfileDataForm> {
-  late final _supabase = SupabaseService();
+  late final _supabase = widget.supabaseService ?? SupabaseService();
   late final _publicContactRepository = PublicContactProfileRepository(
     supabaseService: _supabase,
   );
@@ -74,6 +83,7 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
   bool _uploading = false;
   bool _sharePhone = false;
   String? _avatarUrl;
+  String? _contactOwner;
 
   @override
   void initState() {
@@ -91,6 +101,7 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
   }
 
   Future<void> _loadContactData() async {
+    final owner = _supabase.currentUser?.id;
     setState(() {
       _loadingContact = true;
       _contactLoadFailed = false;
@@ -102,8 +113,9 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
       ]);
       final publicProfile = results[0] as PublicContactProfile?;
       final privatePhone = results[1] as String?;
-      if (!mounted) return;
+      if (!mounted || _supabase.currentUser?.id != owner) return;
       setState(() {
+        _contactOwner = owner;
         _avatarUrl =
             publicProfile?.avatarUrl ??
             context.read<AuthViewModel>().profile?.avatarUrl;
@@ -134,6 +146,7 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
   }
 
   Future<void> _pickAvatar() async {
+    if (context.read<AuthViewModel>().isAdminProfileReadOnly) return;
     if (_uploading || _saving || _loadingContact) return;
     if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
       showPermissionNotice(context, addPhotoPermissionMessage);
@@ -157,11 +170,22 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
   }
 
   Future<void> _save() async {
-    if (_saving || _contactLoadFailed || _loadingContact || _uploading) return;
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
-
+    if (context.read<AuthViewModel>().isAdminProfileReadOnly ||
+        _saving ||
+        _contactLoadFailed ||
+        _loadingContact ||
+        _uploading) {
+      return;
+    }
+    // Cada guardado pertenece a la cuenta que cargó el formulario.
     final auth = context.read<AuthViewModel>();
+    final owner = widget.isAdmin ? auth.profile?.id : _contactOwner;
+    if (owner == null ||
+        _supabase.currentUser?.id != owner ||
+        !_formKey.currentState!.validate()) {
+      return;
+    }
+    setState(() => _saving = true);
     if (widget.isAdmin) {
       await _saveAdminProfile(auth);
       return;
@@ -178,9 +202,11 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
       lastName: _lastName.text,
       companyName: companyName,
     );
-    if (!mounted) return;
+    if (!mounted || _supabase.currentUser?.id != owner) return;
     if (!accountSaved) {
-      _showMessage('No se pudieron guardar tus datos de cuenta.');
+      _showMessage(
+        auth.errorMessage ?? 'No se pudieron guardar tus datos de cuenta.',
+      );
       setState(() => _saving = false);
       return;
     }
@@ -196,6 +222,7 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
       return;
     }
 
+    if (!mounted || _supabase.currentUser?.id != owner) return;
     final displayName = '${_firstName.text.trim()} ${_lastName.text.trim()}'
         .trim();
     try {
@@ -205,8 +232,8 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
         whatsappVisible: _sharePhone,
         whatsappPhone: _sharePhone ? phone ?? '' : '',
       );
+      if (!mounted || _supabase.currentUser?.id != owner) return;
       auth.updateAvatarUrl(_avatarUrl);
-      if (!mounted) return;
       _showMessage('Tu perfil se actualizó en toda la aplicación.');
     } on ArgumentError catch (error) {
       if (mounted) _showMessage(error.message.toString());
@@ -235,7 +262,8 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
     _showMessage(
       saved
           ? 'Se guardaron los cambios de tu perfil.'
-          : 'No se pudieron guardar tus datos. Intenta de nuevo.',
+          : auth.errorMessage ??
+                'No se pudieron guardar tus datos. Intenta de nuevo.',
     );
   }
 
@@ -247,6 +275,7 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthViewModel>();
+    final readOnly = auth.isAdminProfileReadOnly;
     final isAdmin = widget.isAdmin;
     final profile = auth.profile;
     if (!_initialized && profile != null) {
@@ -264,6 +293,14 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
+          // Evita guardados parciales mientras se adapta la política del perfil.
+          if (readOnly)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'La edición del perfil administrativo todavía no está disponible.',
+              ),
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(20),
@@ -293,7 +330,8 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: _uploading || _saving || _loadingContact
+                    onPressed:
+                        readOnly || _uploading || _saving || _loadingContact
                         ? null
                         : _pickAvatar,
                     icon: _uploading
@@ -310,7 +348,7 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
           ),
           const SizedBox(height: 12),
           AbsorbPointer(
-            absorbing: _saving || _loadingContact,
+            absorbing: readOnly || _saving || _loadingContact,
             child: Form(
               key: _formKey,
               child: Column(
@@ -331,6 +369,11 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
                                 ),
                           ),
                           const SizedBox(height: 16),
+                          // El rol real se muestra igual en ambos modos.
+                          if (profile?.role == UserRole.admin.value) ...[
+                            const Text('Tipo de cuenta: Administrador'),
+                            const SizedBox(height: 14),
+                          ],
                           TextFormField(
                             controller: _firstName,
                             textCapitalization: TextCapitalization.words,
@@ -503,7 +546,8 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
                   const SizedBox(height: 18),
                   FilledButton.icon(
                     onPressed:
-                        _saving ||
+                        readOnly ||
+                            _saving ||
                             _uploading ||
                             _loadingContact ||
                             _contactLoadFailed

@@ -122,6 +122,28 @@ void main() {
     expect(vm.items.length, 24);
     expect(vm.error, isNotNull);
   });
+  test('una escritura invalida la página y reemplaza una consulta anterior en curso', () async {
+    final repo = Pages();
+    final stale = Completer<List<AgriculturalProduct>>();
+    final vm = CataloguePagingViewModel(repo, seed: [product(1)]);
+    addTearDown(vm.dispose);
+    repo.response = (_, _) => stale.future;
+    final previous = vm.load(excludedProducer: 'a', force: true);
+    MarketplaceRevision.invalidate();
+    expect(vm.items, isEmpty);
+    repo.response = (_, _) async => [product(2)];
+    await vm.load(excludedProducer: 'a');
+    stale.complete([product(1)]);
+    await previous;
+    expect(vm.items.single.id, 'p2');
+    expect(vm.hasMore, isFalse);
+    MarketplaceRevision.invalidate();
+    repo.response = (_, _) async => [product(3)];
+    await vm.next();
+    expect(vm.items.single.id, 'p3');
+    expect(repo.calls.last.$1, 0);
+  });
+
   test('categorias y publicaciones fallan por separado; categorias comparten solicitudes', () async {
     var categoryCalls = 0, productCalls = 0;
     var failCategories = true, failProducts = false;

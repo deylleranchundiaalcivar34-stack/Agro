@@ -12,10 +12,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:proyecto_agro/core/widgets/agro_loading.dart';
 import 'package:proyecto_agro/features/auth/data/repositories/profile_repository.dart';
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
+import 'package:proyecto_agro/features/chat/data/models/contact_request.dart';
+import 'package:proyecto_agro/features/chat/data/repositories/contact_requests_repository.dart';
+import 'package:proyecto_agro/features/favorites/data/repositories/favorites_repository.dart';
+import 'package:proyecto_agro/features/favorites/presentation/viewmodels/favorites_viewmodel.dart';
+import 'package:proyecto_agro/features/products/data/models/product_inventory.dart';
 import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
 import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'package:proyecto_agro/features/products/presentation/views/products_catalog_view.dart';
 import 'package:proyecto_agro/features/products/presentation/widgets/product_card.dart';
+import 'package:proyecto_agro/features/profile/data/repositories/profile_orders_repository.dart';
+import 'package:proyecto_agro/features/profile/presentation/views/profile_orders_view.dart';
 
 import 'package:proyecto_agro/features/products/presentation/views/product_create_view.dart';
 import 'package:proyecto_agro/features/products/presentation/views/product_edit_view.dart';
@@ -23,8 +30,23 @@ import 'package:proyecto_agro/features/products/presentation/views/product_detai
 
 import 'product_delete_test.dart' show DeleteTestSupabase;
 
+// El detalle ajeno consulta el contacto sin abrir un canal real de Supabase.
+class _ContactosLocales extends ContactRequestsRepository {
+  _ContactosLocales({required super.supabaseService});
+
+  @override
+  Stream<void> changes(String account) => const Stream.empty();
+
+  @override
+  Future<ContactRequest?> readProductContact({
+    required String account,
+    required String productId,
+  }) async => null;
+}
+
 void main() {
   late SupabaseClient client;
+  late DeleteTestSupabase supabase;
   late AuthViewModel auth;
   late ProductsViewModel vm;
   var calls = 0;
@@ -32,6 +54,16 @@ void main() {
   var transitions = 0;
   var phaseEnabled = true;
   Completer<void>? pendingCatalogue;
+  Completer<void>? pendingSummary;
+  late List<Map<String, dynamic>> rows;
+  List<Map<String, dynamic>>? summaryRows;
+  final summaryRequests = <List<dynamic>>[];
+  late List<Map<String, dynamic>> legacyOrders;
+  var legacyOrdersRequests = 0;
+  var summaryDenied = false;
+  Map<String, dynamic>? inventoryRow;
+  var inventoryReads = 0;
+  final productOrderQueries = <Map<String, String>>[];
   // Permite probar un fallo de lectura privada sin afectar el catalogo.
   var privateProductsError = false;
   setUp(() async {
@@ -41,8 +73,17 @@ void main() {
     transitions = 0;
     phaseEnabled = true;
     pendingCatalogue = null;
+    pendingSummary = null;
+    summaryRows = null;
+    summaryRequests.clear();
+    legacyOrders = [];
+    legacyOrdersRequests = 0;
+    summaryDenied = false;
+    inventoryRow = null;
+    inventoryReads = 0;
+    productOrderQueries.clear();
     privateProductsError = false;
-    final rows = [
+    rows = [
       for (var i = 0; i < 2; i++)
         {
           'id_producto': 'p$i',
@@ -84,7 +125,65 @@ void main() {
           );
         }
         Object body;
-        if (r.url.path.endsWith('/usuarios')) {
+        if (r.url.path.endsWith('/agro_consultar_inventario')) {
+          inventoryReads++;
+          body = inventoryRow ??
+              {
+                'id_producto': 'p0',
+                'cantidad_disponible': rows.first['cantidad_disponible'],
+                'unidad_medida': 'kg',
+                'incorporado': rows.first['id_fase_actual'] != 1,
+              };
+        } else if (r.url.path.endsWith('/pedidos')) {
+          productOrderQueries.add(r.url.queryParameters);
+          body = [
+            {
+              'id_pedido': 'pedido-de-p0',
+              'id_productor': 'owner',
+              'id_comprador': 'buyer',
+              'estado_pedido': 'confirmado',
+              'monto_total': 4,
+              'detalles_pedido': [
+                {
+                  'cantidad_solicitada': 2,
+                  'productos': {'nombre_producto': 'Tomates'},
+                },
+              ],
+            },
+          ];
+        } else if (r.url.path.endsWith('/agro_resumir_mis_publicaciones')) {
+          final args = jsonDecode(r.body) as Map;
+          summaryRequests.add(args['p_productos'] as List);
+          await pendingSummary?.future;
+          if (summaryDenied || summaryRows == null) {
+            return http.Response(
+              jsonEncode({
+                'code': summaryDenied ? '42501' : 'PGRST202',
+                'message': 'Resumen no disponible',
+              }),
+              summaryDenied ? 403 : 404,
+              request: r,
+            );
+          }
+          body = summaryRows!;
+        } else if (r.url.path.endsWith('/detalles_pedido')) {
+          legacyOrdersRequests++;
+          expect(r.url.queryParameters['pedidos.id_productor'], 'eq.owner');
+          expect(r.url.queryParameters['id_producto'], startsWith('in.'));
+          return http.Response(
+            jsonEncode(legacyOrders),
+            200,
+            request: r,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'content-range': legacyOrders.isEmpty
+                  ? '*/0'
+                  : '0-${legacyOrders.length - 1}/${legacyOrders.length}',
+            },
+          );
+        } else if (r.url.path.endsWith('/productos_favoritos')) {
+          body = [];
+        } else if (r.url.path.endsWith('/usuarios')) {
           body = {
             'id_usuario': 'owner',
             'tipos_usuario': {'nombre_tipo': 'producer'},
@@ -146,7 +245,7 @@ void main() {
         );
       }),
     );
-    final supabase = DeleteTestSupabase(client);
+    supabase = DeleteTestSupabase(client);
     auth = AuthViewModel(
       supabaseService: supabase,
       profileRepository: ProfileRepository(supabaseService: supabase),
@@ -180,8 +279,16 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
+          Provider<ContactRequestsRepository>(
+            create: (_) => _ContactosLocales(supabaseService: supabase),
+          ),
           ChangeNotifierProvider<AuthViewModel>.value(value: auth),
           ChangeNotifierProvider<ProductsViewModel>.value(value: vm),
+          ChangeNotifierProvider(
+            create: (_) => FavoritesViewModel(
+              repository: FavoritesRepository(supabaseService: supabase),
+            ),
+          ),
         ],
         child: router != null
             ? MaterialApp.router(routerConfig: router)
@@ -246,6 +353,12 @@ void main() {
           builder: (_, _) => const ProductsCatalogView(initialMine: true),
         ),
         GoRoute(
+          path: '/products/:id',
+          builder: (_, state) => Scaffold(
+            body: Text('Detalle de ${state.pathParameters['id']}'),
+          ),
+        ),
+        GoRoute(
           path: '/products/:id/edit',
           builder: (_, state) =>
               ProductEditView(productId: state.pathParameters['id']!),
@@ -284,7 +397,14 @@ void main() {
       reason: '$viewport vs ${tester.getCenter(lastCategory)}',
     );
 
-    await tester.tap(find.byTooltip('Editar Tomates'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Gestionar').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Detalle de p0'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Más acciones para Tomates'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editar publicación'));
     await tester.pumpAndSettle();
     expect(find.byType(ProductEditView), findsOneWidget);
     final hide = find.text('Ocultar producto');
@@ -352,11 +472,14 @@ void main() {
       expect(find.text('Visibles 1'), findsOneWidget);
       expect(find.text('Ocultos 1'), findsOneWidget);
       expect(names(tester), containsAll(['Tomates', 'Papas']));
-      expect(find.text('Preventa'), findsWidgets);
+      expect(find.text('Preventa · Visible'), findsOneWidget);
+      expect(find.text('Preventa · Oculta'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('visibility-Visibles')));
       await tester.pumpAndSettle();
       expect(names(tester), ['Tomates']);
-      await tester.tap(find.byKey(const ValueKey('visibility-Ocultos')));
+      final hidden = find.byKey(const ValueKey('visibility-Ocultos'));
+      await tester.ensureVisible(hidden);
+      await tester.tap(hidden);
       await tester.pumpAndSettle();
       expect(names(tester), ['Papas']);
       await tester.enterText(find.byType(TextField), 'tuberculos');
@@ -368,7 +491,9 @@ void main() {
       expect(find.text('Todos 2'), findsOneWidget);
       expect(find.text('Crear primera publicacion'), findsNothing);
       await tester.enterText(find.byType(TextField), '');
-      await tester.tap(find.byKey(const ValueKey('visibility-Todos')));
+      final all = find.byKey(const ValueKey('visibility-Todos'));
+      await tester.ensureVisible(all);
+      await tester.tap(all);
       await tester.pumpAndSettle();
       expect(names(tester), ['Tomates']);
       expect(calls(), before);
@@ -396,6 +521,242 @@ void main() {
     expect(find.text('Todos 2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  // Las fases conservan la cantidad adecuada y cargan el resumen en un solo lote.
+  testWidgets('HAB-03.1 distingue fases y acciones con el resumen del servidor', (
+    tester,
+  ) async {
+    rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
+    rows.addAll([
+      {
+        ...rows[1],
+        'id_producto': 'p2',
+        'nombre_producto': 'Maíz',
+        'fase': {'nombre_fase': 'Canales alternativos'},
+      },
+      {
+        ...rows[1],
+        'id_producto': 'p3',
+        'nombre_producto': 'Vainas',
+        'fase': {'nombre_fase': 'Aprovechamiento orgánico'},
+      },
+    ]);
+    summaryRows = [
+      {
+        'id_producto': 'p0',
+        'id_productor': 'owner',
+        'id_fase_actual': 1,
+        'unidad_medida': 'kg',
+        'disponible': 4,
+        'reservado': 1.25,
+        'pedidos_activos': 2,
+      },
+      {
+        'id_producto': 'p2',
+        'id_productor': 'owner',
+        'id_fase_actual': 1,
+        'unidad_medida': 'kg',
+        'disponible': 0,
+        'reservado': 0,
+        'pedidos_activos': 0,
+        'operaciones': {
+          'inventario': {'habilitada': true},
+        },
+      },
+      {
+        'id_producto': 'p3',
+        'id_productor': 'owner',
+        'id_fase_actual': 1,
+        'unidad_medida': 'kg',
+        'cantidad_organica': 7,
+        'oferta_organica_activa': true,
+      },
+    ];
+    await open(tester, height: 2600, scale: 1.4);
+    expect(summaryRequests, [
+      ['p0', 'p2', 'p3'],
+    ]);
+    expect(legacyOrdersRequests, 0);
+    expect(find.text('Venta directa · Visible'), findsOneWidget);
+    expect(find.text('Disponible: 4 kg'), findsOneWidget);
+    expect(find.text('Reservado: 1,25 kg'), findsOneWidget);
+    expect(find.text('Pedidos activos: 2'), findsOneWidget);
+    expect(find.text('Cosecha estimada: 5 kg'), findsOneWidget);
+    expect(find.text('Canales alternativos · Oculta'), findsOneWidget);
+    expect(find.text('Disponible: 0 kg'), findsOneWidget);
+    expect(find.text('Reservado: 0 kg'), findsOneWidget);
+    expect(find.text('Aprovechamiento orgánico · Oculta'), findsOneWidget);
+    expect(find.text('No comercializable: 7 kg'), findsOneWidget);
+    expect(find.text('Oferta orgánica activa'), findsOneWidget);
+    final menu = find.byTooltip('Más acciones para Maíz');
+    await tester.ensureVisible(menu);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(find.text('Editar publicación'), findsOneWidget);
+    expect(find.text('Gestionar inventario'), inventoryEnabled ? findsOneWidget : findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('HAB-03.1 la carga del resumen mantiene las tarjetas visibles', (
+    tester,
+  ) async {
+    rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
+    pendingSummary = Completer<void>();
+    summaryRows = [
+      {
+        'id_producto': 'p0',
+        'id_productor': 'otra-cuenta',
+        'id_fase_actual': 1,
+        'unidad_medida': 'kg',
+        'disponible': 5,
+        'reservado': 0,
+        'pedidos_activos': 0,
+      },
+    ];
+    await open(tester);
+    expect(find.text('Tomates'), findsOneWidget);
+    expect(find.text('Reservado: Consultando…'), findsOneWidget);
+    expect(find.text('Pedidos activos: 0'), findsNothing);
+    pendingSummary!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Reservado: No disponible'), findsOneWidget);
+    expect(find.text('Cantidad registrada: 5 kg'), findsOneWidget);
+    expect(find.text('Pedidos activos: 0'), findsNothing);
+  });
+
+  testWidgets('HAB-03.1 el esquema previo conserva conteos y omite reservas inciertas', (
+    tester,
+  ) async {
+    for (final row in rows) {
+      row['fase'] = {'nombre_fase': 'Venta directa'};
+    }
+    Map<String, dynamic> order(String product, String id, String state) => {
+      'id_producto': product,
+      'unidad_pactada': 'kg',
+      'cantidad_solicitada': 2,
+      'pedidos': {
+        'id_pedido': id,
+        'id_productor': 'owner',
+        'id_negociacion': 'acuerdo-$id',
+        'estado_pedido': state,
+      },
+    };
+    legacyOrders = [
+      order('p0', 'a', 'confirmado'),
+      order('p0', 'a', 'confirmado'),
+      order('p1', 'b', 'cancelacion_solicitada'),
+    ];
+    await open(tester);
+    expect(summaryRequests, [
+      ['p0', 'p1'],
+    ]);
+    expect(legacyOrdersRequests, 1);
+    expect(find.text('Pedidos activos: 1'), findsNWidgets(2));
+    expect(find.text('Reservado: 2 kg'), findsOneWidget);
+    expect(find.text('Reservado: No disponible'), findsOneWidget);
+    expect(find.text('Disponible: No disponible'), findsNWidgets(2));
+  });
+
+  testWidgets('HAB-03.1 una denegación mantiene el resumen sin datos privados', (
+    tester,
+  ) async {
+    rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
+    summaryDenied = true;
+    await open(tester);
+    expect(summaryRequests, hasLength(1));
+    expect(legacyOrdersRequests, 0);
+    expect(find.text('Reservado: No disponible'), findsOneWidget);
+    expect(find.text('Pedidos activos: No disponible'), findsOneWidget);
+    expect(find.text('Pedidos activos: 0'), findsNothing);
+  });
+
+  ProductDetailView detailOfFirstProduct() => ProductDetailView(
+    productId: 'p0',
+    producerLocation: Future.value(null),
+    producerAvatar: Future.value(null),
+  );
+
+  testWidgets('HAB-03.2 muestra inventario real y bloquea el cambio con reservas', (
+    tester,
+  ) async {
+    rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
+    inventoryRow = {
+      'id_producto': 'p0',
+      'cantidad_disponible': 3,
+      'unidad_medida': 'kg',
+      'incorporado': true,
+      'operaciones': {
+        'inventario': {'habilitada': false, 'motivo': 'operacion_pausada'},
+        'ventas_externas': {'habilitada': false, 'motivo': 'operacion_pausada'},
+      },
+    };
+    summaryRows = [
+      {
+        'id_producto': 'p0',
+        'id_productor': 'owner',
+        'id_fase_actual': 1,
+        'unidad_medida': 'kg',
+        'disponible': 3,
+        'reservado': 2,
+      },
+    ];
+    await open(tester, height: 1800, page: detailOfFirstProduct());
+    expect(tester.getTopLeft(find.text('Venta directa · Visible')).dy,
+      lessThan(tester.getTopLeft(find.text('Inventario')).dy));
+    expect(find.text('Disponible: 3 kg'), findsOneWidget);
+    expect(find.text('Reservado: 2 kg'), findsOneWidget);
+    expect(
+      find.text('Los movimientos de inventario están temporalmente pausados.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Esta operación está temporalmente pausada.'),
+      findsNothing,
+    );
+    expect(find.text('Registrar venta fuera de Agro+'), findsNothing);
+    expect(find.text('Pasar a Canales alternativos'), findsNothing);
+    expect(find.text('Resuelve los pedidos con reservas antes de cambiar la fase.'), findsOneWidget);
+    expect(find.text('Historial'), findsOneWidget);
+    expect(find.text('Pedidos asociados'), findsOneWidget);
+    expect(find.text('Editar información'), findsOneWidget);
+    expect(find.text('Actualizar cantidad registrada'), findsNothing);
+    expect(inventoryReads, 1);
+    expect(summaryRequests, [
+      ['p0'],
+    ]);
+  });
+
+  testWidgets('HAB-03.2 una cuenta ajena no consulta el inventario privado', (
+    tester,
+  ) async {
+    rows[0]['id_productor'] = 'otro-productor';
+    rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
+    await open(tester, page: detailOfFirstProduct());
+    expect(find.text('Tomates'), findsOneWidget);
+    expect(find.text('Pedidos asociados'), findsNothing);
+    expect(find.text('Editar información'), findsNothing);
+    expect(inventoryReads, 0);
+    expect(summaryRequests, isEmpty);
+  });
+
+  testWidgets('HAB-03.2 los pedidos asociados se filtran por productor e ID', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      page: ProfileOrdersView(
+        productId: 'p0',
+        repository: ProfileOrdersRepository(supabaseService: supabase),
+      ),
+    );
+    expect(find.text('Pedidos asociados'), findsOneWidget);
+    expect(find.text('Tomates'), findsOneWidget);
+    final query = productOrderQueries.single;
+    expect(query['id_productor'], 'eq.owner');
+    expect(query['detalles_pedido.id_producto'], 'eq.p0');
+    expect(query['select'], contains('detalles_pedido!inner'));
+  });
+
   for (final entry in <String, Widget>{
     'crear': const ProductCreateView(),
     'editar': const ProductEditView(productId: 'p0'),
@@ -419,6 +780,9 @@ void main() {
       expect(tester.takeException(), isNull);
       if (entry.key == 'detalle' || entry.key == 'cantidad') {
         expect(find.text('Tomates'), findsWidgets);
+        if (entry.key == 'detalle') {
+          expect(find.text('Preventa · Visible'), findsOneWidget);
+        }
       } else {
         expect(find.byType(TextFormField), findsWidgets);
       }
@@ -427,8 +791,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       if (entry.key == 'detalle') {
-        // El estado completo sigue siendo legible con texto ampliado.
-        expect(find.text('Estado: Visible'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Visibilidad'),
+          180,
+          scrollable: scroll,
+        );
+        expect(find.text('Visibilidad'), findsOneWidget);
       }
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
       addTearDown(tester.view.resetViewInsets);
@@ -503,7 +871,7 @@ void main() {
             find.widgetWithText(FilledButton, 'Pasar a Venta directa'),
             findsNothing,
           );
-          expect(find.text('Cantidad disponible'), findsOneWidget);
+          expect(find.textContaining('Disponible:'), findsOneWidget);
         } else {
           expect(
             find.textContaining('La transicion aun no esta habilitada'),

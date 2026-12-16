@@ -209,6 +209,7 @@ void main() {
       GoogleFonts.config.allowRuntimeFetching = false;
       await restore('a');
       final original = service.session;
+      final requestsAfterHydration = service.clientRequests;
       final repo = _Products(service);
       final vm = ProductsViewModel(productsRepository: repo);
       addTearDown(vm.dispose);
@@ -231,7 +232,8 @@ void main() {
       expect(find.byType(AdminDashboardView), findsOneWidget);
       await tester.tap(find.byType(ProfileAvatarAction));
       await tester.pumpAndSettle();
-      expect(find.text('MODO ACTIVO'), findsNothing);
+      expect(find.text('MODO ACTIVO'), findsOneWidget);
+      expect(auth.adminMode, AdminNavigationMode.administrator);
       expect(find.text('Mis publicaciones'), findsNothing);
       await tester.tap(find.text('Vista previa del productor'));
       await tester.pumpAndSettle();
@@ -242,7 +244,7 @@ void main() {
       expect(find.text('Chat'), findsNothing);
       expect(repo.ownReads, 0);
       expect(profiles.writes, 0);
-      expect(service.clientRequests, 0);
+      expect(service.clientRequests, requestsAfterHydration);
       expect(service.session, same(original));
       expect(auth.selectedRole, UserRole.admin);
 

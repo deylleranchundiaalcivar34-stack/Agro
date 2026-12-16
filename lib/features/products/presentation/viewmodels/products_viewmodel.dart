@@ -13,7 +13,13 @@ import '../../data/models/agricultural_category.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/product_name_suggestion.dart';
 import '../../data/models/product_unit.dart';
+import '../../data/models/product_inventory.dart';
+import '../../data/models/publication_summary.dart';
+import '../../data/models/product_inventory_history.dart';
 import '../../data/models/direct_purchase.dart';
+import '../../data/services/product_inventory_service.dart';
+import 'product_inventory_viewmodel.dart';
+import 'product_inventory_history_viewmodel.dart';
 import 'direct_purchase_viewmodel.dart';
 import '../../data/repositories/products_repository.dart';
 import '../../data/services/product_storage_service.dart';
@@ -29,6 +35,16 @@ class ProductsViewModel extends ChangeNotifier {
   static const _listTimeout = Duration(seconds: 12);
   final ProductsRepository _productsRepository;
 
+  // Conserva los modelos activos y retira su acceso al cerrar sesión.
+  final _inventoryModels =
+      <String, (ProductInventoryViewModel, AgriculturalProduct)>{};
+  String? _inventoryOwner;
+  StreamSubscription<void>? _inventorySignOuts;
+  int _inventoryGeneration = 0;
+
+  Future<ProductInventory> readInventory(String productId) =>
+      _productsRepository.readInventory(productId);
+
   // El detalle conserva el ámbito de cuenta al abrir y recuperar una solicitud.
   DirectPurchaseViewModel directPurchaseFor(
     String account,
@@ -42,6 +58,7 @@ class ProductsViewModel extends ChangeNotifier {
       account: account,
       productId: productId,
       product: product,
+      enabled: false,
       negotiated: negotiated,
       slot: _productsRepository.purchaseJournal(account, productId),
       sessionActive: () =>
@@ -64,20 +81,117 @@ class ProductsViewModel extends ChangeNotifier {
     () => active() && account == _productsRepository.currentUserId,
   );
 
+  // No declarar libre el diario si su lectura falló o cambió la cuenta.
   Future<bool> hasPendingDirectPurchase(
     String account,
     String productId,
   ) async {
-    try {
-      return account == _productsRepository.currentUserId &&
-          await _productsRepository
-                  .purchaseJournal(account, productId)
-                  .read() !=
-              null &&
-          account == _productsRepository.currentUserId;
-    } catch (_) {
-      return false;
+    if (account != _productsRepository.currentUserId) {
+      throw StateError('La sesión comercial cambió.');
     }
+    final saved = await _productsRepository
+        .purchaseJournal(account, productId)
+        .read();
+    if (account != _productsRepository.currentUserId) {
+      throw StateError('La sesión comercial cambió.');
+    }
+    return saved != null;
+  }
+
+  // Vincula la lectura de la pantalla a la cuenta que abrió Inventario.
+  ProductInventoryHistoryViewModel inventoryHistoryFor(String productId) {
+    final owner = _productsRepository.currentUserId;
+    return ProductInventoryHistoryViewModel(
+      readStock: () {
+        _checkInventorySession(owner);
+        return readInventory(productId);
+      },
+      readHistory: (filter, from, until, cursor) {
+        _checkInventorySession(owner);
+        return _productsRepository.readInventoryHistory(
+          productId,
+          filter,
+          from,
+          until,
+          cursor,
+        );
+      },
+    );
+  }
+
+  ProductInventoryViewModel inventoryFor(AgriculturalProduct product) {
+    final owner = _productsRepository.currentUserId;
+    if (owner == null) {
+      throw StateError('La sesión de inventario no está activa.');
+    }
+    _inventorySignOuts ??= _productsRepository.inventorySignOuts.listen(
+      (_) => _disposeInventoryModels(),
+    );
+    if (owner != _inventoryOwner) {
+      _disposeInventoryModels();
+      _inventoryOwner = owner;
+    }
+    final productId = product.id;
+    final generation = _inventoryGeneration;
+    final model =
+        _inventoryModels[productId]?.$1 ??
+        ProductInventoryViewModel(
+          productId: productId,
+          journal: _productsRepository.inventoryJournal(owner, productId),
+          writesEnabled: inventoryEnabled,
+          externalEnabled: inventoryEnabled && externalSalesEnabled,
+          phaseName: product.phaseName,
+          checkHistoryV2: () async {
+            _checkInventorySession(owner);
+            await _productsRepository.readInventoryHistory(
+              productId,
+              InventoryHistoryFilter.externalSales,
+              null,
+              null,
+              null,
+            );
+          },
+          readCorrectedHundredths: (originalId, active) => _productsRepository
+              .readExternalCorrections(productId, originalId, active),
+          sessionActive: () =>
+              generation == _inventoryGeneration &&
+              owner == _productsRepository.currentUserId,
+          receipt: (id, movement) {
+            _checkInventorySession(owner);
+            return _productsRepository.verifyInventory(id, movement);
+          },
+          read: (id) {
+            _checkInventorySession(owner);
+            return _productsRepository.readPublicationInventory(
+              _inventoryModels[id]?.$2 ?? product,
+            );
+          },
+          move: (id, movement) {
+            _checkInventorySession(owner);
+            return _productsRepository.moveInventory(id, movement);
+          },
+        );
+    model.phaseName = product.phaseName;
+    _inventoryModels[productId] = (model, product);
+    return model;
+  }
+
+  Future<void> refreshInventoryProducts() => _refreshLists();
+
+  void _checkInventorySession(String? owner) {
+    if (owner == null || owner != _productsRepository.currentUserId) {
+      throw const InventoryException(
+        'La sesión de inventario ya no está activa.',
+      );
+    }
+  }
+
+  void _disposeInventoryModels() {
+    _inventoryGeneration++;
+    for (final (model, _) in _inventoryModels.values) {
+      model.dispose();
+    }
+    _inventoryModels.clear();
   }
 
   // Datos en memoria, mensajes y bloqueos utilizados por las pantallas del modulo.
@@ -159,7 +273,8 @@ class ProductsViewModel extends ChangeNotifier {
   // Lectura del estado publico; las operaciones inferiores controlan sus actualizaciones.
   ProductsStatus get catalogueStatus => _catalogueStatus;
   List<AgriculturalProduct> get products =>
-      _catalogueOwner == _productsRepository.currentUserId
+      _catalogueOwner == _productsRepository.currentUserId &&
+          _catalogueRevision == MarketplaceRevision.value
       ? _products
       : const [];
   List<AgriculturalCategory> get categories => _categories;
@@ -251,6 +366,8 @@ class ProductsViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelSuggestionSearch();
+    unawaited(_inventorySignOuts?.cancel());
+    _disposeInventoryModels();
     super.dispose();
   }
 
@@ -381,6 +498,8 @@ class ProductsViewModel extends ChangeNotifier {
 
   // La lista privada se vincula a la sesion para no mostrar publicaciones de una cuenta anterior.
   List<AgriculturalProduct> _myProducts = const [];
+  Map<String, PublicationSummary> _myPublicationSummaries = const {};
+  bool _mySummariesLoading = false;
   ProductsStatus _myStatus = ProductsStatus.idle;
   String? _myOwnerId;
   String? _myError;
@@ -388,9 +507,22 @@ class ProductsViewModel extends ChangeNotifier {
   Completer<void>? _myLoad;
   DateTime? _myLoadedAt;
   int _myRevision = MarketplaceRevision.value;
+  int? _myLoadingRevision;
   String? _myLoadingOwner;
   List<AgriculturalProduct> get myProducts =>
-      _myOwnerId == _productsRepository.currentUserId ? _myProducts : const [];
+      _myOwnerId == _productsRepository.currentUserId &&
+          _myRevision == MarketplaceRevision.value
+      ? _myProducts
+      : const [];
+  Map<String, PublicationSummary> get myPublicationSummaries =>
+      _myOwnerId == _productsRepository.currentUserId &&
+          _myRevision == MarketplaceRevision.value
+      ? _myPublicationSummaries
+      : const {};
+  bool get mySummariesLoading =>
+      _myOwnerId == _productsRepository.currentUserId &&
+      _myRevision == MarketplaceRevision.value &&
+      _mySummariesLoading;
   ProductsStatus get myStatus => _myOwnerId == _productsRepository.currentUserId
       ? _myStatus
       : ProductsStatus.idle;
@@ -407,9 +539,18 @@ class ProductsViewModel extends ChangeNotifier {
   /// Carga privada con control de solicitudes simultaneas y de cambios de sesion.
   Future<void> loadMyPublications({bool force = false}) async {
     final owner = _productsRepository.currentUserId;
-    if (_myLoad != null && _myLoadingOwner == owner) {
+    final revision = MarketplaceRevision.value;
+    if (_myLoad != null &&
+        _myLoadingOwner == owner &&
+        _myLoadingRevision == revision) {
       await _myLoad!.future;
-      if (force) await loadMyPublications(force: true);
+      if (!_disposed &&
+          _productsRepository.currentUserId == owner &&
+          (force ||
+              (_myStatus == ProductsStatus.idle &&
+                  _myRevision != MarketplaceRevision.value))) {
+        await loadMyPublications(force: force);
+      }
       return;
     }
     if (_myOwnerId != owner) {
@@ -427,7 +568,9 @@ class ProductsViewModel extends ChangeNotifier {
     final completion = Completer<void>();
     _myLoad = completion;
     _myLoadingOwner = owner;
-    final revision = MarketplaceRevision.value;
+    _myLoadingRevision = revision;
+    _myPublicationSummaries = const {};
+    _mySummariesLoading = false;
     _myStatus = ProductsStatus.loading;
     _myError = null;
     notifyListeners();
@@ -444,6 +587,33 @@ class ProductsViewModel extends ChangeNotifier {
         _myLoadedAt = DateTime.now();
         _myRevision = MarketplaceRevision.value;
         _myStatus = ProductsStatus.ready;
+        if (owner != null &&
+            rows.any(
+              (product) =>
+                  product.isDirectSale ||
+                  product.isAlternativeChannels ||
+                  product.isOrganic,
+            )) {
+          // Las tarjetas aparecen de inmediato; el resumen tiene su propia carga.
+          _mySummariesLoading = true;
+          notifyListeners();
+          try {
+            final summaries = await _productsRepository
+                .getMyPublicationSummaries(owner, rows)
+                .timeout(_listTimeout);
+            if (!_disposed &&
+                identical(_myLoad, completion) &&
+                _productsRepository.currentUserId == owner &&
+                revision == MarketplaceRevision.value) {
+              _myPublicationSummaries = Map.unmodifiable(summaries);
+            }
+          } catch (error) {
+            ProductsRepository.debugReadError(
+              'loadMyPublicationSummaries',
+              error,
+            );
+          }
+        }
       } else if (!_disposed &&
           identical(_myLoad, completion) &&
           _myOwnerId == owner) {
@@ -462,7 +632,10 @@ class ProductsViewModel extends ChangeNotifier {
             'No pudimos cargar tus publicaciones. Intenta actualizar de nuevo.';
       }
     } finally {
-      if (identical(_myLoad, completion)) _myLoad = null;
+      if (identical(_myLoad, completion)) {
+        _myLoad = null;
+        _mySummariesLoading = false;
+      }
       completion.complete();
       if (!_disposed) notifyListeners();
     }
@@ -500,7 +673,13 @@ class ProductsViewModel extends ChangeNotifier {
     if (_disposed) return;
     if (_catalogueLoad != null) {
       if (_catalogueOwner == _productsRepository.currentUserId) {
-        return _catalogueLoad!.future;
+        await _catalogueLoad!.future;
+        if (!_disposed &&
+            _catalogueStatus == ProductsStatus.idle &&
+            _catalogueRevision != MarketplaceRevision.value) {
+          await loadCatalogue(force: force, timeout: timeout);
+        }
+        return;
       }
       await _catalogueLoad!.future;
       if (!_disposed) await loadCatalogue(force: true, timeout: timeout);
@@ -677,16 +856,20 @@ class ProductsViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
+      final owner = _productsRepository.currentUserId;
+      final previous = products.where((p) => p.id == productId).firstOrNull;
       await _productsRepository.updateQuantity(productId, quantity, unit: unit);
-      _products = _products
-          .map(
-            (product) => product.id == productId
-                ? product.withQuantity(quantity, unit: unit)
-                : product,
-          )
-          .toList();
-      notifyListeners();
+      final expectedRevision = MarketplaceRevision.value + 1;
       await _refreshLists();
+      // Si falla la lectura, se conserva únicamente la ficha con saldo confirmado.
+      if (!_disposed &&
+          previous != null &&
+          owner == _productsRepository.currentUserId &&
+          _catalogueStatus == ProductsStatus.error &&
+          MarketplaceRevision.value == expectedRevision) {
+        _products = [previous.withQuantity(quantity, unit: unit)];
+        _catalogueRevision = expectedRevision;
+      }
       return true;
     } on ProductEditException catch (error) {
       _errorMessage = error.message;
@@ -706,7 +889,7 @@ class ProductsViewModel extends ChangeNotifier {
     required String name,
     String? description,
     required int categoryId,
-    required double quantity,
+    required double? quantity,
     required double price,
     ProductUnit? unit,
     required bool isPublished,

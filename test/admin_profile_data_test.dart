@@ -76,13 +76,14 @@ void main() {
       final auth = AuthViewModel(
         supabaseService: service,
         profileRepository: profiles,
+        adminProfileEditingEnabled: true,
       );
       addTearDown(auth.dispose);
       await auth.initialLoad;
       await tester.pumpWidget(
         ChangeNotifierProvider.value(
           value: auth,
-          child: const MaterialApp(home: ProfileDataView()),
+          child: MaterialApp(home: ProfileDataView(supabaseService: service)),
         ),
       );
       await tester.pumpAndSettle();

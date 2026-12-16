@@ -22,7 +22,10 @@ class CataloguePagingViewModel extends ChangeNotifier {
   final DateTime Function() _now;
   List<AgriculturalProduct> _items = const [];
   List<AgriculturalProduct> get items =>
-      _owner == repository.currentUserId ? _items : const [];
+      _owner == repository.currentUserId &&
+          _revision == MarketplaceRevision.value
+      ? _items
+      : const [];
   bool loading = false, hasMore = true, _disposed = false;
   String? error;
   String query = '';
@@ -40,7 +43,13 @@ class CataloguePagingViewModel extends ChangeNotifier {
   }) {
     if (_disposed) return Future.value();
     final owner = repository.currentUserId;
-    final key = (owner, query.trim(), category, excludedProducer);
+    final key = (
+      owner,
+      query.trim(),
+      category,
+      excludedProducer,
+      MarketplaceRevision.value,
+    );
     if (_pending != null && _pendingKey == key) return _pending!;
     final changed =
         owner != _owner ||
@@ -67,7 +76,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
   }
 
   Future<void> next() {
-    if (_disposed || loading || !hasMore) return Future.value();
+    if (_disposed || loading) return Future.value();
     if (_owner != repository.currentUserId ||
         _revision != MarketplaceRevision.value ||
         _loadedAt == null ||
@@ -79,7 +88,14 @@ class CataloguePagingViewModel extends ChangeNotifier {
         force: true,
       );
     }
-    _pendingKey = (_owner, query, category, excludedProducer);
+    if (!hasMore) return Future.value();
+    _pendingKey = (
+      _owner,
+      query,
+      category,
+      excludedProducer,
+      MarketplaceRevision.value,
+    );
     return _pending = _fetch(true);
   }
 

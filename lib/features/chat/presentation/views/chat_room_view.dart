@@ -10,6 +10,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/permission_notice.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../../core/network/agro_image_source.dart';
+import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../profile/data/models/public_contact_profile.dart';
@@ -23,8 +24,6 @@ import '../../data/repositories/canonical_purchases_repository.dart';
 import '../../data/repositories/contact_requests_repository.dart';
 import '../../data/repositories/chat_typing_service.dart';
 import '../../utils/chat_timestamp_formatter.dart';
-import '../../../products/data/models/direct_purchase.dart';
-import '../widgets/commercial_chat_panel.dart';
 import '../widgets/chat_contact_dialog.dart';
 import '../widgets/conversation_request_card.dart';
 import '../widgets/canonical_purchase_card.dart';
@@ -40,6 +39,7 @@ class ChatRoomView extends StatefulWidget {
     this.negotiationId,
     this.repository,
     this.readOnly = false,
+    this.standalone = false,
   });
   final String roomId;
   final String? requestId;
@@ -47,6 +47,7 @@ class ChatRoomView extends StatefulWidget {
   final String? negotiationId;
   final ChatRepository? repository;
   final bool readOnly;
+  final bool standalone;
 
   @override
   State<ChatRoomView> createState() => _ChatRoomViewState();
@@ -608,12 +609,24 @@ class _ChatRoomViewState extends State<ChatRoomView>
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.background,
+    // Fuera del shell, el chat ofrece su propio regreso y acceso al contacto.
+    appBar: widget.standalone
+        ? AgroPageAppBar(
+            title: 'Conversación',
+            actions: [
+              if (_chat != null)
+                IconButton(
+                  tooltip: 'Información del contacto',
+                  onPressed: _showContactDetails,
+                  icon: const Icon(Icons.info_outline),
+                ),
+            ],
+          )
+        : null,
     body: SafeArea(
       top: false,
       child: Column(
         children: [
-          if (commercialNegotiationEnabled && !widget.readOnly && _chat != null)
-            CommercialChatButton(chat: _chat!),
           Expanded(
             child: Stack(
               children: [

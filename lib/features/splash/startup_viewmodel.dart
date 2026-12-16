@@ -4,6 +4,11 @@ import 'package:flutter/foundation.dart';
 
 enum StartupStatus { idle, loading, ready, error }
 
+/// Indica que la compilación no recibió la configuración pública requerida.
+class MissingStartupConfiguration implements Exception {
+  const MissingStartupConfiguration();
+}
+
 /// Coordina el arranque sin imponer una duración mínima de presentación.
 class StartupViewModel extends ChangeNotifier {
   StartupViewModel({
@@ -39,10 +44,12 @@ class StartupViewModel extends ChangeNotifier {
         /* Carga degradada. */
       }
       if (!_disposed) status = StartupStatus.ready;
-    } on Object {
+    } on Object catch (error) {
       if (_disposed) return;
       status = StartupStatus.error;
-      errorMessage = 'No pudimos preparar tu sesión. Revisa tu conexión e inténtalo otra vez.';
+      errorMessage = error is MissingStartupConfiguration
+          ? 'Falta la configuración pública de Supabase en esta compilación.'
+          : 'No pudimos preparar tu sesión. Revisa tu conexión e inténtalo otra vez.';
     }
     if (!_disposed) notifyListeners();
   }

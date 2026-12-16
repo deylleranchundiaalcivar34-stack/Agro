@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mantener las operaciones pendientes vinculadas a esta instalación. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="inventory_pending/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="inventory_pending/" />
+    </device-transfer>
+</data-extraction-rules>

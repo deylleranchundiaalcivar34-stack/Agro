@@ -119,6 +119,27 @@ class _AgroAppState extends State<AgroApp> {
     await _auth.initialLoad;
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !_auth.isAuthenticated) return;
+    // Los avisos respetan la sesión hidratada y el modo seleccionado por la cuenta.
+    if (_auth.isVerifiedAdministrator &&
+        !_auth.isAdminProducerMode &&
+        const {
+          'contact_request',
+          'contact_response',
+          'message',
+          'negotiation',
+          'purchase',
+        }.contains(kind)) {
+      _scaffoldMessengerKey.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Abre el modo Productor desde el menú de cuenta para consultar el aviso.',
+            ),
+          ),
+        );
+      return;
+    }
     final service = SupabaseService();
     final account = service.currentUser?.id;
     final location = await chatNotificationRoute(

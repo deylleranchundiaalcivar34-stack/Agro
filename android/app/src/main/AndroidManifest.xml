@@ -9,7 +9,10 @@
     <application
         android:label="Agro+"
         android:name="${applicationName}"
-        android:icon="@mipmap/launcher_icon">
+        android:icon="@mipmap/launcher_icon"
+        android:fullBackupContent="@xml/agro_backup_rules"
+        android:dataExtractionRules="@xml/agro_data_extraction_rules">
+        <!-- Datos de copia locales y consentimiento de analítica independientes. -->
         <meta-data
             android:name="firebase_messaging_installation_id_enabled"
             android:value="true" />

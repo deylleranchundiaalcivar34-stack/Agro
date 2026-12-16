@@ -18,17 +18,24 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../chat/data/repositories/contact_requests_repository.dart';
 import '../../../chat/presentation/widgets/contact_producer_button.dart';
 import '../../../favorites/presentation/widgets/favorite_toggle_button.dart';
 import '../../../map/data/models/public_producer_location.dart';
 import '../../../map/data/repositories/public_location_repository.dart';
 import '../../../profile/data/repositories/public_contact_profile_repository.dart';
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
+import '../../../profile/presentation/views/profile_orders_view.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_inventory.dart';
+import '../../data/models/product_inventory_history.dart';
+import 'product_inventory_view.dart';
 import '../widgets/direct_purchase_entry.dart';
 import '../viewmodels/products_viewmodel.dart';
+import '../viewmodels/product_inventory_viewmodel.dart';
 
 /// Carga una publicacion por ID y actualiza su lectura al regresar de la edicion.
 class ProductDetailView extends StatefulWidget {
@@ -89,12 +96,31 @@ class _ProductDetailViewState extends State<ProductDetailView> {
         }
         final product = snapshot.data;
         if (snapshot.hasError || product == null) {
+          // Una publicación retirada aún puede tener una conversación aceptada.
+          final account = widget.preview
+              ? null
+              : context.select<AuthViewModel, String?>((auth) {
+                  if (auth.isAdminProducerMode ||
+                      (auth.selectedRole != UserRole.buyer &&
+                          auth.selectedRole != UserRole.producer)) {
+                    return null;
+                  }
+                  return auth.currentUser?.id;
+                });
           return Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text('Este lote no esta disponible.'),
-                DirectPurchaseEntry(productId: widget.productId),
+                if (!widget.preview)
+                  DirectPurchaseEntry(productId: widget.productId),
+                if (account != null)
+                  ContactProducerButton(
+                    repository: context.read<ContactRequestsRepository?>(),
+                    key: ValueKey((account, widget.productId)),
+                    account: account,
+                    productId: widget.productId,
+                  ),
               ],
             ),
           );
@@ -116,9 +142,12 @@ class _ProductDetailViewState extends State<ProductDetailView> {
             );
           },
           onQuantity: () => _editQuantity(product.id),
+          onVisibilityChanged: (updated) => setState(() {
+            _product = Future.value(updated);
+          }),
           onEdit: () async {
             await context.pushOnce<bool>(
-              '${AppRoutes.products}/${product.id}/edit',
+              '${AppRoutes.products}/${product.id}/edit?information=1',
             );
             if (!context.mounted) return;
             setState(
@@ -153,6 +182,7 @@ class _Detail extends StatefulWidget {
     required this.onEdit,
     required this.onQuantity,
     required this.onPhaseChanged,
+    required this.onVisibilityChanged,
     required this.preview,
     this.producerLocation,
     this.producerAvatar,
@@ -160,6 +190,7 @@ class _Detail extends StatefulWidget {
   final Future<PublicProducerLocation?>? producerLocation;
   final Future<String?>? producerAvatar;
   final ValueChanged<AgriculturalProduct> onPhaseChanged;
+  final ValueChanged<AgriculturalProduct> onVisibilityChanged;
   final bool preview;
   final VoidCallback onEdit;
   final VoidCallback onQuantity;
@@ -192,16 +223,22 @@ class _DetailState extends State<_Detail> {
     final userId = context.select<AuthViewModel, String?>(
       (auth) => auth.currentUser?.id,
     );
-    final readOnly = widget.preview;
+    final producerPreview = context.select<AuthViewModel, bool>(
+      (auth) => auth.isAdminProducerMode,
+    );
+    final readOnly = widget.preview || producerPreview;
     final product = widget.product;
     // La interfaz distingue al propietario; el servicio y RLS siguen controlando las escrituras.
     final owner = userId == product.producerId;
-    final canContact =
+    final canManage = owner && role == UserRole.producer && !readOnly;
+    final vm = context.read<ProductsViewModel>();
+    final commercial = product.isDirectSale || product.isAlternativeChannels;
+    final inventory = canManage && commercial ? vm.inventoryFor(product) : null;
+    final canReadContact =
         !readOnly &&
         !owner &&
-        (role == UserRole.buyer || role == UserRole.producer) &&
-        product.isPublished &&
-        product.availableQuantity > 0;
+        userId != null &&
+        (role == UserRole.buyer || role == UserRole.producer);
     final isManaging = context.select<ProductsViewModel, bool>(
       (state) => state.isSubmitting,
     );
@@ -229,19 +266,70 @@ class _DetailState extends State<_Detail> {
                           : null,
                     ),
                     const SizedBox(height: 22),
-                    _ProductHeading(product: product),
+                    _ProductHeading(
+                      product: product,
+                      showVisibility: canManage,
+                    ),
+                    // El inventario del titular permanece debajo del resumen de fase.
+                    if (canManage) ...[
+                      const SizedBox(height: 16),
+                      if (inventory != null)
+                        ProductInventoryView(
+                          key: ValueKey((product.id, product.producerId)),
+                          productName: product.name,
+                          ownerId: product.producerId,
+                          phaseName: product.phaseName,
+                          model: inventory,
+                          embedded: true,
+                          enabled: true,
+                          onLegacyQuantity: widget.onQuantity,
+                          historyBuilder:
+                              ProductInventoryView.historyForProduct(
+                                vm,
+                                product,
+                                inventory: inventory,
+                              ),
+                          salesHistoryBuilder:
+                              ProductInventoryView.historyForProduct(
+                                vm,
+                                product,
+                                inventory: inventory,
+                                filter: InventoryHistoryFilter.externalSales,
+                              ),
+                          ordersBuilder: (_) =>
+                              ProfileOrdersView(productId: product.id),
+                        )
+                      else
+                        _NonCommercialInventory(
+                          product: product,
+                          onQuantity: widget.onQuantity,
+                          historyBuilder: product.isOrganic
+                              ? ProductInventoryView.historyForProduct(
+                                  vm,
+                                  product,
+                                )
+                              : null,
+                        ),
+                    ],
                     const SizedBox(height: 18),
-                    _ProductFacts(product: product),
+                    _ProductFacts(product: product, showQuantity: !canManage),
                     // Las recomendaciones y transiciones respetan la fase del producto.
                     if (product.isOrganic)
                       OrganicRecommendations(
                         key: ValueKey(product.id),
                         categoryId: product.categoryId,
                       ),
-                    ProductPhaseSection(
-                      product: product,
-                      onChanged: widget.onPhaseChanged,
-                    ),
+                    if (canManage)
+                      if (inventory == null)
+                        ProductPhaseSection(
+                          product: product,
+                          onChanged: widget.onPhaseChanged,
+                        )
+                      else
+                        ListenableBuilder(
+                          listenable: inventory,
+                          builder: (_, _) => _commercialPhaseSection(inventory),
+                        ),
                     const SizedBox(height: 18),
                     FutureBuilder<PublicProducerLocation?>(
                       future: _producerLocation,
@@ -263,19 +351,20 @@ class _DetailState extends State<_Detail> {
                         ),
                       ),
                     ),
-                    if (!readOnly && owner && role == UserRole.producer) ...[
+                    if (canManage) ...[
                       const SizedBox(height: 18),
                       _OwnerActions(
                         product: product,
                         isSubmitting: isManaging,
                         onEdit: widget.onEdit,
-                        onQuantity: widget.onQuantity,
+                        inventory: inventory,
+                        onVisibilityChanged: () => widget.onVisibilityChanged(
+                          product.withVisibility(!product.isPublished),
+                        ),
                       ),
-                    ] else if (!readOnly && !canContact) ...[
+                    ] else if (readOnly) ...[
                       const SizedBox(height: 18),
-                      const _Notice(
-                        text: 'Esta publicación no tiene unidades disponibles para consulta en este momento.',
-                      ),
+                      const _Notice(text: adminCommercialWriteNotice),
                     ],
                   ],
                 ),
@@ -284,16 +373,111 @@ class _DetailState extends State<_Detail> {
           ),
         ),
         DirectPurchaseEntry(productId: product.id, product: product),
-        if (canContact) _ContactFooter(product: product),
+        if (canReadContact)
+          // Reutiliza el repositorio de contacto si la vista lo recibe del árbol.
+          ContactProducerButton(
+            repository: context.read<ContactRequestsRepository?>(),
+            key: ValueKey((userId, product.id)),
+            account: userId,
+            productId: product.id,
+            product: product,
+            asFooter: true,
+          ),
       ],
+    );
+  }
+
+  Widget _commercialPhaseSection(ProductInventoryViewModel inventory) {
+    final stock = inventory.stock;
+    final product = widget.product;
+    final String? notice;
+    if (inventory.pending != null || inventory.submitting) {
+      notice = 'Resuelve el movimiento pendiente antes de cambiar la fase.';
+    } else if ((stock?.reserved ?? 0) > 0) {
+      notice = 'Resuelve los pedidos con reservas antes de cambiar la fase.';
+    } else if (stock?.movements?.reason == 'inventario_no_conciliado') {
+      notice = inventoryReasonMessage('inventario_no_conciliado');
+    } else if (inventory.loading || (stock == null && !inventory.unavailable)) {
+      notice = inventory.loading
+          ? 'Consultando saldo para el cambio de fase…'
+          : 'Actualiza el inventario antes de cambiar la fase.';
+    } else {
+      notice = null;
+    }
+    return ProductPhaseSection(
+      product: stock == null
+          ? product
+          : product.withQuantity(stock.quantity, unit: stock.unit),
+      onChanged: widget.onPhaseChanged,
+      incorporated: stock?.incorporated != false,
+      inventoryNotice: notice,
     );
   }
 }
 
+/// Preventa y destino orgánico conservan su cantidad sin mostrar saldo de venta.
+class _NonCommercialInventory extends StatelessWidget {
+  const _NonCommercialInventory({
+    required this.product,
+    required this.onQuantity,
+    this.historyBuilder,
+  });
+
+  final AgriculturalProduct product;
+  final VoidCallback onQuantity;
+  final WidgetBuilder? historyBuilder;
+
+  @override
+  Widget build(BuildContext context) => AgroPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Inventario', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        if (product.isPresale) ...[
+          Text('Cosecha estimada: ${product.quantityWithUnit}'),
+          const Text('El saldo físico se registra al pasar a Venta directa.'),
+          TextButton(
+            onPressed: onQuantity,
+            child: const Text('Editar estimación'),
+          ),
+        ] else if (product.isOrganic)
+          Text('No comercializable: ${product.quantityWithUnit}')
+        else
+          const Text('Saldo no disponible para esta fase.'),
+        if (product.isPresale || product.isOrganic)
+          Wrap(
+            spacing: 8,
+            children: [
+              if (historyBuilder case final history?)
+                TextButton.icon(
+                  onPressed: () =>
+                      Navigator.of(context)
+                          .push<void>(MaterialPageRoute(builder: history)),
+                  icon: const Icon(Icons.history),
+                  label: const Text('Historial'),
+                ),
+              TextButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => ProfileOrdersView(productId: product.id),
+                  ),
+                ),
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: const Text('Pedidos asociados'),
+              ),
+            ],
+          ),
+      ],
+    ),
+  );
+}
+
 /// Presenta el nombre, categoria y fase del producto.
 class _ProductHeading extends StatelessWidget {
-  const _ProductHeading({required this.product});
+  const _ProductHeading({required this.product, required this.showVisibility});
   final AgriculturalProduct product;
+  final bool showVisibility;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -306,7 +490,9 @@ class _ProductHeading extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
-          product.phaseName,
+          showVisibility
+              ? '${product.phaseName} · ${product.isPublished ? 'Visible' : 'Oculta'}'
+              : product.phaseName,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
             color: AppColors.primaryDark,
             fontWeight: FontWeight.w700,
@@ -351,37 +537,47 @@ class _ProductHeading extends StatelessWidget {
 
 /// Agrupa cantidad, precio y fecha estimada del producto.
 class _ProductFacts extends StatelessWidget {
-  const _ProductFacts({required this.product});
+  const _ProductFacts({required this.product, required this.showQuantity});
   final AgriculturalProduct product;
+  final bool showQuantity;
 
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Row(
-        children: [
-          Expanded(
-            child: _FactCard(
-              icon: Icons.inventory_2_outlined,
-              label: product.quantityLabel,
-              value: product.quantityWithUnit,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _FactCard(
-              icon: Icons.payments_outlined,
-              label: 'Precio unitario',
-              value: product.priceWithUnit,
-              emphasize: true,
-            ),
-          ),
-        ],
-      ),
-      if (product.estimatedHarvestDate != null) ...[
+      if (showQuantity || !product.isOrganic)
+        Row(
+          children: [
+            if (showQuantity)
+              Expanded(
+                child: _FactCard(
+                  icon: Icons.inventory_2_outlined,
+                  // La cantidad de Preventa es una estimación del productor.
+                  label: switch (product) {
+                    _ when product.isOrganic => 'Cantidad no comercializable',
+                    _ when product.isPresale => 'Cosecha estimada',
+                    _ when product.isDirectSale => 'Stock físico disponible',
+                    _ => product.quantityLabel,
+                  },
+                  value: product.quantityWithUnit,
+                ),
+              ),
+            if (showQuantity && !product.isOrganic) const SizedBox(width: 12),
+            if (!product.isOrganic)
+              Expanded(
+                child: _FactCard(
+                  icon: Icons.payments_outlined,
+                  label: 'Precio unitario',
+                  value: product.priceWithUnit,
+                  emphasize: true,
+                ),
+              ),
+          ],
+        ),
+      if (product.estimatedHarvestDate != null && !product.isOrganic) ...[
         const SizedBox(height: 12),
         _FactCard(
           icon: Icons.calendar_month_outlined,
-          label: 'Cosecha estimada',
+          label: 'Fecha estimada de cosecha',
           value: _date(product.estimatedHarvestDate!),
           horizontal: true,
         ),
@@ -577,95 +773,66 @@ class _OwnerActions extends StatelessWidget {
     required this.product,
     required this.isSubmitting,
     required this.onEdit,
-    required this.onQuantity,
+    required this.onVisibilityChanged,
+    required this.inventory,
   });
   final AgriculturalProduct product;
   final bool isSubmitting;
   final VoidCallback onEdit;
-  final VoidCallback onQuantity;
+  final VoidCallback onVisibilityChanged;
+  final ProductInventoryViewModel? inventory;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Row(
-        children: [
-          const Icon(Icons.visibility_outlined, color: AppColors.primary),
-          const SizedBox(width: 8),
-          // El estado ocupa el ancho disponible y se ajusta con texto ampliado.
-          Expanded(child: Text('Estado: ${product.visibilityLabel}')),
-        ],
-      ),
-      const SizedBox(height: 12),
-      FilledButton.icon(
-        onPressed: isSubmitting ? null : onEdit,
-        icon: const Icon(Icons.edit_outlined),
-        label: const Text('Editar publicación'),
-      ),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: isSubmitting ? null : onQuantity,
-        icon: const Icon(Icons.inventory_2_outlined),
-        label: const Text('Actualizar cantidad'),
-      ),
-      const SizedBox(height: 8),
-      ProductDeleteButton(
-        product: product,
-        onDeleted: () => context.go(AppRoutes.products),
-      ),
-      const SizedBox(height: 8),
-      ProductPermanentDeleteButton(
-        product: product,
-        busy: isSubmitting,
-        onConfirmed: (name) => context
-            .read<ProductsViewModel>()
-            .permanentlyDeleteProduct(product.id, name),
-        errorMessage: () => context.read<ProductsViewModel>().errorMessage,
-        onDeleted: () => context.go(AppRoutes.products),
-      ),
-      const SizedBox(height: 8),
-      const _Notice(
-        text: 'Las consultas de compradores aparecerán en Conversaciones > Solicitudes.',
-      ),
-    ],
-  );
-}
-
-/// Presenta la consulta al productor para publicaciones disponibles.
-class _ContactFooter extends StatelessWidget {
-  const _ContactFooter({required this.product});
-  final AgriculturalProduct product;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-    decoration: BoxDecoration(
-      color: AppColors.surface,
-      border: Border(
-        top: BorderSide(color: AppColors.divider.withValues(alpha: .75)),
-      ),
-      boxShadow: [
-        BoxShadow(
-          color: AppColors.textPrimary.withValues(alpha: .05),
-          blurRadius: 14,
-          offset: const Offset(0, -4),
+  Widget build(BuildContext context) => AgroPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          onPressed: isSubmitting ? null : onEdit,
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('Editar información'),
         ),
+        const Divider(),
+        Text('Visibilidad', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (product.isOrganic)
+          const Text('Fuera del catálogo de ventas.')
+        else
+          ProductDeleteButton(product: product, onDeleted: onVisibilityChanged),
+        if (inventory case final model?)
+          ListenableBuilder(
+            listenable: model,
+            builder: (context, _) {
+              if (model.stock?.incorporated == true) {
+                return const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                    'El historial de inventario protege esta publicación del borrado definitivo.',
+                  ),
+                );
+              }
+              return model.stock?.incorporated == false
+                  ? _permanentDelete(context)
+                  : const SizedBox.shrink();
+            },
+          )
+        else if (product.isPresale)
+          _permanentDelete(context),
       ],
     ),
-    child: SafeArea(
-      top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            'Consulta disponibilidad y coordina directamente con el productor.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-          ),
-          const SizedBox(height: 8),
-          ContactProducerButton(product: product),
-        ],
-      ),
+  );
+
+  // El borrado definitivo conserva sus comprobaciones y confirmación del servidor.
+  Widget _permanentDelete(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: ProductPermanentDeleteButton(
+      product: product,
+      busy: isSubmitting,
+      onConfirmed: (name) => context
+          .read<ProductsViewModel>()
+          .permanentlyDeleteProduct(product.id, name),
+      errorMessage: () => context.read<ProductsViewModel>().errorMessage,
+      onDeleted: () => context.go(AppRoutes.products),
     ),
   );
 }

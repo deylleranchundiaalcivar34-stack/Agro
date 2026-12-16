@@ -40,6 +40,7 @@ abstract class AppRoutes {
   static const String journeyPlanner = '$producerRoutes/crear';
   static const String newFrequentPoint = '$producerRoutes/nuevo-punto';
   static const String profileOrders = '/profile/orders';
+  static const String profileOrderChat = '$profileOrders/chat/:roomId';
   static const String profileFavorites = '/profile/favorites';
   static const String profileData = '/profile/data';
   static const String profileNotifications = '/profile/notifications';

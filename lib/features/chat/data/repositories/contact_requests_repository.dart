@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../models/contact_request.dart';
 import '../models/unified_chat.dart';
+import 'chat_realtime.dart';
 
 /// Gestiona solicitudes de contacto y respuestas del productor.
 class ContactRequestsRepository {
@@ -25,6 +26,38 @@ class ContactRequestsRepository {
       'id_solicitud,id_producto,id_comprador,cantidad_solicitada,'
       'mensaje_inicial,estado_solicitud,id_chat,created_at,'
       'producto:productos!solicitudes_contacto_id_producto_fkey(nombre_producto,unidad_medida)';
+
+  Stream<void> changes(String account) =>
+      ChatRealtime.changes(_service, account);
+
+  /// La consulta pendiente tiene prioridad sobre una aceptación anterior.
+  Future<ContactRequest?> readProductContact({
+    required String account,
+    required String productId,
+  }) async {
+    if (currentUserId != account) throw StateError('La sesión cambió.');
+    final row = await _service.client
+        .from(
+          unifiedChatEnabled
+              ? 'chat03_tarjetas_solicitud'
+              : 'solicitudes_contacto',
+        )
+        .select(
+          unifiedChatEnabled
+              ? 'id_solicitud,id_producto,id_comprador,id_conversacion,estado_solicitud'
+              : 'id_solicitud,id_producto,id_comprador,id_chat,estado_solicitud',
+        )
+        .eq('id_comprador', account)
+        .eq('id_producto', productId)
+        .inFilter('estado_solicitud', ['pendiente', 'aceptada'])
+        .order('estado_solicitud', ascending: false)
+        .order('created_at', ascending: false)
+        .order('id_solicitud')
+        .limit(1)
+        .maybeSingle();
+    if (currentUserId != account) throw StateError('La sesión cambió.');
+    return row == null ? null : ContactRequest.fromMap(row);
+  }
 
   /// Envía la consulta canónica y recupera su proyección después del guardado.
   Future<ContactRequest> createWithRetry({

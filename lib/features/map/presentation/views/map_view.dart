@@ -812,9 +812,13 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                   icon: const Icon(Icons.person_outline),
                   label: const Text('Ver perfil del productor'),
                 ),
-              if (canInteract && contactProduct != null) ...[
+              if (canInteract && userId != null && contactProduct != null) ...[
                 const SizedBox(height: 12),
-                ContactProducerButton(product: contactProduct),
+                ContactProducerButton(
+                  account: userId,
+                  productId: contactProduct.id,
+                  product: contactProduct,
+                ),
               ],
             ],
           ),

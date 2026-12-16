@@ -9,7 +9,8 @@ import '../../../chat/data/models/unified_chat.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/direct_purchase.dart';
 import '../viewmodels/products_viewmodel.dart';
-import '../views/direct_purchase_view.dart';
+import '../views/direct_purchase_view.dart'
+    show isDirectPurchaseAccount, DirectPurchaseView;
 import 'canonical_purchase_entry.dart';
 
 /// Entrada del detalle para compra al precio público o recuperación del intento anterior.
@@ -35,19 +36,12 @@ class DirectPurchaseEntry extends StatelessWidget {
     if (account == null || product?.producerId == account) {
       return const SizedBox.shrink();
     }
-    if (comp01Enabled) {
-      return CanonicalPurchaseEntry(
-        key: ValueKey((account, productId)),
-        account: account,
-        productId: productId,
-        product: product,
-      );
-    }
     return _AccountPurchaseEntry(
       key: ValueKey((account, productId)),
       account: account,
       productId: productId,
       product: product,
+      canonicalEnabled: comp01Enabled,
     );
   }
 }
@@ -57,19 +51,23 @@ class _AccountPurchaseEntry extends StatefulWidget {
     super.key,
     required this.account,
     required this.productId,
+    required this.canonicalEnabled,
     this.product,
   });
 
   final String account;
   final String productId;
   final AgriculturalProduct? product;
+  final bool canonicalEnabled;
 
   @override
   State<_AccountPurchaseEntry> createState() => _AccountPurchaseEntryState();
 }
 
 class _AccountPurchaseEntryState extends State<_AccountPurchaseEntry> {
-  Future<bool>? _pending;
+  late final Future<bool> _pending = context
+      .read<ProductsViewModel>()
+      .hasPendingDirectPurchase(widget.account, widget.productId);
   bool _opening = false;
 
   // Si el detalle perdió visibilidad, la única acción posible es recuperar un intento guardado.
@@ -95,43 +93,41 @@ class _AccountPurchaseEntryState extends State<_AccountPurchaseEntry> {
       if (mounted) {
         setState(() {
           _opening = false;
-          _pending = null;
         });
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final product = widget.product;
-    if (product != null && canNegotiateProduct(product, widget.account)) {
-      return Wrap(
-        spacing: 8,
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _pending,
+    builder: (context, state) {
+      if (state.connectionState != ConnectionState.done) {
+        return const SizedBox.shrink();
+      }
+      final legacyClear = state.data == false && !state.hasError;
+      // El diario legado queda intacto y separado de COMP-01.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (canRequestDirectPurchase(product, widget.account))
+          if (state.data == true)
             OutlinedButton(
               onPressed: _opening ? null : _open,
-              child: const Text('Solicitar compra'),
+              child: const Text('Recuperar solicitud de compra'),
             ),
-          OutlinedButton(
-            onPressed: _opening ? null : () => _open(negotiated: true),
-            child: const Text('Negociar precio'),
-          ),
+          if (state.hasError)
+            const Text(
+              'No se pudo revisar si hay una solicitud anterior guardada.',
+            ),
+          if (widget.canonicalEnabled)
+            CanonicalPurchaseEntry(
+              account: widget.account,
+              productId: widget.productId,
+              product: widget.product,
+              allowNew: legacyClear,
+            ),
         ],
       );
-    }
-    _pending ??= context.read<ProductsViewModel>().hasPendingDirectPurchase(
-      widget.account,
-      widget.productId,
-    );
-    return FutureBuilder<bool>(
-      future: _pending,
-      builder: (context, state) => state.data == true
-          ? OutlinedButton(
-              onPressed: _opening ? null : _open,
-              child: const Text('Recuperar solicitud de compra'),
-            )
-          : const SizedBox.shrink(),
-    );
-  }
+    },
+  );
 }

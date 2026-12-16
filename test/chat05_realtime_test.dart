@@ -1,10 +1,56 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/features/chat/data/repositories/chat_realtime.dart';
 import 'package:proyecto_agro/features/chat/utils/chat_notification_route.dart';
 
+class _Service extends SupabaseService {
+  @override
+  final client = SupabaseClient('https://example.test', 'simulado');
+
+  @override
+  User get currentUser => User(
+    id: account,
+    aud: 'authenticated',
+    createdAt: '',
+    appMetadata: {},
+    userMetadata: {},
+  );
+
+  String account = 'a';
+}
+
 void main() {
+  test(
+    'comparte el lector de la cuenta y bloquea una suscripción de la anterior',
+    () async {
+      final service = _Service();
+      addTearDown(service.client.dispose);
+      final previous = ChatRealtime.changes(service, 'a');
+      expect(ChatRealtime.changes(service, 'a'), same(previous));
+      service.account = 'b';
+      expect(ChatRealtime.changes(service, 'b'), isNot(same(previous)));
+      expect(await previous.toList(), isEmpty);
+      expect(service.client.getChannels(), isEmpty);
+    },
+  );
+
+  test('al cerrar la sesión descarta una consulta en curso', () async {
+    final invalidations = StreamController<void>();
+    final started = Completer<void>();
+    final inflight = Completer<String>();
+    final output = liveChatSnapshots(invalidations.stream, () {
+      started.complete();
+      return inflight.future;
+    }).toList();
+    await started.future;
+    await invalidations.close();
+    inflight.complete('dato de la sesión anterior');
+    expect(await output, isEmpty);
+  });
+
   test(
     'agrupa eventos durante la carga y recupera la sala al reconectar',
     () async {

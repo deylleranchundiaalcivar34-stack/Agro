@@ -27,8 +27,8 @@ void main() {
     'fotografias_producto': [],
   };
 
-  test('el administrador no solicita publicaciones privadas', () async {
-    var productReads = 0;
+  // La lectura del administrador utiliza el catálogo propio con la sesión habitual.
+  test('Mis publicaciones del administrador solo consulta su UUID', () async {
     final client = SupabaseClient(
       'https://example.supabase.co',
       'fake',
@@ -45,7 +45,8 @@ void main() {
             request: request,
           );
         }
-        productReads++;
+        expect(request.url.path, endsWith('/productos'));
+        expect(request.url.queryParameters['id_productor'], 'eq.owner');
         return http.Response(jsonEncode([row]), 200, request: request);
       }),
     );
@@ -53,8 +54,7 @@ void main() {
     final repository = ProductsRepository(
       supabaseService: DeleteTestSupabase(client),
     );
-    await expectLater(repository.getMyProducts(), throwsA(isA<Exception>()));
-    expect(productReads, 0);
+    expect((await repository.getMyProducts()).single.producerId, 'owner');
   });
 
   test(
@@ -220,6 +220,7 @@ void main() {
         await vm.loadCatalogue();
         expect(vm.catalogueStatus, ProductsStatus.ready);
         expect(vm.categoryError, isNotNull);
+        expect(vm.categories, isEmpty);
         // El fallo del filtro de categorias no impide cargar las publicaciones propias.
         await vm.loadMyPublications();
         expect(vm.myStatus, ProductsStatus.ready);

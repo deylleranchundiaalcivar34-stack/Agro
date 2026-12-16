@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/marketplace_revision.dart';
 import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/widgets/agro_loading.dart';
@@ -19,8 +20,10 @@ import '../../../../core/constants/app_routes.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_inventory.dart';
 import '../viewmodels/products_viewmodel.dart';
 import '../widgets/product_card.dart';
+import 'product_inventory_view.dart';
 
 /// Pantalla de publicaciones activas; conserva el buscador y la categoria seleccionada.
 class ProductsCatalogView extends StatefulWidget {
@@ -51,6 +54,20 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   Timer? _analyticsSearchTimer, _queryTimer, _freshnessTimer;
   CataloguePagingViewModel? _paging;
 
+  // La revisión descarta páginas anteriores tras una operación confirmada.
+  void _marketplaceChanged() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !TickerMode.valuesOf(context).enabled) return;
+      final vm = context.read<ProductsViewModel>();
+      if (_mine && context.read<AuthViewModel>().showsProducerNavigation) {
+        unawaited(vm.loadMyPublications());
+      } else {
+        unawaited(_loadPage());
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   void _pageChanged() {
     if (mounted) setState(() {});
   }
@@ -58,7 +75,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   Future<void> _loadPage({bool force = false}) async {
     if (!mounted) return;
     final auth = context.read<AuthViewModel>();
-    if (_mine && !widget.preview && auth.selectedRole == UserRole.producer) {
+    if (_mine && !widget.preview && auth.showsProducerNavigation) {
       return;
     }
     final vm = context.read<ProductsViewModel>();
@@ -70,8 +87,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     await _paging!.load(
       query: _query,
       category: _category,
-      excludedProducer:
-          !widget.preview && auth.selectedRole == UserRole.producer
+      excludedProducer: !widget.preview && auth.showsProducerNavigation
           ? auth.currentUser?.id
           : null,
       force: force,
@@ -109,7 +125,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         selection: TextSelection.collapsed(offset: widget.initialQuery.length),
       );
       if (widget.initialMine &&
-          context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+          context.read<AuthViewModel>().showsProducerNavigation) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             context.read<ProductsViewModel>().loadMyPublications();
@@ -149,7 +165,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     await Future.wait([vm.loadCatalogue(force: true), _loadPage(force: true)]);
     if (mounted &&
         _mine &&
-        context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+        context.read<AuthViewModel>().showsProducerNavigation) {
       await vm.loadMyPublications(force: true);
     }
   }
@@ -157,6 +173,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   @override
   void initState() {
     super.initState();
+    MarketplaceRevision.changes.addListener(_marketplaceChanged);
     _mine = widget.initialMine && !widget.preview;
     _searchController.text = widget.initialQuery;
     _freshnessTimer = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -166,7 +183,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         unawaited(context.read<ProductsViewModel>().loadCategories());
         if (_mine &&
             !widget.preview &&
-            context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+            context.read<AuthViewModel>().showsProducerNavigation) {
           context.read<ProductsViewModel>().loadMyPublications();
         } else {
           unawaited(_loadPage());
@@ -178,8 +195,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       final viewModel = context.read<ProductsViewModel>();
       viewModel.loadCategories();
       unawaited(_loadPage());
-      if (_mine &&
-          context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+      if (_mine && context.read<AuthViewModel>().showsProducerNavigation) {
         viewModel.loadMyPublications();
       }
     });
@@ -194,7 +210,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
           unawaited(_loadPage());
           if (_mine &&
               !widget.preview &&
-              context.read<AuthViewModel>().selectedRole == UserRole.producer) {
+              context.read<AuthViewModel>().showsProducerNavigation) {
             unawaited(context.read<ProductsViewModel>().loadMyPublications());
           }
         }
@@ -211,6 +227,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
 
   @override
   void dispose() {
+    MarketplaceRevision.changes.removeListener(_marketplaceChanged);
     _refreshRegistry?.unregister(AppRoutes.products);
     _analyticsSearchTimer?.cancel();
     _queryTimer?.cancel();
@@ -226,8 +243,12 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     final producer =
         !widget.preview &&
         context.select<AuthViewModel, bool>(
-          (auth) => auth.selectedRole == UserRole.producer,
+          (auth) => auth.showsProducerNavigation,
         );
+    // Las publicaciones propias del administrador se consultan sin acciones de escritura.
+    final readOnly = context.select<AuthViewModel, bool>(
+      (auth) => auth.isAdminProducerMode,
+    );
     final ownerId = context.select<AuthViewModel, String?>(
       (auth) => auth.currentUser?.id,
     );
@@ -235,8 +256,13 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       _observedOwner = ownerId;
       // Recargar la lista privada al cambiar de cuenta, sin mostrar datos de la sesion anterior.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && producer && _mine) {
-          context.read<ProductsViewModel>().loadMyPublications(force: true);
+        if (!mounted) return;
+        if (producer && _mine) {
+          unawaited(
+            context.read<ProductsViewModel>().loadMyPublications(force: true),
+          );
+        } else {
+          unawaited(_loadPage());
         }
       });
     }
@@ -259,7 +285,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
               ],
             ),
       // Reserva una franja fuera del scroll para no cubrir Reintentar en moviles.
-      bottomNavigationBar: producer && !embedded
+      bottomNavigationBar: producer && !readOnly && !embedded
           ? SafeArea(
               top: false,
               child: Padding(
@@ -285,6 +311,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
           vm.myProducts,
           vm.myStatus,
           vm.myError,
+          vm.myPublicationSummaries,
+          vm.mySummariesLoading,
           _paging?.items,
           _paging?.loading,
           _paging?.error,
@@ -292,6 +320,10 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         ),
         builder: (context, selected, child) {
           final vm = context.read<ProductsViewModel>();
+          final summaries = mine && !readOnly
+              ? vm.myPublicationSummaries
+              : null;
+          final summariesLoading = mine && !readOnly && vm.mySummariesLoading;
           // Aplicar filtros sobre la lista cargada sin modificar los datos del ViewModel.
           final status = mine
               ? vm.myStatus
@@ -317,6 +349,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                 (product) => mine
                     ? product.producerId == ownerId
                     : product.isPublished &&
+                          !product.isOrganic &&
                           (!producer || product.producerId != ownerId),
               )
               .where(
@@ -380,6 +413,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (readOnly && mine)
+                            const Text(adminCommercialWriteNotice),
                           TextField(
                             controller: _searchController,
                             onChanged: _changeQuery,
@@ -416,31 +451,36 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                           ),
                           if (mine && status == ProductsStatus.ready) ...[
                             const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                AgroChoiceChip(
-                                  key: const ValueKey('visibility-Todos'),
-                                  label: 'Todos ${vm.myPublicationsTotal}',
-                                  selected: _visibility == null,
-                                  onTap: () =>
-                                      setState(() => _visibility = null),
-                                ),
-                                AgroChoiceChip(
-                                  key: const ValueKey('visibility-Visibles'),
-                                  label: 'Visibles ${vm.myPublicationsVisible}',
-                                  selected: _visibility == true,
-                                  onTap: () =>
-                                      setState(() => _visibility = true),
-                                ),
-                                AgroChoiceChip(
-                                  key: const ValueKey('visibility-Ocultos'),
-                                  label: 'Ocultos ${vm.myPublicationsHidden}',
-                                  selected: _visibility == false,
-                                  onTap: () =>
-                                      setState(() => _visibility = false),
-                                ),
-                              ],
+                            // Los contadores también son filtros y conservan el desplazamiento horizontal.
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Wrap(
+                                spacing: 8,
+                                children: [
+                                  AgroChoiceChip(
+                                    key: const ValueKey('visibility-Todos'),
+                                    label: 'Todos ${vm.myPublicationsTotal}',
+                                    selected: _visibility == null,
+                                    onTap: () =>
+                                        setState(() => _visibility = null),
+                                  ),
+                                  AgroChoiceChip(
+                                    key: const ValueKey('visibility-Visibles'),
+                                    label:
+                                        'Visibles ${vm.myPublicationsVisible}',
+                                    selected: _visibility == true,
+                                    onTap: () =>
+                                        setState(() => _visibility = true),
+                                  ),
+                                  AgroChoiceChip(
+                                    key: const ValueKey('visibility-Ocultos'),
+                                    label: 'Ocultos ${vm.myPublicationsHidden}',
+                                    selected: _visibility == false,
+                                    onTap: () =>
+                                        setState(() => _visibility = false),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                           const SizedBox(height: 12),
@@ -507,7 +547,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                               : producer
                               ? 'Publica el primer lote real cuando este listo.'
                               : 'Cuando un productor publique un lote aparecera aqui.',
-                          action: mine && vm.myPublicationsTotal == 0
+                          action:
+                              mine && !readOnly && vm.myPublicationsTotal == 0
                               ? FilledButton.icon(
                                   onPressed: () =>
                                       context.go(AppRoutes.productCreate),
@@ -538,6 +579,9 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                             Theme.of(context).textTheme,
                             MediaQuery.textScalerOf(context),
                             Directionality.of(context),
+                            mine,
+                            summaries,
+                            summariesLoading,
                           );
                           if (_cardLayout != layout) {
                             _cardLayout = layout;
@@ -553,6 +597,9 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                     product,
                                     width: width,
                                     imageHeight: imageHeight,
+                                    showVisibility: mine,
+                                    summary: summaries?[product.id],
+                                    summaryLoading: summariesLoading,
                                   ),
                                 ),
                               )
@@ -568,6 +615,16 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                 ),
                             itemBuilder: (_, index) {
                               final product = products[index];
+                              final summary = summaries?[product.id];
+                              // El enlace de inventario reutiliza la pantalla
+                              // existente y solo aparece con capacidad conocida.
+                              final canOpenInventory =
+                                  mine &&
+                                  !readOnly &&
+                                  inventoryEnabled &&
+                                  (summary?.canMoveStock == true ||
+                                      (externalSalesEnabled &&
+                                          summary?.canSellExternally == true));
                               final path = widget.preview
                                   ? AppRoutes.adminPreviewProduct(product.id)
                                   : '${AppRoutes.products}/${product.id}';
@@ -576,9 +633,17 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                 product: product,
                                 imageHeight: imageHeight,
                                 showVisibility: mine,
+                                summary: summary,
+                                summaryLoading: summariesLoading,
                                 onTap: () => context.pushOnce(path),
-                                onEdit: mine
+                                onEdit: mine && !readOnly
                                     ? () => context.pushOnce('$path/edit')
+                                    : null,
+                                onInventory: canOpenInventory
+                                    ? () => ProductInventoryView.openForProduct(
+                                        context,
+                                        product,
+                                      )
                                     : null,
                               );
                             },

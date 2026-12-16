@@ -1,10 +1,15 @@
+import 'package:flutter/foundation.dart';
+
 /// Invalida snapshots de lectura tras escrituras confirmadas, sin cachear acuerdos.
 class MarketplaceRevision {
-  static int value = 0, references = 0;
+  static final _changes = ValueNotifier<int>(0);
+  static ValueListenable<int> get changes => _changes;
+  static int get value => _changes.value;
+  static int references = 0;
   static void invalidateReferences() {
     references++;
-    value++;
+    invalidate();
   }
 
-  static void invalidate() => value++;
+  static void invalidate() => _changes.value++;
 }

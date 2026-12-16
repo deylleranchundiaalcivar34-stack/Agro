@@ -1,5 +1,3 @@
-import '../../../../core/network/marketplace_revision.dart';
-
 import 'dart:async';
 
 import 'package:http/http.dart' as http;
@@ -42,6 +40,15 @@ class DirectPurchaseService {
   final SupabaseService? _service;
   final PurchaseRpc _rpc;
 
+  // El contrato legado se conserva para ensayos; la app usa las RPC canónicas.
+  void _requireLegacyContract() {
+    if (_service != null) {
+      throw const PurchaseFailure(
+        'El contrato de compra anterior no está disponible. El intento guardado se conserva.',
+      );
+    }
+  }
+
   Future<PurchaseContact> contact(String productId, String account) async {
     final service = _service!;
     if (service.currentUser?.id != account) {
@@ -69,24 +76,18 @@ class DirectPurchaseService {
   }
 
   Future<CommercialReceipt> submit(DirectPurchaseAttempt attempt) async {
+    _requireLegacyContract();
     if (!attempt.usesV2) {
       throw const PurchaseFailure(
         'El intento legado solo admite consulta de recibo.',
       );
-    }
-    if (_service != null && _service.currentUser?.id != attempt.account) {
-      throw const PurchaseFailure('La sesión comercial cambió.');
     }
     try {
       final response = await _rpc(
         'agro_operar_negociacion_v2',
         attempt.commercialArguments,
       );
-      final receipt = CommercialReceipt.fromMap(
-        response as Map<String, dynamic>,
-      );
-      MarketplaceRevision.invalidate();
-      return receipt;
+      return CommercialReceipt.fromMap(response as Map<String, dynamic>);
     } on PostgrestException catch (failure) {
       if (failure.code == 'P0001' &&
           failure.details == 'precio_publicado_cambio') {
@@ -149,9 +150,7 @@ class DirectPurchaseService {
   Future<CommercialReceiptCheck> checkReceipt(
     DirectPurchaseAttempt attempt,
   ) async {
-    if (_service != null && _service.currentUser?.id != attempt.account) {
-      throw const PurchaseFailure('La sesión comercial cambió.');
-    }
+    _requireLegacyContract();
     final response = await _rpc(
       'agro_consultar_recibo_comercial',
       attempt.commercialArguments,
@@ -170,6 +169,7 @@ class DirectPurchaseService {
   }
 
   Future<CommercialNegotiation> read(String id) async {
+    _requireLegacyContract();
     final response = await _rpc('agro_consultar_negociacion', {
       'p_negociacion': id,
     });
@@ -181,6 +181,7 @@ class DirectPurchaseService {
     String chatId,
     bool Function() active,
   ) async {
+    _requireLegacyContract();
     final ids = <String>{};
     Map<String, dynamic>? cursor;
     final cursors = <(String, String)>{};

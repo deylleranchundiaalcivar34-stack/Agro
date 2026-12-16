@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/services.dart';
@@ -58,6 +57,13 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
         throw error;
       });
   Future<void> _loadServices() async {
+    // El APK solo recibe la configuración pública del cliente de Supabase.
+    final url = const String.fromEnvironment('SUPABASE_URL').trim();
+    final anonKey = const String.fromEnvironment('SUPABASE_ANON_KEY').trim();
+    if (url.isEmpty || anonKey.isEmpty) {
+      throw const MissingStartupConfiguration();
+    }
+
     final firebase = () async {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         try {
@@ -68,14 +74,11 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
         }
       }
     }();
-    await Future.wait([
-      dotenv.load(fileName: '.env'),
-      DeviceFeatures.instance.load(),
-    ]);
+    await DeviceFeatures.instance.load();
     await Supabase.initialize(
-      url: dotenv.env['SUPABASE_URL']!,
+      url: url,
       // ignore: deprecated_member_use
-      anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
+      anonKey: anonKey,
     );
     if (mounted) {
       setState(

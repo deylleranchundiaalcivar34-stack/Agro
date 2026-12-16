@@ -1,7 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:proyecto_agro/features/chat/data/models/unified_chat.dart';
 import 'package:proyecto_agro/features/chat/data/repositories/canonical_purchases_repository.dart';
+import 'package:proyecto_agro/features/chat/data/repositories/chat_orders_repository.dart';
 import 'package:proyecto_agro/features/chat/presentation/widgets/canonical_purchase_card.dart';
+
+// Con PED-01 activo, la tarjeta consulta el acuerdo sin usar almacenamiento nativo.
+class _PausedOrders extends Fake implements ChatOrdersRepository {
+  @override
+  Stream<Map<String, dynamic>> watch(String account, String deal) =>
+      const Stream.empty();
+
+  @override
+  Future<Map<String, dynamic>?> recover(String account, String deal) async =>
+      null;
+
+  @override
+  Future<Map<String, dynamic>?> pending(String account, String deal) async =>
+      null;
+
+  @override
+  Future<Map<String, dynamic>> read(String account, String deal) async => {
+    'estado_acuerdo': 'aceptada',
+    'acciones': [],
+    'motivo_confirmacion': 'operacion_pausada',
+  };
+}
 
 void main() {
   testWidgets(
@@ -43,6 +67,7 @@ void main() {
                     'estado': status,
                   }, null),
                   account: account,
+                  ordersRepository: _PausedOrders(),
                   onAction: actions.add,
                 ),
               ),
@@ -66,6 +91,11 @@ void main() {
       expect(find.byType(FilledButton), findsNothing);
       expect(find.byType(OutlinedButton), findsNothing);
       await asUser('beto', status: 'aceptada');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('La confirmación de pedidos está temporalmente pausada.'),
+        ped01Enabled ? findsOneWidget : findsNothing,
+      );
       expect(find.text('Acuerdo comercial aceptado'), findsOneWidget);
       expect(find.text('Total acordado: 6.25 USD'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);

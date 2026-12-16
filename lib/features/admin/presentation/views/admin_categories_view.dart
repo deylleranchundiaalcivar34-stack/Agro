@@ -173,6 +173,7 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
     );
   }
 
+  // Bloquea la eliminación si hay dependencias protegidas o falta el conteo de referencias.
   Future<void> _confirmDelete(AdminCategory category) async {
     if (model.saving ||
         category.hasDependencies ||
@@ -258,6 +259,7 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
     );
   }
 
+  // El candado señala relaciones existentes. La edición del nombre sigue disponible.
   Widget _buildCard(AdminCategory category) {
     final dependencies = [
       if (category.products > 0) 'publicaciones comerciales',

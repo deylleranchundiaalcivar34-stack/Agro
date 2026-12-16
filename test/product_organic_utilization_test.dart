@@ -538,14 +538,8 @@ void main() {
     (tester) async {
       final vm = ProductsViewModel(productsRepository: repository);
       addTearDown(vm.dispose);
-      final auth = AuthViewModel(
-        supabaseService: supabase,
-        profileRepository: ProfileRepository(supabaseService: supabase),
-      );
-      addTearDown(auth.dispose);
-      await auth.initialLoad;
       AgriculturalProduct? changed;
-      Future<void> mount(Map<String, dynamic> data) async {
+      Future<void> mount(AuthViewModel auth, Map<String, dynamic> data) async {
         await tester.pumpWidget(
           MultiProvider(
             providers: [
@@ -566,8 +560,14 @@ void main() {
       }
 
       for (final mode in ['buyer', 'foreign', 'organic', 'owner']) {
-        auth.setRole(mode == 'buyer' ? UserRole.buyer : UserRole.producer);
-        await mount({
+        role = mode == 'buyer' ? 'buyer' : 'producer';
+        final auth = AuthViewModel(
+          supabaseService: supabase,
+          profileRepository: ProfileRepository(supabaseService: supabase),
+        );
+        addTearDown(auth.dispose);
+        await auth.initialLoad;
+        await mount(auth, {
           ...row,
           if (mode == 'foreign') 'id_productor': 'other',
           if (mode == 'organic')
