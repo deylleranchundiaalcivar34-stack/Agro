@@ -1,3 +1,5 @@
+import 'package:proyecto_agro/features/products/data/models/agricultural_category.dart';
+import 'package:proyecto_agro/features/products/data/models/product_name_suggestion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proyecto_agro/core/services/agro_vision_service.dart';
@@ -23,6 +25,12 @@ void main() {
         categoriaSugerida: 'Frutas',
         descripcion: 'Banano fresco.',
       );
+      vm.matches = const [
+        ProductNameSuggestion(
+          name: 'Banano',
+          category: AgriculturalCategory(id: 18, name: 'Frutas'),
+        ),
+      ];
       String? applied;
       await tester.pumpWidget(
         MaterialApp(
@@ -33,7 +41,7 @@ void main() {
                 child: ProductRecognitionCard(
                   recognition: vm,
                   enabled: true,
-                  categoryId: 18,
+
                   onApply: (name, category, description) {
                     applied = name;
                     expect(category, 18);
@@ -45,10 +53,10 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Banano'), findsOneWidget);
+      expect(find.text('Banano'), findsNWidgets(2));
       expect(find.text('Frutas'), findsOneWidget);
       expect(applied, isNull);
-      await tester.tap(find.text('Usar esta sugerencia'));
+      await tester.tap(find.text('Banano').last);
       expect(applied, 'Banano');
       expect(tester.takeException(), isNull);
     },

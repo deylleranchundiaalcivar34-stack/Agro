@@ -54,6 +54,10 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   int? _category;
   bool _searchingProduct = false;
   bool _categoryFromCatalogue = false;
+  bool _identityLocked = false;
+  bool _identityFromImage = false;
+  int _nameGeneration = 0;
+  String? _imageDescription;
   XFile? _selectedImage;
   bool _isSelectingImage = false;
   late final ProductRecognitionViewModel _recognition;
@@ -103,12 +107,13 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     int? categoryId,
     String? description,
   ) async {
+    if (categoryId == null) return;
     final imagePath = _selectedImage?.path;
     final changesExisting =
         (_name.text.trim().isNotEmpty &&
             ProductNameSuggestion.normalizeQuery(_name.text) !=
                 ProductNameSuggestion.normalizeQuery(name)) ||
-        (categoryId != null && _category != null && _category != categoryId) ||
+        (_category != null && _category != categoryId) ||
         (description != null &&
             description.isNotEmpty &&
             _description.text.trim().isNotEmpty &&
@@ -141,12 +146,15 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         text: name,
         selection: TextSelection.collapsed(offset: name.length),
       );
-      if (categoryId != null) {
-        _category = categoryId;
-        _categoryFromCatalogue = false;
-      }
+      _category = categoryId;
+      _categoryFromCatalogue = true;
+      _identityLocked = true;
+      _identityFromImage = true;
+      _nameGeneration++;
+      _searchingProduct = false;
       if (description != null && description.isNotEmpty) {
         _description.text = description;
+        _imageDescription = description;
       }
     });
     ScaffoldMessenger.of(context).showSnackBar(
@@ -158,15 +166,77 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     );
   }
 
-  int? _categoryForHint(String? hint, ProductsViewModel products) {
-    if (hint == null) return null;
-    final normalized = ProductNameSuggestion.normalizeQuery(hint);
-    for (final category in products.categories) {
-      if (ProductNameSuggestion.normalizeQuery(category.name) == normalized) {
-        return category.id;
-      }
+  void _correctIdentity() {
+    setState(() {
+      _identityLocked = false;
+      _identityFromImage = false;
+      _category = null;
+      _categoryFromCatalogue = false;
+      _nameGeneration++;
+    });
+  }
+
+  Future<void> _registerUnknown() async {
+    final products = context.read<ProductsViewModel>();
+    final name = _name.text.trim();
+    if (name.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Escribe primero el nombre del producto.'),
+        ),
+      );
+      return;
     }
-    return null;
+    await products.loadCategories();
+    if (!mounted) return;
+    int? category;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: const Text('Registrar producto manualmente'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Usa esta opción si “$name” no aparece en el catálogo. Confirma su categoría para esta publicación.',
+              ),
+              const SizedBox(height: 16),
+              AgroSelectField<int>(
+                initialValue: category,
+                decoration: const InputDecoration(
+                  labelText: 'Categoría agrícola',
+                ),
+                options: [
+                  for (final item in products.categories)
+                    AgroSelectOption(item.id, item.name),
+                ],
+                onChanged: (value) => update(() => category = value),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: category == null
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: const Text('Confirmar producto'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || confirmed != true || _name.text.trim() != name) return;
+    setState(() {
+      _category = category;
+      _categoryFromCatalogue = false;
+      _identityLocked = true;
+      _identityFromImage = false;
+    });
   }
 
   /// Abre el selector de la fecha opcional sin guardar cambios todavia.
@@ -191,10 +261,16 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       return;
     }
     // Valida el formulario y delega la publicacion en el ViewModel.
-    if (!_key.currentState!.validate() || _category == null) {
-      if (_category == null) {
+    if (!_key.currentState!.validate() ||
+        _category == null ||
+        !_identityLocked) {
+      if (_category == null || !_identityLocked) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Selecciona una categoria.')),
+          const SnackBar(
+            content: Text(
+              'Selecciona un producto del catálogo o confirma el registro manual.',
+            ),
+          ),
         );
       }
       return;
@@ -298,7 +374,9 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                     subtitle: 'Los campos indicados como obligatorios deben completarse.',
                   ),
                   ProductNameField(
+                    key: ValueKey(_nameGeneration),
                     controller: _name,
+                    readOnly: _identityLocked,
                     search: vm.searchProductNames,
                     enabled: !vm.isSubmitting,
                     onNameChanged: () => setState(() {
@@ -308,10 +386,15 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                     onSearchingChanged: (searching) =>
                         setState(() => _searchingProduct = searching),
                     onCategoryResolved: (id) => setState(() {
+                      if (_identityLocked) return;
                       _category = id;
                       _categoryFromCatalogue = true;
                     }),
                     onSuggestionSelected: () {
+                      setState(() {
+                        _identityLocked = true;
+                        _identityFromImage = false;
+                      });
                       context.read<UsageAnalytics?>()?.record(
                         UsageEvent.autocompleteSelected,
                       );
@@ -319,8 +402,10 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   ),
                   const SizedBox(height: 16),
                   AgroSelectField<int>(
-                    validator: (value) =>
-                        value == null ? 'Selecciona una categoría.' : null,
+                    readOnly: true,
+                    validator: (value) => value == null
+                        ? 'Confirma un producto para asignar su categoría.'
+                        : null,
                     initialValue: _category,
                     decoration: InputDecoration(
                       labelText: 'Categoría agrícola',
@@ -328,23 +413,40 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                           ? 'Esperando el resultado de la búsqueda…'
                           : _categoryFromCatalogue
                           ? 'Asignada por el catálogo agrícola'
-                          : 'Obligatorio',
+                          : _identityLocked
+                          ? 'Confirmada manualmente'
+                          : 'Se asigna al confirmar el producto',
                       helperMaxLines: 2,
                       prefixIcon: const Icon(Icons.category_outlined),
+                      suffixIcon: const Icon(Icons.lock_outline, size: 18),
                     ),
                     options: [
                       for (final category in vm.categories)
                         AgroSelectOption(category.id, category.name),
                     ],
-                    onChanged:
-                        vm.isSubmitting ||
-                            _searchingProduct ||
-                            _categoryFromCatalogue ||
-                            vm.catalogueStatus == ProductsStatus.loading
-                        ? null
-                        : (value) => setState(() => _category = value),
+                    onChanged: null,
                   ),
                   const SizedBox(height: 16),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: vm.isSubmitting
+                          ? null
+                          : _identityLocked
+                          ? _correctIdentity
+                          : _registerUnknown,
+                      icon: Icon(
+                        _identityLocked
+                            ? Icons.edit_outlined
+                            : Icons.add_circle_outline,
+                      ),
+                      label: Text(
+                        _identityLocked
+                            ? 'Corregir producto'
+                            : 'Mi producto no está en el catálogo',
+                      ),
+                    ),
+                  ),
                   // La descripción es opcional y se comparte entre ambas fases iniciales.
                   TextFormField(
                     controller: _description,
@@ -413,6 +515,20 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                     },
                     onChanged: (image) {
                       setState(() {
+                        if (_selectedImage?.path == image?.path) return;
+                        if (_identityFromImage) {
+                          _name.clear();
+                          _category = null;
+                          _categoryFromCatalogue = false;
+                          _identityLocked = false;
+                          _identityFromImage = false;
+                          _nameGeneration++;
+                        }
+                        if (_imageDescription != null &&
+                            _description.text == _imageDescription) {
+                          _description.clear();
+                        }
+                        _imageDescription = null;
                         _selectedImage = image;
                       });
                       _recognition.selectImage(image);
@@ -433,10 +549,6 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                         enabled: !vm.isSubmitting,
                         onApply: (name, category, description) => unawaited(
                           _confirmRecognition(name, category, description),
-                        ),
-                        categoryId: _categoryForHint(
-                          detected?.categoriaSugerida,
-                          vm,
                         ),
                       );
                     },

@@ -20,6 +20,7 @@ class AgroSelectField<T> extends FormField<T> {
     required this.options,
     required this.onChanged,
     this.hint,
+    this.readOnly = false,
     super.validator,
   }) : super(
          enabled: onChanged != null && options.isNotEmpty,
@@ -30,6 +31,7 @@ class AgroSelectField<T> extends FormField<T> {
   final List<AgroSelectOption<T>> options;
   final ValueChanged<T?>? onChanged;
   final String? hint;
+  final bool readOnly;
 
   @override
   FormFieldState<T> createState() => _AgroSelectFieldState<T>();
@@ -96,7 +98,8 @@ class _AgroSelectFieldState<T> extends FormFieldState<T> {
     final label = selected?.label ?? widget.hint ?? widget.decoration.hintText;
     final theme = Theme.of(context);
     return Semantics(
-      button: true,
+      button: !widget.readOnly,
+      readOnly: widget.readOnly,
       enabled: widget.enabled,
       child: InkWell(
         onTap: widget.enabled ? _open : null,
@@ -106,16 +109,18 @@ class _AgroSelectFieldState<T> extends FormFieldState<T> {
           isEmpty: label == null,
           isFocused: _focused && widget.enabled,
           decoration: widget.decoration.copyWith(
-            enabled: widget.enabled,
+            enabled: widget.enabled || widget.readOnly,
             errorText: errorText,
-            suffixIcon: const Icon(Icons.expand_more_rounded),
+            suffixIcon: widget.readOnly
+                ? const Icon(Icons.lock_outline, size: 18)
+                : const Icon(Icons.expand_more_rounded),
           ),
           child: Text(
             label ?? '',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodyLarge?.copyWith(
-              color: !widget.enabled
+              color: !widget.enabled && !widget.readOnly
                   ? theme.disabledColor
                   : selected == null
                   ? AppColors.textSecondary

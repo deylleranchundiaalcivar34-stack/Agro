@@ -10,12 +10,10 @@ class ProductRecognitionCard extends StatelessWidget {
     required this.recognition,
     required this.enabled,
     required this.onApply,
-    this.categoryId,
   });
 
   final ProductRecognitionViewModel recognition;
   final bool enabled;
-  final int? categoryId;
   final void Function(String, int?, String?) onApply;
 
   @override
@@ -73,51 +71,41 @@ class ProductRecognitionCard extends StatelessWidget {
                 ),
               ] else if (result != null) ...[
                 Text(result.nombreEspanol, style: text.titleLarge),
-                if (result.categoriaSugerida case final category?)
-                  Text(
-                    category,
-                    style: text.bodyMedium?.copyWith(
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
                 if (result.descripcion case final description?) ...[
                   const SizedBox(height: 8),
                   Text(description, style: text.bodyMedium),
                 ],
                 const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: enabled
-                        ? () => onApply(
-                            result.nombreEspanol,
-                            categoryId,
-                            result.descripcion,
-                          )
-                        : null,
-                    icon: const Icon(Icons.check),
-                    label: const Text('Usar esta sugerencia'),
-                  ),
-                ),
                 if (recognition.matches.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Text('También en nuestro catálogo', style: text.titleSmall),
+                  Text(
+                    'Confirma el producto del catálogo',
+                    style: text.titleSmall,
+                  ),
                   for (final match in recognition.matches.take(3))
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(match.name),
-                      subtitle: Text(match.category.name),
-                      trailing: const Icon(Icons.chevron_right),
-                      enabled: enabled,
-                      onTap: enabled
-                          ? () => onApply(
-                              match.name,
-                              match.category.id,
-                              result.descripcion,
-                            )
-                          : null,
+                    Material(
+                      color: AppColors.surfaceVariant,
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(match.name),
+                        subtitle: Text(match.category.name),
+                        trailing: const Icon(Icons.chevron_right),
+                        enabled: enabled,
+                        onTap: enabled
+                            ? () => onApply(
+                                match.name,
+                                match.category.id,
+                                result.descripcion,
+                              )
+                            : null,
+                      ),
                     ),
                 ],
+                if (recognition.matches.isEmpty)
+                  Text(
+                    'Sin coincidencias en el catálogo. Busca el nombre arriba o usa el registro manual.',
+                    style: text.bodyMedium,
+                  ),
                 const SizedBox(height: 8),
                 Text(
                   'La imagen puede dar resultados imprecisos. Revisa los datos; también puedes escribirlos manualmente.',

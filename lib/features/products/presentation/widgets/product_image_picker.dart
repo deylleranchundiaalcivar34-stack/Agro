@@ -42,7 +42,10 @@ class ProductImagePicker extends StatefulWidget {
 }
 
 /// Gestiona la seleccion y vista previa de la fotografia.
-class _ProductImagePickerState extends State<ProductImagePicker> {
+class _ProductImagePickerState extends State<ProductImagePicker>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   late final ProductStorageService _storageService;
   String? _selectionError;
 
@@ -247,6 +250,7 @@ class _ProductImagePickerState extends State<ProductImagePicker> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (widget.productName != null) return _editHeader(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -183,7 +183,7 @@ void main() {
       expect(category, isNull);
       expect(
         find.text(
-          'No se pudo consultar. Puedes elegir la categoría manualmente.',
+          'Sin conexión al catálogo. Puedes registrar el producto manualmente.',
         ),
         findsOneWidget,
       );
@@ -261,7 +261,7 @@ void main() {
     await tester.enterText(name, 'pa');
     await tester.pump(const Duration(milliseconds: 450));
     expect(queries, isEmpty);
-    expect(tester.widget<AgroSelectField<int>>(category).enabled, isTrue);
+    expect(tester.widget<AgroSelectField<int>>(category).enabled, isFalse);
     expect(
       find.descendant(of: category, matching: find.text('Frutas')),
       findsNothing,
@@ -290,16 +290,39 @@ void main() {
       findsOneWidget,
     );
 
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: name, matching: find.byType(TextField)),
+          )
+          .readOnly,
+      isTrue,
+    );
+    await tester.tap(find.text('Corregir producto'));
+    await tester.pumpAndSettle();
     await tester.enterText(name, 'Cosecha familiar de ensayo');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('Aguacate'), findsNothing);
     expect(queries.last, 'cosecha familiar de ensayo');
-    expect(tester.widget<AgroSelectField<int>>(category).enabled, isTrue);
-    await tester.tap(category);
+    expect(tester.widget<AgroSelectField<int>>(category).enabled, isFalse);
+    await tester.ensureVisible(find.text('Mi producto no está en el catálogo'));
+    await tester.tap(find.text('Mi producto no está en el catálogo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(AgroSelectField<int>).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tuberculos').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar producto'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: name, matching: find.byType(TextField)),
+          )
+          .readOnly,
+      isTrue,
+    );
 
     final quantity = find.widgetWithText(TextFormField, 'Cantidad disponible');
     final unit = find.byType(AgroSelectField<ProductUnit>);

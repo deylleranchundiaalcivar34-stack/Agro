@@ -77,6 +77,23 @@ void main() {
     vm.dispose();
   });
 
+  test('quitar la foto invalida una identificación pendiente', () async {
+    final vision = _Vision();
+    final vm = ProductRecognitionViewModel(
+      vision: vision,
+      products: _Products(),
+    );
+    vm.selectImage(XFile('banano.jpg'));
+    vm.selectImage(null);
+    vision.requests.single.complete([banana]);
+    await Future<void>.delayed(Duration.zero);
+    expect(vm.detected, isNull);
+    expect(vm.matches, isEmpty);
+    expect(vm.analyzing, isFalse);
+    expect(vm.errorMessage, isNull);
+    vm.dispose();
+  });
+
   test('un error deja reintentar la misma foto', () async {
     final vision = _Vision();
     final vm = ProductRecognitionViewModel(
