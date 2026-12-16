@@ -216,12 +216,22 @@ class ProductsViewModel extends ChangeNotifier {
         }
       } on Exception {
         if (_pendingSuggestions != request) return;
-        results =
-            cached != null &&
-                DateTime.now().difference(cached.at) <
-                    const Duration(minutes: 5)
+        results = cached != null
             ? cached.options
-            : const [];
+            : _suggestionCache.values
+                  .expand((entry) => entry.options)
+                  .where(
+                    (option) =>
+                        ProductNameSuggestion.normalizeQuery(option.name)
+                            .contains(query),
+                  )
+                  .fold<List<ProductNameSuggestion>>([], (list, option) {
+                    if (!list.any((item) => item.name == option.name))
+                      list.add(option);
+                    return list;
+                  })
+                  .take(6)
+                  .toList();
       }
       _pendingSuggestions = null;
       _pendingSuggestionQuery = null;

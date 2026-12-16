@@ -33,8 +33,14 @@ import '../viewmodels/product_recognition_viewmodel.dart';
 
 /// Formulario para que un productor publique un lote en Preventa o Venta directa.
 class ProductCreateView extends StatefulWidget {
-  const ProductCreateView({super.key, this.visionService, this.storageService});
+  const ProductCreateView({
+    super.key,
+    this.visionService,
+    this.storageService,
+    this.connectionCheck,
+  });
 
+  final Future<bool> Function()? connectionCheck;
   final AgroVisionService? visionService;
   final ProductStorageService? storageService;
   @override
@@ -53,6 +59,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   ProductUnit? _unit;
   int? _category;
   bool _searchingProduct = false;
+  bool _checkingConnection = false;
   bool _categoryFromCatalogue = false;
   bool _identityLocked = false;
   bool _identityFromImage = false;
@@ -84,6 +91,9 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       vision: vision,
       products: context.read<ProductsViewModel>(),
     );
+    _recognition.addListener(() {
+      if (mounted) setState(() {});
+    });
     // Carga las categorias que se mostraran en el selector del formulario.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => context.read<ProductsViewModel>().loadCatalogue(),
@@ -107,7 +117,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     int? categoryId,
     String? description,
   ) async {
-    if (categoryId == null) return;
+    if (categoryId == null || _recognition.rejected) return;
     final imagePath = _selectedImage?.path;
     final changesExisting =
         (_name.text.trim().isNotEmpty &&
@@ -177,6 +187,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   }
 
   Future<void> _registerUnknown() async {
+    if (_recognition.hasPhoto && _recognition.rejected) return;
     final products = context.read<ProductsViewModel>();
     final name = _name.text.trim();
     if (name.length < 3) {
@@ -189,6 +200,16 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     }
     await products.loadCategories();
     if (!mounted) return;
+    if (products.categories.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No hay categorías disponibles en este dispositivo. Conserva tus datos y conecta a internet para cargar el catálogo.',
+          ),
+        ),
+      );
+      return;
+    }
     int? category;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -254,12 +275,40 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   /// Evita envios simultaneos, valida los campos y muestra el resultado de la publicacion.
   Future<void> _submit() async {
     final vm = context.read<ProductsViewModel>();
-    if (vm.isSubmitting ||
+    if (_checkingConnection ||
+        vm.isSubmitting ||
         vm.publicationRequiresReview ||
         _isSelectingImage ||
         _searchingProduct) {
       return;
     }
+    if (_recognition.hasPhoto && !_recognition.photoValidated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'La foto no está validada. Reintenta el análisis, cámbiala o elimínala para continuar.',
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _checkingConnection = true);
+    final online =
+        await (widget.connectionCheck?.call() ?? _recognition.hasConnection());
+    if (!mounted) return;
+    setState(() => _checkingConnection = false);
+    if (!online) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Sin conexión. Conservamos tus datos; vuelve a intentar publicar cuando tengas internet.',
+          ),
+        ),
+      );
+      return;
+    }
+    // La foto puede cambiar mientras se comprueba la conexión.
+    if (_recognition.hasPhoto && !_recognition.photoValidated) return;
     // Valida el formulario y delega la publicacion en el ViewModel.
     if (!_key.currentState!.validate() ||
         _category == null ||
@@ -430,7 +479,9 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      onPressed: vm.isSubmitting
+                      onPressed:
+                          vm.isSubmitting ||
+                              (_recognition.hasPhoto && _recognition.rejected)
                           ? null
                           : _identityLocked
                           ? _correctIdentity
@@ -561,7 +612,8 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                     ),
                   FilledButton.icon(
                     onPressed:
-                        vm.isSubmitting ||
+                        _checkingConnection ||
+                            vm.isSubmitting ||
                             _searchingProduct ||
                             _isSelectingImage ||
                             vm.publicationRequiresReview

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:proyecto_agro/features/products/data/models/agricultural_category.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -26,7 +28,12 @@ class _Products extends Fake implements ProductsViewModel {
   @override
   Future<List<ProductNameSuggestion>> findRecognitionMatches(
     String name,
-  ) async => const [];
+  ) async => const [
+    ProductNameSuggestion(
+      name: 'Banano',
+      category: AgriculturalCategory(id: 18, name: 'Frutas'),
+    ),
+  ];
 }
 
 void main() {
@@ -94,6 +101,54 @@ void main() {
     vm.dispose();
   });
 
+  test(
+    'sin internet conserva la foto pendiente y permite reintentar',
+    () async {
+      final vision = _Vision();
+      final vm = ProductRecognitionViewModel(
+        vision: vision,
+        products: _Products(),
+      );
+      vm.selectImage(XFile('banano.jpg'));
+      vision.requests.single.completeError(
+        const AgroVisionException('Sin conexión', offline: true),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(vm.offline, isTrue);
+      expect(vm.hasPhoto, isTrue);
+      expect(vm.photoValidated, isFalse);
+      vm.retry();
+      expect(vm.offline, isFalse);
+      expect(vision.requests, hasLength(2));
+      vision.requests.last.complete([]);
+      await Future<void>.delayed(Duration.zero);
+      vm.dispose();
+    },
+  );
+
+  test(
+    'una foto ajena permanece rechazada sin identificación utilizable',
+    () async {
+      final vision = _Vision();
+      final vm = ProductRecognitionViewModel(
+        vision: vision,
+        products: _Products(),
+      );
+      vm.selectImage(XFile('vehiculo.jpg'));
+      vision.requests.single.completeError(
+        const AgroVisionException('Foto ajena', rejected: true),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(vm.rejected, isTrue);
+      expect(vm.photoValidated, isFalse);
+      expect(vm.detected, isNull);
+      vm.selectImage(null);
+      expect(vm.rejected, isFalse);
+      expect(vm.hasPhoto, isFalse);
+      vm.dispose();
+    },
+  );
+
   test('un error deja reintentar la misma foto', () async {
     final vision = _Vision();
     final vm = ProductRecognitionViewModel(
@@ -116,4 +171,29 @@ void main() {
     expect(vm.detected?.nombreEspanol, 'Banano');
     vm.dispose();
   });
+
+  test(
+    'solo el contrato validado habilita la foto con coincidencia del catálogo',
+    () async {
+      for (final validated in [false, true]) {
+        final vision = _Vision();
+        final vm = ProductRecognitionViewModel(
+          vision: vision,
+          products: _Products(),
+        );
+        vm.selectImage(XFile('banano.jpg'));
+        vision.requests.single.complete([
+          AgroProductoDetectado(
+            nombreEspanol: 'Banano',
+            etiquetaOriginal: 'Banano',
+            confianza: .95,
+            serverValidated: validated,
+          ),
+        ]);
+        await Future<void>.delayed(Duration.zero);
+        expect(vm.photoValidated, validated);
+        vm.dispose();
+      }
+    },
+  );
 }

@@ -18,7 +18,7 @@ class ProductRecognitionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final result = recognition.detected;
+    final result = recognition.rejected ? null : recognition.detected;
     final loading = recognition.analyzing;
     final error = recognition.errorMessage;
     final text = Theme.of(context).textTheme;
@@ -51,8 +51,14 @@ class ProductRecognitionCard extends StatelessWidget {
                     child: Text(
                       loading
                           ? 'Analizando tu foto'
+                          : recognition.offline
+                          ? 'Sin conexión · foto pendiente'
+                          : recognition.rejected
+                          ? 'Fotografía no admitida'
                           : result != null
-                          ? 'Sugerencia de Gemini'
+                          ? recognition.photoValidated
+                                ? 'Foto reconocida · confirma el producto'
+                                : 'Foto pendiente de validar'
                           : 'Revisa tu fotografía',
                       style: text.titleSmall,
                     ),
@@ -70,6 +76,11 @@ class ProductRecognitionCard extends StatelessWidget {
                   semanticsLabel: 'Reconocimiento en curso',
                 ),
               ] else if (result != null) ...[
+                if (!result.serverValidated)
+                  Text(
+                    'Identificación provisional. La foto aún está pendiente de validar.',
+                    style: text.bodyMedium,
+                  ),
                 Text(result.nombreEspanol, style: text.titleLarge),
                 if (result.descripcion case final description?) ...[
                   const SizedBox(height: 8),
@@ -113,7 +124,10 @@ class ProductRecognitionCard extends StatelessWidget {
                 ),
               ] else ...[
                 Text(
-                  error ?? 'No identificamos un producto con suficiente seguridad. Prueba una foto más clara o escribe los datos manualmente.',
+                  (recognition.rejected
+                          ? 'Cambia o elimina la foto. El registro manual no valida una imagen rechazada.'
+                          : error) ??
+                      'No identificamos un producto con suficiente seguridad. Prueba una foto más clara o escribe los datos manualmente.',
                   style: text.bodyMedium,
                 ),
                 const SizedBox(height: 8),

@@ -1,12 +1,22 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AgroVisionException implements Exception {
-  const AgroVisionException(this.message);
+  const AgroVisionException(
+    this.message, {
+    this.offline = false,
+    this.rejected = false,
+  });
+  final bool offline;
+  final bool rejected;
   final String message;
   @override
   String toString() => message;
@@ -29,12 +39,14 @@ class AgroProductoDetectado {
     required this.confianza,
     this.categoriaSugerida,
     this.descripcion,
+    this.serverValidated = false,
   });
   final String nombreEspanol;
   final String etiquetaOriginal;
   final double confianza;
   final String? categoriaSugerida;
   final String? descripcion;
+  final bool serverValidated;
 }
 
 /// Sends the photo to a protected Supabase function that calls Gemini.
@@ -49,6 +61,27 @@ class AgroVisionService {
   final AgroVisionDetector? _testDetector;
   final double confidenceThreshold;
   bool _disposed = false;
+  final _cache =
+      <
+        ({
+          String owner,
+          DateTime at,
+          Uint8List bytes,
+          List<AgroProductoDetectado> result,
+        })
+      >[];
+
+  Future<bool> hasConnection() async {
+    try {
+      final origin = Uri.parse(Supabase.instance.client.rest.url);
+      await http
+          .get(origin.replace(path: '/auth/v1/health', query: ''))
+          .timeout(const Duration(seconds: 5));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   bool get isSupported => !_disposed;
 
@@ -91,6 +124,21 @@ class AgroVisionService {
     if (Supabase.instance.client.auth.currentSession == null) {
       throw const AgroVisionException('Inicia sesión para analizar la foto.');
     }
+    final owner = Supabase.instance.client.auth.currentUser!.id;
+    _cache.removeWhere(
+      (entry) =>
+          entry.owner != owner ||
+          DateTime.now().difference(entry.at) > const Duration(minutes: 10),
+    );
+    for (final entry in _cache) {
+      if (listEquals(entry.bytes, jpeg)) return entry.result;
+    }
+    if (!await hasConnection()) {
+      throw const AgroVisionException(
+        'Sin conexión. La foto está pendiente de validar; tus datos se conservan.',
+        offline: true,
+      );
+    }
     final FunctionResponse response;
     try {
       response = await Supabase.instance.client.functions.invoke(
@@ -102,13 +150,24 @@ class AgroVisionService {
         401 || 403 =>
           'Tu sesión expiró. Vuelve a iniciar sesión para analizar la foto.',
         413 => 'La foto es demasiado grande. Elige otra imagen más pequeña.',
-        429 => 'Ya usaste los 5 análisis de este minuto. Espera un minuto antes de reintentar.',
+        429 =>
+          'Se alcanzó un límite temporal de análisis. Inténtalo más tarde.',
         502 => 'No pudimos reconocer el producto. Prueba otra foto o inténtalo de nuevo.',
         503 => 'El reconocimiento no está disponible por ahora. Puedes completar los datos manualmente.',
         504 => 'El análisis tardó demasiado. Revisa tu conexión e inténtalo de nuevo.',
         _ => 'No se pudo analizar la foto. Revisa tu conexión o completa los datos manualmente.',
       };
-      throw AgroVisionException(message);
+      throw AgroVisionException(message, offline: error.status == 0);
+    } on http.ClientException {
+      throw const AgroVisionException(
+        'Se perdió la conexión. Reintenta cuando tengas internet.',
+        offline: true,
+      );
+    } on TimeoutException {
+      throw const AgroVisionException(
+        'No se pudo conectar. La foto sigue pendiente de validar.',
+        offline: true,
+      );
     }
     final data = response.data;
     if (data is! Map) {
@@ -116,27 +175,54 @@ class AgroVisionService {
         'La respuesta del reconocimiento no es valida.',
       );
     }
-    if (data['isProduct'] != true) return const [];
+    if (data['isProduct'] != true) {
+      throw AgroVisionException(
+        data['validationStatus'] == 'rejected'
+            ? 'La foto no corresponde a un producto admitido. Cámbiala o elimínala para continuar.'
+            : 'Foto no validada: puede ser borrosa, ambigua o contener varios productos. Usa una foto clara de un solo producto.',
+        rejected:
+            data['validationStatus'] == 'rejected' ||
+            data['validationStatus'] == null,
+      );
+    }
     final name = data['productName']?.toString().trim() ?? '';
     if (name.isEmpty) return const [];
-    final confidence =
-        (data['confidence'] as num?)?.toDouble().clamp(0.0, 1.0) ?? 0.0;
+    final rawConfidence = data['confidence'];
+    final confidence = rawConfidence is num && rawConfidence.isFinite
+        ? rawConfidence.toDouble().clamp(0.0, 1.0)
+        : 0.0;
     if (confidence < confidenceThreshold) return const [];
     final category = data['category']?.toString().trim();
     final description = data['description']?.toString().trim();
-    return [
+    final result = [
       AgroProductoDetectado(
+        serverValidated:
+            data['validationVersion'] == 2 &&
+            data['validationStatus'] == 'accepted',
         nombreEspanol: name,
         etiquetaOriginal: name,
         confianza: confidence,
         categoriaSugerida: category == null || category.isEmpty
             ? null
             : category,
-        descripcion: description == null || description.isEmpty
+        descripcion:
+            data['validationVersion'] != 2 ||
+                description == null ||
+                description.isEmpty
             ? null
             : description,
       ),
     ];
+    if (data['validationVersion'] == 2) {
+      _cache.add((
+        owner: owner,
+        at: DateTime.now(),
+        bytes: Uint8List.fromList(jpeg),
+        result: result,
+      ));
+      if (_cache.length > 3) _cache.removeAt(0);
+    }
+    return result;
   }
 
   List<AgroProductoDetectado> _mapTestLabels(List<AgroVisionRawLabel> labels) {

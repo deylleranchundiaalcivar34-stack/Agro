@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -37,10 +40,13 @@ class _ProductNameRepository extends ProductsRepository {
 void main() {
   late SupabaseClient client;
   Map<String, dynamic>? publication;
+  bool online = true;
   final queries = <String>[];
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     publication = null;
+    online = true;
     queries.clear();
     client = SupabaseClient(
       'https://example.supabase.co',
@@ -211,7 +217,8 @@ void main() {
       routes: [
         GoRoute(
           path: AppRoutes.productCreate,
-          builder: (_, _) => const ProductCreateView(),
+          builder: (_, _) =>
+              ProductCreateView(connectionCheck: () async => online),
         ),
         GoRoute(
           path: AppRoutes.products,
@@ -344,6 +351,19 @@ void main() {
     await scrollTo(price);
     await tester.enterText(price, '2');
     await scrollTo(submit);
+    online = false;
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(publication, isNull);
+    expect(
+      find.text(
+        'Sin conexión. Conservamos tus datos; vuelve a intentar publicar cuando tengas internet.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    online = true;
     await tester.tap(submit);
     await tester.pumpAndSettle();
 

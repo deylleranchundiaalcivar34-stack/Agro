@@ -1,5 +1,11 @@
 # Despliegue pendiente: reconocimiento de productos
 
+**Actualización pendiente de aprobación:** el código local añade validación estricta
+y presupuesto global. Antes de desplegarlo, seguir
+[GEMINI_VALIDACION_PROPUESTA.md](GEMINI_VALIDACION_PROPUESTA.md), incluida su nueva
+migración y el archivo `validation.ts`. La v7 sigue activa; las instrucciones de
+abajo documentan su despliegue anterior.
+
 La app envía una foto JPEG de hasta 4 MiB a `recognize-product` tras iniciar sesión.
 La función reserva una solicitud por usuario, consulta Gemini 3.5 Flash-Lite y,
 ante sobrecarga o timeout, prueba Gemini 3.8 Flash. El productor confirma una

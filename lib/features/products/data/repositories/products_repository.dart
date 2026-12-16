@@ -1,3 +1,7 @@
+import '../services/local_catalogue_cache.dart';
+
+import 'dart:async';
+
 import '../../../../core/network/marketplace_revision.dart';
 // Acceso a datos del catalogo y coordinacion del alta de preventas con fotografia.
 
@@ -252,17 +256,28 @@ class ProductsRepository {
   /// Carga las categorias ordenadas que utilizan los filtros y formularios.
   /// Recupera solo las sugerencias aprobadas devueltas por la función.
   Future<List<ProductNameSuggestion>> searchProductNames(String query) async {
-    final rows = await _supabaseService.client.rpc<List<dynamic>>(
-      'agro_buscar_productos_referencia',
-      params: {'p_busqueda': query},
-    );
-    return List.unmodifiable(
-      rows
+    final owner = currentUserId;
+    List<Map<String, dynamic>> rows;
+    try {
+      final response = await _supabaseService.client
+          .rpc<List<dynamic>>(
+            'agro_buscar_productos_referencia',
+            params: {'p_busqueda': query},
+          )
+          .timeout(const Duration(seconds: 3));
+      rows = response
           .take(6)
-          .map(
-            (row) => ProductNameSuggestion.fromMap(row as Map<String, dynamic>),
-          ),
-    );
+          .map((row) => Map<String, dynamic>.from(row as Map))
+          .toList();
+      if (owner != null)
+        await LocalCatalogueCache.save(owner, 'name:$query', rows);
+    } on Exception {
+      rows = owner == null
+          ? []
+          : await LocalCatalogueCache.read(owner, 'name:$query');
+      if (rows.isEmpty) rethrow;
+    }
+    return List.unmodifiable(rows.map(ProductNameSuggestion.fromMap));
   }
 
   Future<List<AgriculturalCategory>>? _categoriesRequest;
@@ -315,13 +330,24 @@ class ProductsRepository {
   }
 
   Future<List<AgriculturalCategory>> _readCategories() async {
-    final rows = await _supabaseService.client
-        .from('categorias_agricolas')
-        .select()
-        .order('nombre_categoria');
-    return (rows as List)
-        .map((row) => AgriculturalCategory.fromMap(row as Map<String, dynamic>))
-        .toList();
+    final owner = currentUserId;
+    List<Map<String, dynamic>> rows;
+    try {
+      final response = await _supabaseService.client
+          .from('categorias_agricolas')
+          .select()
+          .order('nombre_categoria')
+          .timeout(const Duration(seconds: 3));
+      rows = response.map((row) => Map<String, dynamic>.from(row)).toList();
+      if (owner != null)
+        await LocalCatalogueCache.save(owner, 'categories', rows);
+    } on Exception {
+      rows = owner == null
+          ? []
+          : await LocalCatalogueCache.read(owner, 'categories');
+      if (rows.isEmpty) rethrow;
+    }
+    return rows.map(AgriculturalCategory.fromMap).toList();
   }
 
   /// Consulta publicaciones activas, sus relaciones y el orden de creacion descendente.
