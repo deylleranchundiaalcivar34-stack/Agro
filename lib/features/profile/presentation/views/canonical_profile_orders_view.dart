@@ -1,7 +1,10 @@
+import '../../../../core/router/navigation.dart';
+import '../../../../core/widgets/agro_ui.dart';
+import '../../../../core/widgets/agro_brand_loading.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_routes.dart';
@@ -88,8 +91,9 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
     String? photo,
     String? initialAction,
   ) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    await pushPageOnce<void>(
+      context,
+      AgroPageRoute(
         builder: (_) => _OrderDetail(
           order: order,
           photo: photo,
@@ -113,7 +117,7 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
         actions: [
           IconButton(
             tooltip: 'Actualizar pedidos',
-            onPressed: _model.refresh,
+            onPressed: _model.loading ? null : _model.refresh,
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -134,7 +138,25 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
                 const SliverFillRemaining(
                   hasScrollBody: false,
                   child: Center(
-                    child: Text('No hay pedidos para esta búsqueda.'),
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.receipt_long_outlined, size: 48),
+                          SizedBox(height: 16),
+                          Text(
+                            'No hay pedidos para esta búsqueda.',
+                            textAlign: TextAlign.center,
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'Tus pedidos aparecerán aquí cuando se confirmen.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 )
               else ...[
@@ -166,7 +188,10 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: _model.loading
-                          ? const CircularProgressIndicator()
+                          ? const SizedBox(
+                              width: 160,
+                              child: AgroBrandProgress(),
+                            )
                           : _model.error != null
                           ? _error()
                           : _model.hasMore
@@ -229,6 +254,8 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
             children: [
               for (final entry in _groups.entries)
                 Card(
+                  elevation: 0,
+                  shape: AgroUi.panelShape,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -253,11 +280,8 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
         TextField(
           maxLength: 150,
           onChanged: _model.setSearch,
-          decoration: const InputDecoration(
-            labelText: 'Buscar producto o pedido',
-            prefixIcon: Icon(Icons.search),
-            counterText: '',
-          ),
+          decoration: AgroUi.search('Buscar producto o pedido')
+              .copyWith(counterText: ''),
         ),
         const SizedBox(height: 8),
         SingleChildScrollView(
@@ -308,8 +332,12 @@ class _OrderTile extends StatelessWidget {
     final primary = readOnly || pending ? null : progress.primary;
     final waiting = progress.waiting(isProducer: isProducer);
     return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 0,
+      shape: AgroUi.panelShape,
+      clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -505,9 +533,13 @@ class _OrderDetailState extends State<_OrderDetail> {
   }
 }
 
-Future<void> _openChat(BuildContext context, String room) => context.push<void>(
-  AppRoutes.profileOrderChat.replaceFirst(':roomId', Uri.encodeComponent(room)),
-);
+Future<void> _openChat(BuildContext context, String room) =>
+    context.pushOnce<void>(
+      AppRoutes.profileOrderChat.replaceFirst(
+        ':roomId',
+        Uri.encodeComponent(room),
+      ),
+    );
 
 String _quantity(num value, String? unit) {
   final symbol = ProductUnit.fromValue(unit)?.symbol ?? unit;

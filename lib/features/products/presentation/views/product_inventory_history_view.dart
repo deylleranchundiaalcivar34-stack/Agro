@@ -1,3 +1,5 @@
+import '../../../../core/widgets/agro_ui.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -372,7 +374,14 @@ class _MovementTile extends StatelessWidget {
     final external = item.external;
     final unknown = item.type == InventoryMovementType.unknown;
     return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 0,
+      shape: AgroUi.panelShape,
+      clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
+        key: PageStorageKey(item.id),
+        shape: const Border(),
+        collapsedShape: const Border(),
         title: Text(
           '${item.type.label} · ${item.type.sign}${amount(item.quantity)}',
         ),

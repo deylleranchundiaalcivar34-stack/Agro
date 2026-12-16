@@ -451,15 +451,17 @@ class _NonCommercialInventory extends StatelessWidget {
             children: [
               if (historyBuilder case final history?)
                 TextButton.icon(
-                  onPressed: () =>
-                      Navigator.of(context)
-                          .push<void>(MaterialPageRoute(builder: history)),
+                  onPressed: () => pushPageOnce<void>(
+                    context,
+                    AgroPageRoute(builder: history),
+                  ),
                   icon: const Icon(Icons.history),
                   label: const Text('Historial'),
                 ),
               TextButton.icon(
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                onPressed: () => pushPageOnce<void>(
+                  context,
+                  AgroPageRoute(
                     builder: (_) => ProfileOrdersView(productId: product.id),
                   ),
                 ),

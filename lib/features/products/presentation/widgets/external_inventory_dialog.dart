@@ -1,3 +1,5 @@
+import '../../../../core/widgets/agro_select_field.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -103,16 +105,18 @@ class _ExternalInventoryDialogState extends State<ExternalInventoryDialog> {
         '${ProductQuantity.format(value)} ${unit.symbol}';
     return AlertDialog(
       scrollable: true,
-      title: Text(
-        correction ? 'Corregir venta externa' : action.label,
-      ),
+      title: Text(correction ? 'Corregir venta externa' : action.label),
       content: Form(
         key: _form,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.productName),
+            Text(
+              widget.productName,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
             Text('Stock libre: ${amount(stock)}'),
             if (original != null) ...[
               Text('Venta original: #${original.id}'),
@@ -144,6 +148,7 @@ class _ExternalInventoryDialogState extends State<ExternalInventoryDialog> {
               },
             ),
             if (!correction) ...[
+              const SizedBox(height: 16),
               TextFormField(
                 controller: _price,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -165,18 +170,16 @@ class _ExternalInventoryDialogState extends State<ExternalInventoryDialog> {
                 Text(
                   'Importe estimado: USD ${cents ~/ 100},${(cents % 100).toString().padLeft(2, '0')}',
                 ),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
+              const SizedBox(height: 16),
+              AgroSelectField<String>(
+                initialValue: _channel,
                 decoration: const InputDecoration(labelText: 'Canal de venta'),
-                items: [
+                options: [
                   for (final channel
                       in ExternalInventoryFields.channels.entries)
-                    DropdownMenuItem(
-                      value: channel.key,
-                      child: Text(channel.value),
-                    ),
+                    AgroSelectOption(channel.key, channel.value),
                 ],
-                onChanged: (value) => _channel = value,
+                onChanged: (value) => setState(() => _channel = value),
                 validator: (value) =>
                     value == null ? 'Selecciona el canal.' : null,
               ),
@@ -194,8 +197,11 @@ class _ExternalInventoryDialogState extends State<ExternalInventoryDialog> {
                   child: const Text('Quitar fecha'),
                 ),
             ],
+            const SizedBox(height: 16),
             TextFormField(
               controller: _note,
+              minLines: 2,
+              maxLines: 4,
               decoration: InputDecoration(
                 labelText: correction ? 'Motivo' : 'Observación (opcional)',
               ),

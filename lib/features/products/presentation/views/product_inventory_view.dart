@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/router/navigation.dart';
+import '../../../../core/constants/app_colors.dart';
+
 import 'package:provider/provider.dart';
 
 import '../../../../core/widgets/agro_page_app_bar.dart';
@@ -161,7 +165,7 @@ class _ProductInventoryViewState extends State<ProductInventoryView> {
   }
 
   void _open(WidgetBuilder builder) =>
-      Navigator.of(context).push<void>(MaterialPageRoute(builder: builder));
+      pushPageOnce<void>(context, AgroPageRoute(builder: builder));
 
   void _showSuccess(bool success) {
     if (!success || !mounted || !_authorized(context.read<AuthViewModel>())) {
@@ -221,8 +225,7 @@ class _ProductInventoryViewState extends State<ProductInventoryView> {
       return;
     }
     if (widget.historyBuilder case final builder?) {
-      await Navigator.of(context)
-          .push<void>(MaterialPageRoute(builder: builder));
+      await pushPageOnce<void>(context, AgroPageRoute(builder: builder));
     }
   }
 
@@ -323,7 +326,7 @@ class _ProductInventoryViewState extends State<ProductInventoryView> {
       body: !widget.enabled || !authorized
           ? content
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(AgroUi.inset),
               child: content,
             ),
     );
@@ -378,8 +381,28 @@ class _ProductInventoryViewState extends State<ProductInventoryView> {
         if (organic != null)
           Text('No comercializable: ${amount(organic)}')
         else ...[
-          Text('Disponible: ${amount(hasBalance ? stock?.quantity : null)}'),
-          Text('Reservado: ${amount(hasBalance ? stock?.reserved : null)}'),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.primarySurface,
+              borderRadius: AgroUi.corners,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Disponible: ${amount(hasBalance ? stock?.quantity : null)}',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: AppColors.primaryDark),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Reservado: ${amount(hasBalance ? stock?.reserved : null)}',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
           if (hasBalance && stock?.depleted == true) const Text('Agotado'),
           if (stock?.incorporated == false) ...[
             Text('Cantidad registrada: ${amount(stock?.quantity)}'),
@@ -413,6 +436,9 @@ class _ProductInventoryViewState extends State<ProductInventoryView> {
           ExpansionTile(
             key: PageStorageKey('stock-movements:${model.productId}'),
             title: const Text('Movimientos de stock'),
+            shape: const Border(),
+            collapsedShape: const Border(),
+            childrenPadding: const EdgeInsets.only(bottom: 8),
             tilePadding: EdgeInsets.zero,
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
