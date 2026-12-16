@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_select_field.dart';
 import '../../../../core/widgets/agro_ui.dart';
 
 import 'package:flutter/material.dart';
@@ -257,23 +258,20 @@ class _ProductInventoryHistoryViewState
                   ),
                 const SizedBox(height: 16),
                 if (stock?.incorporated != false) ...[
-                  DropdownButtonFormField<InventoryHistoryFilter>(
+                  AgroSelectField<InventoryHistoryFilter>(
                     initialValue: model.filter,
-                    isExpanded: true,
                     decoration: const InputDecoration(
                       labelText: 'Tipo de movimiento',
                     ),
-                    items: [
+                    options: [
                       for (final filter in InventoryHistoryFilter.values)
-                        DropdownMenuItem(
-                          value: filter,
-                          child: Text(filter.label),
-                        ),
+                        AgroSelectOption(filter, filter.label),
                     ],
                     onChanged: (filter) {
                       if (filter != null) model.selectFilter(filter);
                     },
                   ),
+                  const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () => _pickDates(context, model),
                     icon: const Icon(Icons.date_range_outlined),

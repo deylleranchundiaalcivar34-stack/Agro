@@ -130,7 +130,12 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
               if (_model.loading && _model.orders.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: AgroBrandLoading('Cargando pedidos'),
+                    ),
+                  ),
                 )
               else if (_model.error != null && _model.orders.isEmpty)
                 SliverFillRemaining(hasScrollBody: false, child: _error())
@@ -147,11 +152,6 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
                           SizedBox(height: 16),
                           Text(
                             'No hay pedidos para esta búsqueda.',
-                            textAlign: TextAlign.center,
-                          ),
-                          SizedBox(height: 8),
-                          Text(
-                            'Tus pedidos aparecerán aquí cuando se confirmen.',
                             textAlign: TextAlign.center,
                           ),
                         ],
@@ -258,8 +258,8 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
                   shape: AgroUi.panelShape,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
+                      horizontal: 16,
+                      vertical: 12,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,7 +291,7 @@ class _CanonicalProfileOrdersViewState extends State<CanonicalProfileOrdersView>
             children: [
               for (final entry in _filters.entries)
                 Padding(
-                  padding: const EdgeInsets.only(right: 6),
+                  padding: const EdgeInsets.only(right: 8),
                   child: FilterChip(
                     label: Text(entry.value),
                     selected: _model.state == entry.key,

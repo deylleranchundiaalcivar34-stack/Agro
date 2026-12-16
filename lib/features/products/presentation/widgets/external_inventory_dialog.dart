@@ -126,6 +126,7 @@ class _ExternalInventoryDialogState extends State<ExternalInventoryDialog> {
               ),
               Text('Máximo por restituir: ${amount(remaining)}'),
             ],
+            const SizedBox(height: 16),
             TextFormField(
               controller: _quantity,
               keyboardType: TextInputType.numberWithOptions(

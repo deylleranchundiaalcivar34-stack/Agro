@@ -244,18 +244,18 @@ class _ProductEditViewState extends State<ProductEditView> {
     );
     if (!producer) {
       return ProductScaffold(
-        appBar: AppBar(title: const Text('Editar publicacion')),
+        appBar: const AgroPageAppBar(title: 'Editar producto'),
         body: const Center(child: Text('Esta accion es para productores.')),
       );
     }
     // La edicion espera la carga inicial y ofrece reintento si no se pudo completar.
     if (_product == null && producer) {
       return ProductScaffold(
-        appBar: AppBar(title: const Text('Editar publicacion')),
+        appBar: const AgroPageAppBar(title: 'Editar producto'),
         body: Center(
           child: _loadError == null
               ? ListView(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(16),
                   children: List.generate(
                     5,
                     (_) => const Padding(
@@ -294,7 +294,7 @@ class _ProductEditViewState extends State<ProductEditView> {
       canPop: !context.watch<ProductsViewModel>().isSubmitting,
       child: ProductScaffold(
         backgroundColor: AppColors.background,
-        appBar: const AgroPageAppBar(title: 'Editar publicacion'),
+        appBar: const AgroPageAppBar(title: 'Editar producto'),
         body: Consumer<ProductsViewModel>(
           builder: (context, vm, _) => SafeArea(
             child: AbsorbPointer(
@@ -303,14 +303,15 @@ class _ProductEditViewState extends State<ProductEditView> {
                 key: _key,
                 // Mantener campos y vista previa montados evita perder seleccion o validadores al desplazarse.
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Cabecera compacta: foto actual o nueva y opcion para deshacer el cambio local.
                       const ProductSectionHeading(
-                        'Fotografia',
-                        subtitle: 'Opcional · Una imagen clara ayuda a presentar tu producto.',
+                        'Fotografía',
+                        subtitle:
+                            'Opcional · Usa una foto clara de tu producto.',
                       ),
                       ProductImagePicker(
                         productName: _product!.name,
@@ -327,7 +328,7 @@ class _ProductEditViewState extends State<ProductEditView> {
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                       const SizedBox(height: 24),
-                      const ProductSectionHeading('Informacion del producto'),
+                      const ProductSectionHeading('Información del producto'),
                       TextFormField(
                         controller: _name,
                         textCapitalization: TextCapitalization.words,
@@ -463,7 +464,7 @@ class _ProductEditViewState extends State<ProductEditView> {
                       if (!widget.informationOnly) ...[
                         const SizedBox(height: 24),
                         const Divider(),
-                        const ProductSectionHeading('Gestionar publicación'),
+                        const ProductSectionHeading('Publicación'),
                         Text(
                           product.isPublished
                               ? 'Visible en el catálogo'
@@ -504,7 +505,7 @@ class _ProductEditViewState extends State<ProductEditView> {
           builder: (context, vm, _) => SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,

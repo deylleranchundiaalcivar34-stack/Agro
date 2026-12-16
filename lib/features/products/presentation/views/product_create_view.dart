@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import '../widgets/product_scaffold.dart';
 
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -384,21 +383,14 @@ class _ProductCreateViewState extends State<ProductCreateView> {
             child: Form(
               key: _key,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 children: [
                   Text(
-                    'Un lote, informacion clara',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    'Tu publicación comenzará en ${_initialPhase.label}.',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: AppColors.textSecondary),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Se mostrara en ${_initialPhase.label} a compradores con sesion iniciada.',
-                    style: GoogleFonts.inter(color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                   AgroSelectField<ProductInitialPhase>(
                     initialValue: _initialPhase,
                     decoration: const InputDecoration(
@@ -419,8 +411,8 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   const SizedBox(height: 24),
                   // Identificacion del lote y categoria agricola para su clasificacion.
                   const ProductSectionHeading(
-                    'Informacion del producto',
-                    subtitle: 'Los campos indicados como obligatorios deben completarse.',
+                    'Información del producto',
+                    subtitle: 'Completa los campos obligatorios.',
                   ),
                   ProductNameField(
                     key: ValueKey(_nameGeneration),
@@ -555,8 +547,8 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   const SizedBox(height: 16),
                   // Seleccion y vista previa; se impide publicar mientras se lee la imagen.
                   const ProductSectionHeading(
-                    'Fotografia',
-                    subtitle: 'Opcional · Una imagen clara ayuda a presentar tu producto.',
+                    'Fotografía',
+                    subtitle: 'Opcional · Usa una foto clara de tu producto.',
                   ),
                   ProductImagePicker(
                     enabled: !vm.isSubmitting,
