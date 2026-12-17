@@ -222,6 +222,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   Object? _surfaceKey;
   Widget? _mapSurface;
   bool _userMovedMap = false;
+  String? _selectedProducer;
   int _clusterZoomLevel = 8;
   late final _producerData = MapProducersViewModel(
     locations: _locations,
@@ -663,6 +664,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   }
 
   void _showProducer(ProducerMapEntry entry) {
+    setState(() => _selectedProducer = entry.location.producerId);
     final mapContext = context;
     final point = LatLng(entry.location.latitude, entry.location.longitude);
     final auth = context.read<AuthViewModel>();
@@ -883,6 +885,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       .map((cluster) {
         if (!cluster.isCluster) {
           final entry = cluster.entries.single;
+          final selected = entry.location.producerId == _selectedProducer;
           return Marker(
             point: cluster.point,
             width: 48,
@@ -891,20 +894,27 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
               message:
                   '${entry.location.alias} · ${entry.products.length} productos',
               child: Material(
-                color: AppColors.surface,
-                shape: const CircleBorder(
-                  side: BorderSide(color: AppColors.primarySurface, width: 2),
+                color: selected ? AppColors.primaryDark : AppColors.surface,
+                shape: CircleBorder(
+                  side: BorderSide(
+                    color: selected ? AppColors.surface : AppColors.primary,
+                    width: 2,
+                  ),
                 ),
                 elevation: 1,
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () => _showProducer(entry),
-                  child: const Center(
+                  child: Center(
                     child: CircleAvatar(
                       radius: 17,
-                      backgroundColor: AppColors.primarySurface,
-                      foregroundColor: AppColors.primaryDark,
-                      child: Icon(Icons.agriculture, size: 22),
+                      backgroundColor: selected
+                          ? AppColors.primaryDark
+                          : AppColors.primarySurface,
+                      foregroundColor: selected
+                          ? AppColors.surface
+                          : AppColors.primaryDark,
+                      child: const Icon(Icons.agriculture, size: 22),
                     ),
                   ),
                 ),
@@ -1007,7 +1017,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       offset: Offset(
         0,
         -_controller.camera.nonRotatedSize.y *
-            (_mapPanel.isAttached ? _mapPanel.size : .28) /
+            (_mapPanel.isAttached ? _mapPanel.size : .22) /
             2,
       ),
     );
@@ -1023,6 +1033,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     final status = _buildLoadStatus();
     return AgroMapPanel(
       controller: _mapPanel,
+      initialExtent: .22,
       title: _routeLoading
           ? 'Calculando ruta…'
           : route != null
@@ -1277,10 +1288,10 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     final hasFilters = _filters != defaultMapFilters;
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(24),
-      elevation: 1,
+      borderRadius: BorderRadius.circular(16),
+      elevation: 2,
       child: Row(
-        mainAxisSize: _showSearch ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisSize: MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           if (_showSearch) ...[
@@ -1313,15 +1324,30 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
               icon: const Icon(Icons.close),
             ),
           ] else
-            IconButton(
-              tooltip: 'Buscar en el mapa',
-              onPressed: () => setState(() => _showSearch = true),
-              icon: Icon(_query.isEmpty ? Icons.search : Icons.search_rounded),
+            Expanded(
+              child: Tooltip(
+                message: 'Buscar en el mapa',
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _showSearch = true),
+                  style: TextButton.styleFrom(
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const Size(48, 56),
+                    foregroundColor: AppColors.textSecondary,
+                  ),
+                  icon: const Icon(Icons.search_rounded),
+                  label: Text(
+                    _query.isEmpty ? 'Buscar productores o productos' : _query,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
             ),
           IconButton(
             tooltip: 'Filtrar productores',
             onPressed: _showFilters,
             style: IconButton.styleFrom(
+              minimumSize: const Size(48, 48),
               backgroundColor: hasFilters
                   ? AppColors.primaryDark
                   : AppColors.primarySurface,
@@ -1379,6 +1405,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     final key = (
       _entries,
       _query,
+      _selectedProducer,
       _filters,
       _position,
       route,
@@ -1396,7 +1423,12 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       mapController: _controller,
       options: MapOptions(
         initialCenter: LatLng(-1.67, -78.65),
-        initialZoom: 8,
+        initialZoom: 7.5,
+        onTap: (_, _) {
+          FocusScope.of(context).unfocus();
+          if (_selectedProducer != null)
+            setState(() => _selectedProducer = null);
+        },
         onMapReady: () {
           if (!mounted) return;
           final camera = _controller.camera;
@@ -1509,7 +1541,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       children: [
         _buildCartography(visible, route),
         Positioned(
-          top: 8,
+          top: 16,
           left: AgroUi.inset,
           right: AgroUi.inset,
           child: SafeArea(
@@ -1524,7 +1556,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           animation: _mapPanel,
           builder: (context, _) => Positioned(
             left: 8,
-            bottom: 8 + height * (_mapPanel.isAttached ? _mapPanel.size : .28),
+            bottom: 8 + height * (_mapPanel.isAttached ? _mapPanel.size : .22),
             child: const MapAttribution(),
           ),
         ),
@@ -1532,9 +1564,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           AnimatedBuilder(
             animation: _mapPanel,
             builder: (context, _) => Positioned(
-              right: 12,
+              right: 16,
               bottom:
-                  8 + height * (_mapPanel.isAttached ? _mapPanel.size : .28),
+                  16 + height * (_mapPanel.isAttached ? _mapPanel.size : .22),
               child: IconButton.filled(
                 tooltip: _locationAllowed
                     ? 'Centrar mi ubicación'
