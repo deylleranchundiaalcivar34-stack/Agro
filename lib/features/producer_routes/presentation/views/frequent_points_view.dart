@@ -109,6 +109,7 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
       JourneyDesign(builder: _buildJourneyContent);
 
   Widget _buildJourneyContent(BuildContext context) => ProfileSubpage(
+    neutral: true,
     title: 'Puntos frecuentes',
     child: ListenableBuilder(
       listenable: _model,

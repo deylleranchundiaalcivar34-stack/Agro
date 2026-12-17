@@ -1,3 +1,4 @@
+import '../widgets/journey_calculation_summary.dart';
 import '../widgets/journey_feedback.dart';
 import '../widgets/journey_design.dart';
 
@@ -101,6 +102,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
       canPop: !model.busy,
       child: Scaffold(
         appBar: AgroPageAppBar(
+          neutral: true,
           title: 'Solicitar visita',
           backEnabled: !model.busy,
           onBack: () {
@@ -162,7 +164,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.schedule),
                           title: const Text('Fecha y hora · Ecuador'),
-                          subtitle: Text(EcuadorClock.format(time)),
+                          subtitle: Text(journeyNaturalTime(time)),
                           trailing: const Icon(Icons.edit_outlined),
                           onTap: model.busy
                               ? null

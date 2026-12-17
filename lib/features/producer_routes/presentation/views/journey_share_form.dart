@@ -170,6 +170,7 @@ class _JourneyShareFormState extends State<JourneyShareForm> {
     isBusy: () => saving,
     builder: (context, back) => Scaffold(
       appBar: AgroPageAppBar(
+        neutral: true,
         title: 'Compartir visitas comerciales',
         onBack: back,
         backEnabled: !saving,

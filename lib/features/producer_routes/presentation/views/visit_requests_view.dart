@@ -1,3 +1,4 @@
+import '../widgets/journey_calculation_summary.dart';
 import '../../../../core/router/navigation.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_ui.dart';
@@ -88,7 +89,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
           content: Text(
             action == 'cancelar'
                 ? 'Se cancelará la visita de ${r.name}. Si fue incorporada, se retirará del recorrido guardado y se avisará a la otra parte. Las salidas ya generadas conservarán su historial.'
-                : '${r.name} · ${EcuadorClock.format(r.time)}',
+                : '${r.name} · ${journeyNaturalTime(r.time)}',
           ),
           actions: [
             TextButton(
@@ -322,6 +323,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
       },
       child: Scaffold(
         appBar: AgroPageAppBar(
+          neutral: true,
           title: 'Solicitudes de visita',
           backEnabled: !model.busy,
           onBack: () {
@@ -395,6 +397,7 @@ class _VisitLocationState extends State<_VisitLocation> {
 
   Widget _buildJourneyContent(BuildContext context) => Scaffold(
     appBar: AgroPageAppBar(
+      neutral: true,
       title: widget.request.name,
       onBack: () => Navigator.pop(context),
     ),

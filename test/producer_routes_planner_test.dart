@@ -1,3 +1,5 @@
+import 'map_panel_test_helpers.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -144,6 +146,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await revealPanel(tester, find.text('12 puntos'));
     expect(find.text('12 puntos').hitTestable(), findsOneWidget);
     expect(
       tester
@@ -291,8 +294,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(FlutterMap), findsOneWidget);
     expect(find.byType(PolylineLayer), findsNothing);
-    final markers = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
+    final markers = tester
+        .widgetList<MarkerLayer>(find.byType(MarkerLayer))
+        .last;
     expect(markers.markers.map((m) => m.point), [stopA.point, stopB.point]);
+    await revealPanel(tester, find.text('Calcular recorrido'));
     expect(find.text('Calcular recorrido'), findsOneWidget);
     expect(find.textContaining('no disponible'), findsOneWidget);
     expect(find.text('Añadir parada'), findsOneWidget);
@@ -335,6 +341,7 @@ void main() {
         const MaterialApp(home: JourneyPlannerView(showTiles: false)),
       );
       await tester.pumpAndSettle();
+      await revealPanel(tester, find.text('Añadir parada'));
       await tester.tap(find.text('Añadir parada'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Seleccionar en el mapa'));
@@ -356,7 +363,9 @@ void main() {
       await tester.tap(find.text('15 min'));
       await tester.tap(find.text('Usar parada'));
       await tester.pumpAndSettle();
-      final markers = tester.widget<MarkerLayer>(find.byType(MarkerLayer));
+      final markers = tester
+          .widgetList<MarkerLayer>(find.byType(MarkerLayer))
+          .last;
       expect(markers.markers.single.point, stopA.point);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

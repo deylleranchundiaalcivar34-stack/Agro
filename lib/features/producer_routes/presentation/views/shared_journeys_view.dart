@@ -1,3 +1,5 @@
+import '../../../map/presentation/widgets/agro_map_panel.dart';
+import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../map/presentation/widgets/osm_tile_provider.dart';
@@ -33,6 +35,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
     widget.repository ?? JourneySharingRepository(),
   );
   final map = MapController();
+  final _panel = DraggableScrollableController();
   String? selected;
   bool foreground = true, visible = true;
   @override
@@ -61,6 +64,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     model.dispose();
+    _panel.dispose();
     map.dispose();
     super.dispose();
   }
@@ -112,128 +116,112 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
   }
 
   Widget detail(SharedJourney r) {
-    if (r.points.isEmpty) {
+    if (r.points.isEmpty)
       return const JourneyFeedback('No hay visitas comerciales autorizadas.');
-    }
     return LayoutBuilder(
-      builder: (context, bounds) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      builder: (context, bounds) => Stack(
         children: [
-          Expanded(
-            child: Stack(
-              children: [
-                FlutterMap(
-                  key: ValueKey(r.id),
-                  mapController: map,
-                  options: MapOptions(
-                    initialCenter: r.points.first.point,
-                    initialZoom: 13,
-                    onMapReady: () {
-                      if (!mounted ||
-                          selected != r.id ||
-                          !model.rows.any((row) => row.id == r.id)) {
-                        return;
-                      }
-                      final locations = r.points.map((p) => p.point).toList();
-                      final current = r.visibleLocation(model.now);
-                      if (current != null) locations.add(current);
-                      if (locations.length > 1) {
-                        map.fitCamera(
-                          CameraFit.bounds(
-                            bounds: LatLngBounds.fromPoints(locations),
-                            padding: const EdgeInsets.all(40),
-                            maxZoom: 16,
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                  children: [
-                    if (widget.showTiles)
-                      TileLayer(
-                        tileProvider: OsmTileProvider(),
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.agro.app.proyecto_agro',
-                        tileDisplay: const TileDisplay.instantaneous(),
-                      ),
-                    MarkerLayer(
-                      markers: [
-                        for (var i = 0; i < r.points.length; i++)
-                          Marker(
-                            point: r.points[i].point,
-                            width: 34,
-                            height: 34,
-                            child: CircleAvatar(
-                              backgroundColor: AppColors.primary,
-                              child: Text(
-                                String.fromCharCode(65 + i),
-                                style: const TextStyle(
-                                  color: AppColors.surface,
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (r.visibleLocation(model.now) case final point?)
-                          Marker(
-                            point: point,
-                            width: 28,
-                            height: 28,
-                            child: const CircleAvatar(
-                              key: Key('shared-producer-location'),
-                              backgroundColor: AppColors.info,
-                              child: Icon(
-                                Icons.agriculture,
-                                size: 18,
-                                color: AppColors.surface,
-                              ),
-                            ),
-                          ),
-                      ],
+          FlutterMap(
+            key: ValueKey(r.id),
+            mapController: map,
+            options: MapOptions(
+              initialCenter: r.points.first.point,
+              initialZoom: 13,
+              onMapReady: () {
+                if (!mounted ||
+                    selected != r.id ||
+                    !model.rows.any((row) => row.id == r.id))
+                  return;
+                final locations = r.points.map((p) => p.point).toList();
+                final current = r.visibleLocation(model.now);
+                if (current != null) locations.add(current);
+                if (locations.length > 1)
+                  map.fitCamera(
+                    CameraFit.bounds(
+                      bounds: LatLngBounds.fromPoints(locations),
+                      padding: EdgeInsets.fromLTRB(32, 32, 32, 64 + 24),
+                      maxZoom: 16,
                     ),
-                  ],
-                ),
-                const Positioned(left: 8, bottom: 8, child: MapAttribution()),
-              ],
+                  );
+              },
             ),
-          ),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: bounds.maxHeight * .38),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    r.producer,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      AgroTag(
-                        executionStateLabel(r.state),
-                        muted: r.state != 'en_curso',
+            children: [
+              if (widget.showTiles)
+                TileLayer(
+                  tileProvider: OsmTileProvider(),
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.agro.app.proyecto_agro',
+                  tileDisplay: const TileDisplay.instantaneous(),
+                ),
+              JourneyStopsLayer(
+                points: r.points.map((p) => p.point).toList(),
+                names: r.points.map((p) => p.name).toList(),
+                states: r.points.map((p) => p.state).toList(),
+              ),
+              MarkerLayer(
+                markers: [
+                  if (r.visibleLocation(model.now) case final point?)
+                    Marker(
+                      point: point,
+                      width: 28,
+                      height: 28,
+                      child: const CircleAvatar(
+                        key: Key('shared-producer-location'),
+                        backgroundColor: AppColors.info,
+                        child: Icon(
+                          Icons.agriculture,
+                          size: 18,
+                          color: AppColors.surface,
+                        ),
                       ),
-                      Text(r.title),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  locationStatus(r),
-                  points(r),
+                    ),
                 ],
               ),
+            ],
+          ),
+          AgroPanelControls(
+            animation: _panel,
+            builder: (context, _) => Positioned(
+              left: 8,
+              bottom:
+                  8 +
+                  bounds.maxHeight *
+                      (_panel.isAttached
+                          ? _panel.size
+                          : AgroMapPanel.minimum(bounds.maxHeight)),
+              child: const MapAttribution(),
             ),
           ),
-          if (r.state == 'programada' || r.state == 'en_curso')
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: FilledButton(
-                onPressed: () => _request(r),
-                child: const Text('Solicitar visita'),
+          AgroMapPanel(
+            controller: _panel,
+            title: '${r.producer} · ${executionStateLabel(r.state)}',
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(16),
+                sliver: SliverList.list(
+                  children: [
+                    Text(
+                      r.title,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    locationStatus(r),
+                    const SizedBox(height: 8),
+                    points(r),
+                  ],
+                ),
               ),
-            ),
+            ],
+            footer: r.state == 'programada' || r.state == 'en_curso'
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: FilledButton(
+                      onPressed: () => _request(r),
+                      child: const Text('Solicitar visita'),
+                    ),
+                  )
+                : null,
+          ),
         ],
       ),
     );
@@ -295,6 +283,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
         },
         child: Scaffold(
           appBar: AgroPageAppBar(
+            neutral: true,
             title: 'Recorridos compartidos',
             onBack: () {
               if (selected != null) {

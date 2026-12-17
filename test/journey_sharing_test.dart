@@ -1,3 +1,5 @@
+import 'map_panel_test_helpers.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -609,6 +611,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(FlutterMap), findsOneWidget);
       expect(find.byType(PolylineLayer), findsNothing);
+      await revealPanel(tester, find.text('Mercado'));
       expect(find.text('Mercado'), findsOneWidget);
       expect(find.textContaining('Punto 1'), findsNothing);
       repo.offline = true;

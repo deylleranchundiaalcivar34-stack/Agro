@@ -240,6 +240,7 @@ class _JourneyWeatherViewState extends State<JourneyWeatherView>
     listenable: model,
     builder: (context, _) => Scaffold(
       appBar: AgroPageAppBar(
+        neutral: true,
         title: 'Clima por parada',
         onBack: () => Navigator.pop(context),
         actions: [

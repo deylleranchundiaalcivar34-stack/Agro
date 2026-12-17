@@ -1,3 +1,4 @@
+import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
 import '../widgets/journey_feedback.dart';
 import '../../../map/presentation/widgets/osm_tile_provider.dart';
@@ -121,7 +122,11 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
         14,
         offset: Offset(
           0,
-          -_map.camera.nonRotatedSize.y * AgroMapPanel.maximum / 2,
+          -_map.camera.nonRotatedSize.y *
+              (_panel.isAttached
+                  ? _panel.size
+                  : AgroMapPanel.minimum(_map.camera.nonRotatedSize.y)) /
+              2,
         ),
       );
       return;
@@ -457,7 +462,9 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     final offset = Offset(
       0,
       -_map.camera.nonRotatedSize.y *
-          (_panel.isAttached ? _panel.size : .36) /
+          (_panel.isAttached
+              ? _panel.size
+              : AgroMapPanel.minimum(_map.camera.nonRotatedSize.y)) /
           2,
     );
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -815,6 +822,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     child: Scaffold(
       backgroundColor: AppColors.background,
       appBar: AgroPageAppBar(
+        neutral: true,
         title: widget.readOnly ? _model.title : 'Crear recorrido',
         actions: [
           if (!widget.readOnly)
@@ -918,36 +926,16 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                               size: 22,
                             ),
                           ),
-                        for (var i = 0; i < _model.stops.length; i++)
-                          Marker(
-                            point: _model.stops[i].point,
-                            width: 44,
-                            height: 44,
-                            child: Semantics(
-                              label:
-                                  '${_model.label(i)}: ${_model.stops[i].name}',
-                              child: CircleAvatar(
-                                backgroundColor: AppColors.surface,
-                                child: CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor: AppColors.primary,
-                                  child: Text(
-                                    _model.label(i),
-                                    style: const TextStyle(
-                                      color: AppColors.surface,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
                       ],
+                    ),
+                    JourneyStopsLayer(
+                      points: _model.stops.map((s) => s.point).toList(),
+                      names: _model.stops.map((s) => s.name).toList(),
                     ),
                   ],
                 ),
               ),
-              AnimatedBuilder(
+              AgroPanelControls(
                 animation: _panel,
                 builder: (context, _) => Positioned(
                   left: 8,
@@ -958,7 +946,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                   child: const MapAttribution(),
                 ),
               ),
-              AnimatedBuilder(
+              AgroPanelControls(
                 animation: _panel,
                 builder: (context, _) => Positioned(
                   right: 12,
@@ -978,7 +966,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
               ),
               AgroMapPanel(
                 controller: _panel,
-                initialExtent: .28,
+                initialExtent: 0,
                 title: _choosing
                     ? 'Toca el mapa para elegir'
                     : 'Paradas · ${_model.stops.length}/12',

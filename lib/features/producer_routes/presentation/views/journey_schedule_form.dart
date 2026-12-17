@@ -1,3 +1,4 @@
+import '../widgets/journey_calculation_summary.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../widgets/journey_design.dart';
@@ -172,6 +173,7 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
     isBusy: () => widget.model.saving,
     builder: (context, back) => Scaffold(
       appBar: AgroPageAppBar(
+        neutral: true,
         onBack: back,
         title: widget.schedule == null
             ? 'Programar recorrido'
@@ -200,7 +202,7 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
                     Text(
                       _nextPreview() == null
                           ? 'Selecciona una fecha y días disponibles'
-                          : EcuadorClock.format(_nextPreview()),
+                          : journeyNaturalTime(_nextPreview()),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     if (_scheduleSummary.isNotEmpty)

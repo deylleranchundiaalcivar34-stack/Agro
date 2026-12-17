@@ -1,3 +1,5 @@
+import 'map_panel_test_helpers.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -321,6 +323,7 @@ void main() {
       source.points.add(fix(startTime));
       await tester.pump();
       expect(find.byKey(const Key('journey-current-position')), findsOneWidget);
+      await revealPanel(tester, find.text('Llegué'));
       expect(find.widgetWithText(FilledButton, 'Llegué'), findsOneWidget);
       expect(find.textContaining('restantes'), findsOneWidget);
       expect(find.textContaining('Llegada estimada:'), findsOneWidget);
@@ -470,14 +473,20 @@ void main() {
     await gps.recalculate();
     expect(routes.calls, 1);
     expect(routes.last!.length, 2);
-    expect(routes.last!.first, gps.position,
-      reason: 'El acceso temporal parte del GPS, no del origen guardado');
+    expect(
+      routes.last!.first,
+      gps.position,
+      reason: 'El acceso temporal parte del GPS, no del origen guardado',
+    );
     expect(routes.last!.last, execution.plan.stops[1].point);
     routes.pending!.complete(routes.answer());
     await result;
     expect(gps.alternative, isNotNull);
-    expect(execution.plan.stops.map((stop) => stop.point).toList(), savedPoints,
-      reason: 'El GPS y el recálculo no desplazan las paradas guardadas');
+    expect(
+      execution.plan.stops.map((stop) => stop.point).toList(),
+      savedPoints,
+      reason: 'El GPS y el recálculo no desplazan las paradas guardadas',
+    );
     expect(execution.plan.calculation!.route.distanceMeters, 2000);
     expect(execution.resolved, 1);
     expect(gps.offRoute, isFalse);
@@ -517,7 +526,11 @@ void main() {
       expect(gps.alternative, isNull);
       expect(gps.running, isTrue);
       await gps.recalculate();
-      expect(routes.calls, 1, reason: 'Un fallo no permite repetir ORS inmediatamente');
+      expect(
+        routes.calls,
+        1,
+        reason: 'Un fallo no permite repetir ORS inmediatamente',
+      );
       expect(gps.routeError, contains('Espera unos segundos'));
       now = now.add(const Duration(seconds: 8));
       source.points.add(fix(now, longitude: -78.647));
@@ -525,7 +538,11 @@ void main() {
       now = now.add(const Duration(seconds: 4));
       source.points.add(fix(now, longitude: -78.647));
       await gps.recalculate();
-      expect(routes.calls, 2, reason: 'Tras la espera se permite reintentar explícitamente');
+      expect(
+        routes.calls,
+        2,
+        reason: 'Tras la espera se permite reintentar explícitamente',
+      );
     },
   );
   test('no inicia con permiso denegado y solo solicita permiso mediante acción explícita', () async {

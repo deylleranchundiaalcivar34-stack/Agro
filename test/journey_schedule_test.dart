@@ -1,3 +1,5 @@
+import 'package:proyecto_agro/features/producer_routes/presentation/widgets/journey_calculation_summary.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -71,7 +73,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Próxima salida'), findsOneWidget);
       expect(
-        find.text(EcuadorClock.format(EcuadorClock.instant(day, 8, 30))),
+        find.text(journeyNaturalTime(EcuadorClock.instant(day, 8, 30))),
         findsOneWidget,
       );
       final chip = find.widgetWithText(

@@ -290,6 +290,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
     isDirty: () => _signature != _baseline,
     isBusy: () => _saving,
     builder: (context, back) => ProfileSubpage(
+      neutral: true,
       onBack: back,
       backEnabled: !_saving,
       title: widget.point == null ? 'Nuevo punto' : 'Editar punto',

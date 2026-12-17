@@ -1,3 +1,5 @@
+import 'map_panel_test_helpers.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -141,6 +143,7 @@ void main() {
         MaterialApp(home: JourneyExecutionView(model: model, showTiles: false)),
       );
       await tester.pumpAndSettle();
+      await revealPanel(tester, find.text('Finalizar'));
       expect(find.widgetWithText(FilledButton, 'Finalizar'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Llegué'), findsNothing);
       expect(
@@ -175,6 +178,7 @@ void main() {
       expect(find.text('Continuar recorrido'), findsOneWidget);
       await tester.tap(find.text('Continuar recorrido'));
       await tester.pumpAndSettle();
+      await revealPanel(tester, find.text('Llegué'));
       expect(find.text('Llegué'), findsOneWidget);
       expect(repo.calls, isEmpty);
       expect(tester.takeException(), isNull);
@@ -344,6 +348,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      await revealPanel(tester, find.text('Llegué'));
       await tester.tap(find.text('Llegué'));
       await tester.pumpAndSettle();
       expect(repo.calls.last['p_accion'], 'llegar');

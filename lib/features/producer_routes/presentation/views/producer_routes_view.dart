@@ -1,3 +1,4 @@
+import '../widgets/journey_calculation_summary.dart';
 import '../../../../core/router/navigation.dart';
 import '../widgets/journey_design.dart';
 import '../widgets/journey_feedback.dart';
@@ -103,7 +104,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   }
 
   String _date(DateTime? d) =>
-      d == null ? 'Sin fecha de salida' : EcuadorClock.format(d);
+      d == null ? 'Sin fecha de salida' : journeyNaturalTime(d);
   Future<void> _openExecution({String? id, String? journeyId}) async {
     if (_openingExecution ||
         _execution.loading ||
@@ -172,30 +173,49 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: AgroPanel(
-            color: AppColors.primarySurface,
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Recorrido activo',
-                  style: Theme.of(context).textTheme.titleSmall,
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.navigation_outlined,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Recorrido activo',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ),
+                    Text(
+                      '${_execution.execution!.resolved}/${_execution.execution!.plan.stops.length}',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Text(
                   _execution.execution!.plan.title,
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  '${_execution.execution!.actualStops.where((s) => s.state == 'completada').length}/${_execution.execution!.plan.stops.length} paradas completadas',
+                LinearProgressIndicator(
+                  value: _execution.execution!.plan.stops.isEmpty
+                      ? 0
+                      : _execution.execution!.resolved /
+                            _execution.execution!.plan.stops.length,
+                  minHeight: 3,
+                  borderRadius: BorderRadius.circular(4),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _execution.saving || _execution.loading
                       ? null
                       : () => _openExecution(),
-                  icon: const Icon(Icons.route),
+                  icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('Continuar recorrido'),
                 ),
               ],
@@ -460,7 +480,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(EcuadorClock.format(s.next)),
+          Text(journeyNaturalTime(s.next)),
           if (s.state == 'activa')
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -536,7 +556,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   ),
                 ],
               ),
-              Text(EcuadorClock.format(e.departure)),
+              Text(journeyNaturalTime(e.departure)),
               Text(
                 e.state == 'programada'
                     ? 'Salida pasada · sin ejecución'
@@ -724,6 +744,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
       JourneyDesign(builder: _buildJourneyContent);
 
   Widget _buildJourneyContent(BuildContext context) => ProfileSubpage(
+    neutral: true,
     title: 'Mis recorridos',
     child: ListenableBuilder(
       listenable: Listenable.merge([_model, _schedules, _execution]),
@@ -776,42 +797,27 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   'Calcula y guarda un recorrido para programarlo.',
                 ),
               const SizedBox(height: 4),
-              LayoutBuilder(
-                builder: (context, bounds) => Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    SizedBox(
-                      width: bounds.maxWidth < 360
-                          ? bounds.maxWidth
-                          : (bounds.maxWidth - 8) / 2,
-                      child: OutlinedButton.icon(
-                        onPressed: () => _plan(),
-                        icon: const Icon(Icons.add_circle_outline),
-                        label: const Text('Crear recorrido'),
-                      ),
-                    ),
-                    SizedBox(
-                      width: bounds.maxWidth < 360
-                          ? bounds.maxWidth
-                          : (bounds.maxWidth - 8) / 2,
-                      child: OutlinedButton.icon(
-                        onPressed: () =>
-                            context.pushOnce(AppRoutes.frequentPoints),
-                        icon: const Icon(Icons.bookmarks_outlined),
-                        label: const Text('Puntos frecuentes'),
-                      ),
-                    ),
-                  ],
-                ),
+              FilledButton.icon(
+                onPressed: () => _plan(),
+                icon: const Icon(Icons.add),
+                label: const Text('Crear recorrido'),
               ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: () => context.pushOnce(AppRoutes.visitRequests),
-                  icon: const Icon(Icons.event_available_outlined),
-                  label: const Text('Solicitudes de visita'),
-                ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => context.pushOnce(AppRoutes.frequentPoints),
+                    icon: const Icon(Icons.bookmark_border),
+                    label: const Text('Puntos frecuentes'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => context.pushOnce(AppRoutes.visitRequests),
+                    icon: const Icon(Icons.event_available_outlined),
+                    label: const Text('Solicitudes de visita'),
+                  ),
+                ],
               ),
               if (_model.error case final error?)
                 Padding(
@@ -823,14 +829,19 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   ),
                 ),
               const SizedBox(height: 16),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
+              LayoutBuilder(
+                builder: (context, bounds) => Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     for (final i in [3, 1, 0, 2])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                      SizedBox(
+                        width:
+                            (bounds.maxWidth -
+                                (bounds.maxWidth >= 600 ? 24 : 8)) /
+                            (bounds.maxWidth >= 600 ? 4 : 2),
                         child: ChoiceChip(
+                          showCheckmark: false,
                           label: Text(
                             [
                               'Programados',

@@ -5,6 +5,25 @@ import '../../../../core/widgets/agro_ui.dart';
 import '../viewmodels/journey_planner_viewmodel.dart';
 import '../../data/models/journey_schedule.dart';
 
+String journeyNaturalTime(DateTime? value, {DateTime? now}) {
+  if (value == null) return 'Sin próxima salida';
+  final date = EcuadorClock.wall(value);
+  final today = EcuadorClock.wall(now ?? DateTime.now());
+  final days = DateTime.utc(
+    date.year,
+    date.month,
+    date.day,
+  ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+  final label = switch (days) {
+    0 => 'Hoy',
+    1 => 'Mañana',
+    -1 => 'Ayer',
+    _ =>
+      '${date.day} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][date.month - 1]}${date.year == today.year ? '' : ' ${date.year}'}',
+  };
+  return '$label · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+}
+
 String journeyTime(DateTime? value) {
   if (value == null) return 'Sin horario';
   final d = EcuadorClock.wall(value);

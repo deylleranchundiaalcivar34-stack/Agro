@@ -1,3 +1,5 @@
+import 'map_panel_test_helpers.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -141,6 +143,7 @@ void main() {
       expect(find.byTooltip('Opciones de parada A'), findsNothing);
       expect(find.byTooltip('Arrastrar parada A'), findsNothing);
       expect(find.text('Añadir parada'), findsNothing);
+      await revealPanel(tester, find.text('Programar salida'));
       await tester.tap(find.text('Programar salida'));
       await tester.pumpAndSettle();
       expect(schedules, 1);
@@ -303,10 +306,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(routes.calls, 0);
+      await revealPanel(tester, find.text('Calcular recorrido'));
       await tester.tap(find.text('Calcular recorrido'));
       await tester.pumpAndSettle();
       expect(routes.calls, 1);
       expect(find.byType(PolylineLayer), findsOneWidget);
+      await revealPanel(tester, find.text('Guardar calculado'));
       await tester.tap(find.text('Guardar calculado'));
       await tester.pumpAndSettle();
       await tester.enterText(

@@ -1,3 +1,4 @@
+import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../map/presentation/widgets/osm_tile_provider.dart';
@@ -201,7 +202,16 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
       _map.fitCamera(
         CameraFit.bounds(
           bounds: LatLngBounds.fromPoints(points),
-          padding: EdgeInsets.fromLTRB(32, 32, 32, height * .5 + 32),
+          padding: EdgeInsets.fromLTRB(
+            32,
+            32,
+            32,
+            height *
+                    (_panel.isAttached
+                        ? _panel.size
+                        : AgroMapPanel.minimum(height)) +
+                24,
+          ),
           maxZoom: 16,
         ),
       );
@@ -404,9 +414,6 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
     }
   }
 
-  bool _inlineAction(double height) =>
-      height < 600 || MediaQuery.textScalerOf(context).scale(16) > 24;
-
   Widget _footer(JourneyExecution e, bool disabled) {
     final next = e.nextStop;
     if (!e.active) return const SizedBox.shrink();
@@ -543,7 +550,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
       final e = model.execution;
       if (e == null) {
         return Scaffold(
-          appBar: const AgroPageAppBar(title: 'Ejecución del recorrido'),
+          appBar: const AgroPageAppBar(
+            neutral: true,
+            title: 'Ejecución del recorrido',
+          ),
           body: const Center(child: Text('No hay una ejecución seleccionada.')),
         );
       }
@@ -553,6 +563,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
         canPop: !model.saving,
         child: Scaffold(
           appBar: AgroPageAppBar(
+            neutral: true,
             title: e.plan.title,
             backEnabled: !model.saving,
             onBack: () => Navigator.maybePop(context),
@@ -603,28 +614,11 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                 ),
                               ],
                             ),
-                          MarkerLayer(
-                            markers: [
-                              for (var i = 0; i < e.plan.stops.length; i++)
-                                Marker(
-                                  point: e.plan.stops[i].point,
-                                  width: 36,
-                                  height: 36,
-                                  child: CircleAvatar(
-                                    backgroundColor:
-                                        i < e.actualStops.length &&
-                                            e.actualStops[i].state == 'omitida'
-                                        ? AppColors.textSecondary
-                                        : AppColors.primary,
-                                    child: Text(
-                                      String.fromCharCode(65 + i),
-                                      style: const TextStyle(
-                                        color: AppColors.surface,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
+                          JourneyStopsLayer(
+                            points: e.plan.stops.map((s) => s.point).toList(),
+                            names: e.plan.stops.map((s) => s.name).toList(),
+                            states: e.actualStops.map((s) => s.state).toList(),
+                            next: e.nextStop,
                           ),
                           ListenableBuilder(
                             listenable: _gps,
@@ -685,17 +679,12 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                   ),
                   AgroMapPanel(
                     controller: _panel,
-                    title: 'Paradas · ${executionStateLabel(e.state)}',
-                    initialExtent:
-                        MediaQuery.textScalerOf(context).scale(16) > 24
-                        ? .5
-                        : .4,
-                    footer: _inlineAction(bounds.maxHeight)
-                        ? null
-                        : _footer(e, disabled),
+                    title:
+                        '${executionStateLabel(e.state)} · ${e.resolved}/${e.plan.stops.length} paradas',
+                    initialExtent: 0,
+                    footer: null,
                     slivers: [
-                      if (_inlineAction(bounds.maxHeight))
-                        SliverToBoxAdapter(child: _footer(e, disabled)),
+                      SliverToBoxAdapter(child: _footer(e, disabled)),
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         sliver: SliverList.list(
