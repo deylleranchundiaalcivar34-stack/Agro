@@ -112,8 +112,7 @@ class JourneyWeatherViewModel extends ChangeNotifier {
         eligible.isNotEmpty &&
         eligible.every((p) {
           final cached = _forecasts[OpenMeteoHourlyRepository.key(p)];
-          return cached != null &&
-              now.difference(cached.fetchedAt) <= const Duration(hours: 6);
+          return cached != null && !cached.stale(now);
         });
     final waiting =
         _pointSignature == signature &&

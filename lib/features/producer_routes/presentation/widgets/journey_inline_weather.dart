@@ -41,9 +41,8 @@ class _JourneyWeatherScopeState extends State<JourneyWeatherScope>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.changes?.addListener(_schedule);
-    if (widget.live) {
-      _timer = Timer.periodic(const Duration(minutes: 1), (_) => _schedule());
-    }
+    // También renueva una planificación abierta; el modelo limita las descargas.
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => _schedule());
     _schedule();
   }
 

@@ -70,6 +70,38 @@ class FakeHourly extends OpenMeteoHourlyRepository {
 }
 
 void main() {
+  test(
+    'renueva al vencer una hora, conserva caché sin red y recupera conexión',
+    () async {
+      var now = initial, calls = 0;
+      var offline = false;
+      final repo = OpenMeteoHourlyRepository(
+        clock: () => now,
+        client: MockClient((r) async {
+          calls++;
+          return offline ? http.Response('{}', 503) : forecastResponse(r);
+        }),
+      );
+      final model = JourneyWeatherViewModel(repo, clock: () => now);
+      await model.update([stop], [now]);
+      final original = model.rows.single.forecast;
+      now = now.add(const Duration(hours: 1));
+      offline = true;
+      await model.update([stop], [now]);
+      expect(calls, 2);
+      expect(model.rows.single.weather, isNotNull);
+      expect(model.rows.single.forecast, same(original));
+      await model.update([stop], [now]);
+      expect(calls, 2);
+      now = now.add(const Duration(minutes: 1));
+      offline = false;
+      await model.update([stop], [now]);
+      expect(calls, 3);
+      expect(model.rows.single.forecast!.fetchedAt, now);
+      model.dispose();
+      repo.close();
+    },
+  );
   testWidgets(
     'clima integrado agrupa paradas y reutiliza caché al variar la llegada',
     (tester) async {
@@ -314,7 +346,7 @@ void main() {
       model.rows.last.arrival?.toUtc(),
       initial.add(const Duration(hours: 1)),
     );
-    final consulted = model.rows.last.forecast!.fetchedAt;
+    expect(calls, 1);
     final schedule = JourneySchedule(
       id: 'programación',
       journeyId: plan.id,
@@ -334,6 +366,7 @@ void main() {
       model.rows.last.arrival?.toUtc(),
       initial.add(const Duration(days: 1, hours: 1)),
     );
+    expect(calls, 1);
     now = initial.add(const Duration(hours: 3, minutes: 50));
     final execution = JourneyExecution(
       id: 'ejecución',
@@ -358,12 +391,12 @@ void main() {
       initial.add(const Duration(hours: 4, minutes: 45)),
     );
     expect(model.rows.last.weather, isNotNull);
-    expect(model.rows.last.forecast!.fetchedAt, consulted);
-    expect(model.rows.last.forecast!.stale(now), isTrue);
+    expect(model.rows.last.forecast!.fetchedAt, now);
+    expect(model.rows.last.forecast!.stale(now), isFalse);
     expect(
       calls,
-      1,
-      reason: 'El cambio de ETA y la salida de una parada del intervalo no requieren otra descarga.',
+      2,
+      reason: 'Los horarios reutilizan la serie; su caducidad sí requiere renovación.',
     );
     model.dispose();
     repo.close();
