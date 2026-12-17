@@ -159,7 +159,14 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
       _map.move(
         point,
         _map.camera.zoom.clamp(14.0, 17.0),
-        offset: Offset(0, -_map.camera.nonRotatedSize.y * .15),
+        offset: Offset(
+          0,
+          -_map.camera.nonRotatedSize.y *
+              (_panel.isAttached
+                  ? _panel.size
+                  : AgroMapPanel.minimum(_map.camera.nonRotatedSize.y)) /
+              2,
+        ),
       );
     }
   }
@@ -179,7 +186,14 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
           start.longitude + (point.longitude - start.longitude) * t,
         ),
         zoom + (15 - zoom) * t,
-        offset: Offset(0, -_map.camera.nonRotatedSize.y * .15),
+        offset: Offset(
+          0,
+          -_map.camera.nonRotatedSize.y *
+              (_panel.isAttached
+                  ? _panel.size
+                  : AgroMapPanel.minimum(_map.camera.nonRotatedSize.y)) /
+              2,
+        ),
       );
     }
 
@@ -681,6 +695,24 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                               ],
                             ),
                           JourneyStopsLayer(
+                            onSelect: (point) {
+                              _gps.explore();
+                              _camera.stop();
+                              _map.move(
+                                point,
+                                16,
+                                offset: Offset(
+                                  0,
+                                  -bounds.maxHeight *
+                                      (_panel.isAttached
+                                          ? _panel.size
+                                          : AgroMapPanel.minimum(
+                                              bounds.maxHeight,
+                                            )) /
+                                      2,
+                                ),
+                              );
+                            },
                             points: e.plan.stops.map((s) => s.point).toList(),
                             names: e.plan.stops.map((s) => s.name).toList(),
                             states: e.actualStops.map((s) => s.state).toList(),

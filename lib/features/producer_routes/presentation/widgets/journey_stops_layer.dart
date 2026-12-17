@@ -12,10 +12,12 @@ class JourneyStopsLayer extends StatelessWidget {
     required this.names,
     this.states = const [],
     this.next,
+    this.onSelect,
   });
   final List<LatLng> points;
   final List<String> names, states;
   final int? next;
+  final ValueChanged<LatLng>? onSelect;
   @override
   Widget build(BuildContext context) {
     final camera = MapCamera.of(context);
@@ -24,7 +26,7 @@ class JourneyStopsLayer extends StatelessWidget {
       final p = camera.project(points[i]);
       final nearby = groups.where((g) {
         final q = camera.project(points[g.first]);
-        return (p - q).magnitude < 32;
+        return (p - q).magnitude < 48;
       }).firstOrNull;
       if (nearby == null) {
         groups.add([i]);
@@ -76,11 +78,18 @@ class JourneyStopsLayer extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         for (final n in group)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
                               '${String.fromCharCode(65 + n)} · ${names[n]}',
                             ),
+                            trailing: const Icon(
+                              Icons.center_focus_strong_outlined,
+                            ),
+                            onTap: () {
+                              Navigator.pop(c);
+                              onSelect?.call(points[n]);
+                            },
                           ),
                       ],
                     ),

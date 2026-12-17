@@ -104,8 +104,8 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     }
   }
 
-  void _fit() {
-    if (!_ready || _model.stops.isEmpty) return;
+  void _fit({bool force = false}) {
+    if (!_ready || _model.stops.isEmpty || (_userMoved && !force)) return;
     final routePoints = _model.calculation?.route.points;
     final locations =
         _model.stops
@@ -115,7 +115,8 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
           ..sort();
     final signature =
         locations.join(';') + (routePoints?.hashCode.toString() ?? '');
-    if (_fittedLocations == signature) return;
+    if (!force && _fittedLocations == signature) return;
+    _cameraAnimation.stop();
     _fittedLocations = signature;
     if (_model.stops.length == 1) {
       _map.move(
@@ -141,7 +142,11 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
           48,
           24,
           48,
-          _map.camera.nonRotatedSize.y * AgroMapPanel.maximum + 56,
+          _map.camera.nonRotatedSize.y *
+                  (_panel.isAttached
+                      ? _panel.size
+                      : AgroMapPanel.minimum(_map.camera.nonRotatedSize.y)) +
+              24,
         ),
         maxZoom: 16,
       ),
@@ -946,6 +951,10 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                       ],
                     ),
                     JourneyStopsLayer(
+                      onSelect: (point) {
+                        _userMoved = true;
+                        _center(point);
+                      },
                       points: _model.stops.map((s) => s.point).toList(),
                       names: _model.stops.map((s) => s.name).toList(),
                     ),
@@ -971,13 +980,26 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                       12 +
                       bounds.maxHeight *
                           (_panel.isAttached ? _panel.size : .36),
-                  child: FloatingActionButton.small(
-                    heroTag: 'journey-locate',
-                    tooltip: 'Volver a mi ubicación',
-                    backgroundColor: AppColors.surface,
-                    foregroundColor: AppColors.primary,
-                    onPressed: _reading || _model.saving ? null : _locate,
-                    child: const Icon(Icons.my_location),
+                  child: Material(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Volver a mi ubicación',
+                          onPressed: _reading || _model.saving ? null : _locate,
+                          icon: const Icon(Icons.my_location),
+                        ),
+                        IconButton(
+                          tooltip: 'Ver recorrido completo',
+                          onPressed: _model.stops.isEmpty
+                              ? null
+                              : () => _fit(force: true),
+                          icon: const Icon(Icons.route_outlined),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
