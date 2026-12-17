@@ -18,7 +18,9 @@ class JourneyDesign extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context);
-    const shape = RoundedRectangleBorder(borderRadius: AgroUi.corners);
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(12)),
+    );
     final action = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
       padding: const WidgetStatePropertyAll(
@@ -42,7 +44,31 @@ class JourneyDesign extends StatelessWidget {
         materialTapTargetSize: MaterialTapTargetSize.padded,
         visualDensity: VisualDensity.standard,
         textTheme: base.textTheme.copyWith(
-          bodySmall: base.textTheme.bodySmall?.copyWith(fontSize: 14),
+          bodySmall: base.textTheme.bodySmall?.copyWith(
+            fontSize: 14,
+            color: AppColors.textSecondary,
+          ),
+          bodyMedium: base.textTheme.bodyMedium?.copyWith(
+            fontSize: 14,
+            height: 1.4,
+          ),
+          titleSmall: base.textTheme.titleSmall?.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+          titleMedium: base.textTheme.titleMedium?.copyWith(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+          titleLarge: base.textTheme.titleLarge?.copyWith(
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+          ),
+          headlineSmall: base.textTheme.headlineSmall?.copyWith(fontSize: 22),
+          labelLarge: base.textTheme.labelLarge?.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         filledButtonTheme: FilledButtonThemeData(
           style: base.filledButtonTheme.style?.merge(action) ?? action,
@@ -75,7 +101,7 @@ class JourneyDesign extends StatelessWidget {
         ),
         chipTheme: base.chipTheme.copyWith(
           selectedColor: AppColors.primary,
-          backgroundColor: AppColors.primarySurface,
+          backgroundColor: AppColors.surfaceVariant,
           checkmarkColor: AppColors.surface,
           labelStyle: (base.textTheme.labelLarge ?? const TextStyle()).copyWith(
             color: WidgetStateColor.resolveWith(
@@ -88,7 +114,7 @@ class JourneyDesign extends StatelessWidget {
           ),
         ),
         listTileTheme: base.listTileTheme.copyWith(
-          minVerticalPadding: 12,
+          minVerticalPadding: 8,
           horizontalTitleGap: 12,
           iconColor: AppColors.primary,
           titleTextStyle: base.textTheme.titleSmall,

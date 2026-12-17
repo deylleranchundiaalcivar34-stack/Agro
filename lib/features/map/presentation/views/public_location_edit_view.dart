@@ -1,3 +1,5 @@
+import '../../../producer_routes/presentation/widgets/journey_design.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -259,7 +261,10 @@ class _PublicLocationEditViewState extends State<PublicLocationEditView> {
   }
 
   @override
-  Widget build(BuildContext context) => ProfileSubpage(
+  Widget build(BuildContext context) => JourneyDesign(builder: _buildContent);
+
+  Widget _buildContent(BuildContext context) => ProfileSubpage(
+    neutral: true,
     title: 'Mi ubicación comercial',
     child: _loading
         ? const Center(child: CircularProgressIndicator())

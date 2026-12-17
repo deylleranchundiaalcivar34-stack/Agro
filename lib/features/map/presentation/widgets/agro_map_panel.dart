@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
@@ -6,14 +7,14 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_durations.dart';
 
 /// Tres posiciones: indicador, compacto y 65%; el exceso se desplaza dentro.
-class AgroMapPanel extends StatelessWidget {
+class AgroMapPanel extends StatefulWidget {
   const AgroMapPanel({
     super.key,
     required this.controller,
     required this.title,
     required this.slivers,
     this.footer,
-    this.initialExtent = .28,
+    this.initialExtent = 0,
   });
   final DraggableScrollableController controller;
   final String title;
@@ -21,26 +22,79 @@ class AgroMapPanel extends StatelessWidget {
   final Widget? footer;
   final double initialExtent;
   static const maximum = .65;
-  static double minimum(double height) => (48 / height).clamp(.05, maximum);
+  static double minimum(double height) => (64 / height).clamp(.05, maximum);
+
+  @override
+  State<AgroMapPanel> createState() => _AgroMapPanelState();
+}
+
+class _AgroMapPanelState extends State<AgroMapPanel> {
+  double _contentHeight = double.infinity;
+  double? _pendingHeight;
+  double _availableHeight = 1, _headerHeight = 64;
+  DraggableScrollableController get controller => widget.controller;
+  String get title => widget.title;
+  List<Widget> get slivers => widget.slivers;
+  Widget? get footer => widget.footer;
+  double get initialExtent => widget.initialExtent;
+  static const maximum = AgroMapPanel.maximum;
+  static double minimum(double height) => AgroMapPanel.minimum(height);
+
+  @override
+  void didUpdateWidget(covariant AgroMapPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.slivers, widget.slivers) ||
+        oldWidget.footer != widget.footer)
+      _contentHeight = double.infinity;
+  }
+
+  void _measure(double height) {
+    if (!mounted ||
+        _pendingHeight != null ||
+        (_contentHeight - height).abs() < 1)
+      return;
+    _pendingHeight = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final next = _pendingHeight;
+      _pendingHeight = null;
+      if (mounted && next != null) {
+        final limit = ((next + _headerHeight) / _availableHeight).clamp(
+          minimum(_availableHeight),
+          maximum,
+        );
+        // Contraer antes de reconstruir evita notificar controles hermanos durante layout.
+        if (controller.isAttached && controller.size > limit)
+          controller.jumpTo(limit);
+        setState(() => _contentHeight = next);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
       final min = minimum(bounds.maxHeight);
-      final compact = (144 / bounds.maxHeight)
-          .clamp(.28, maximum)
-          .clamp(min, maximum);
+      final header = MediaQuery.textScalerOf(context).scale(16) > 24
+          ? 80.0
+          : 64.0;
+      _availableHeight = bounds.maxHeight;
+      _headerHeight = header;
+      final maxExtent = ((_contentHeight + header) / bounds.maxHeight).clamp(
+        min,
+        maximum,
+      );
+      final compact = (224 / bounds.maxHeight).clamp(min, maxExtent);
       double dragStartY = 0, dragLastY = 0, dragStartExtent = 0;
       void resize(bool expand) {
         if (!controller.isAttached) return;
         FocusScope.of(context).unfocus();
         final current = controller.size;
         final sizes = expand
-            ? [min, compact, maximum]
-            : [maximum, compact, min];
+            ? [min, compact, maxExtent]
+            : [maxExtent, compact, min];
         final next = sizes.firstWhere(
           (size) => expand ? size > current + .02 : size < current - .02,
-          orElse: () => expand ? maximum : min,
+          orElse: () => expand ? maxExtent : min,
         );
         final duration = AppDurations.resolve(
           context,
@@ -61,14 +115,14 @@ class AgroMapPanel extends StatelessWidget {
         controller: controller,
         initialChildSize: initialExtent == .28
             ? compact
-            : initialExtent.clamp(min, maximum),
+            : initialExtent.clamp(min, maxExtent),
         minChildSize: min,
-        maxChildSize: maximum,
+        maxChildSize: maxExtent,
         snap: true,
         snapAnimationDuration: MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 1)
             : const Duration(milliseconds: 220),
-        snapSizes: [if (compact > min && compact < maximum) compact],
+        snapSizes: [if (compact > min && compact < maxExtent) compact],
         builder: (context, scroll) => Material(
           elevation: 0,
           shadowColor: Colors.transparent,
@@ -78,10 +132,6 @@ class AgroMapPanel extends StatelessWidget {
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           child: LayoutBuilder(
             builder: (context, panelBounds) {
-              final minimized = panelBounds.maxHeight <= 48.5;
-              final inlineFooter =
-                  panelBounds.maxHeight < 144 ||
-                  MediaQuery.textScalerOf(context).scale(16) > 24;
               return Column(
                 children: [
                   GestureDetector(
@@ -99,7 +149,7 @@ class AgroMapPanel extends StatelessWidget {
                         controller.jumpTo(
                           (dragStartExtent +
                                   (dragStartY - dragLastY) / bounds.maxHeight)
-                              .clamp(min, maximum),
+                              .clamp(min, maxExtent),
                         );
                       }
                     },
@@ -159,7 +209,7 @@ class AgroMapPanel extends StatelessWidget {
                         },
                         child: SizedBox(
                           key: const Key('agro-map-panel-handle'),
-                          height: panelBounds.maxHeight.clamp(0, 48),
+                          height: panelBounds.maxHeight.clamp(0, header),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -193,26 +243,23 @@ class AgroMapPanel extends StatelessWidget {
                   Expanded(
                     child: CustomScrollView(
                       controller: scroll,
+                      cacheExtent: bounds.maxHeight * maximum,
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       slivers: [
                         ...slivers,
-                        if (inlineFooter && footer != null)
-                          SliverToBoxAdapter(child: footer),
-                        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                        if (footer != null) SliverToBoxAdapter(child: footer),
+                        SliverLayoutBuilder(
+                          builder: (_, constraints) {
+                            _measure(constraints.precedingScrollExtent + 16);
+                            return const SliverToBoxAdapter(
+                              child: SizedBox(height: 16),
+                            );
+                          },
+                        ),
                       ],
                     ),
                   ),
-                  if (!minimized && !inlineFooter && footer != null)
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: (panelBounds.maxHeight - 48).clamp(
-                          0,
-                          double.infinity,
-                        ),
-                      ),
-                      child: SingleChildScrollView(child: footer!),
-                    ),
                 ],
               );
             },
@@ -221,4 +268,59 @@ class AgroMapPanel extends StatelessWidget {
       );
     },
   );
+}
+
+/// La altura adaptativa puede cambiar durante layout; los controles se recolocan después.
+class AgroPanelControls extends StatefulWidget {
+  const AgroPanelControls({
+    super.key,
+    required this.animation,
+    required this.builder,
+  });
+  final DraggableScrollableController animation;
+  final Widget Function(BuildContext, Widget?) builder;
+  @override
+  State<AgroPanelControls> createState() => _AgroPanelControlsState();
+}
+
+class _AgroPanelControlsState extends State<AgroPanelControls> {
+  bool _queued = false;
+  @override
+  void initState() {
+    super.initState();
+    widget.animation.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(covariant AgroPanelControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeListener(_changed);
+      widget.animation.addListener(_changed);
+    }
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_queued) return;
+      _queued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _queued = false;
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, null);
 }

@@ -1,3 +1,4 @@
+import '../../../producer_routes/presentation/widgets/journey_design.dart';
 import '../../../../core/router/navigation.dart';
 
 import 'dart:async';
@@ -182,7 +183,6 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   );
 
   final _mapPanel = DraggableScrollableController();
-  bool _showSearch = false;
   bool _routesTab = false;
   static const _sheetShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -1041,7 +1041,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       offset: Offset(
         0,
         -_controller.camera.nonRotatedSize.y *
-            (_mapPanel.isAttached ? _mapPanel.size : .28) /
+            (_mapPanel.isAttached
+                ? _mapPanel.size
+                : AgroMapPanel.minimum(_controller.camera.nonRotatedSize.y)) /
             2,
       ),
     );
@@ -1054,14 +1056,13 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   }) {
     final route = _activeRoute;
     final routesTab = canPlan && _routesTab;
-    final status = _buildLoadStatus();
     return AgroMapPanel(
       controller: _mapPanel,
       title: _routeLoading
           ? 'Calculando ruta…'
           : route != null
           ? 'Detalles de la ruta'
-          : 'Explorar mapa',
+          : 'Productores · ${visible.length}',
       slivers: [
         if (route != null)
           SliverToBoxAdapter(
@@ -1170,25 +1171,6 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                   ),
                 ),
               ),
-            if (status != null)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: status,
-                ),
-              ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: Text(
-                  'Productores · ${visible.length}',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-            ),
             if (visible.isEmpty && !_loading)
               SliverToBoxAdapter(
                 child: Padding(
@@ -1254,7 +1236,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => JourneyDesign(builder: _buildContent);
+
+  Widget _buildContent(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: LayoutBuilder(
@@ -1309,79 +1293,76 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
 
   Widget _buildMapControls() {
     final hasFilters = _filters != defaultMapFilters;
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
-      elevation: 2,
-      child: Row(
-        mainAxisSize: MainAxisSize.max,
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          if (_showSearch) ...[
-            Expanded(
-              child: TextField(
-                controller: _searchController,
-                onChanged: (v) => setState(() => _query = v),
-                textInputAction: TextInputAction.search,
-                decoration: AgroUi.search(
-                  'Producto, productor o sector',
-                  action: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Limpiar búsqueda',
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                          icon: const Icon(Icons.clear),
-                        ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Material(
+            color: AppColors.surface,
+            elevation: 1,
+            borderRadius: BorderRadius.circular(16),
+            child: TextField(
+              controller: _searchController,
+              style: Theme.of(context).textTheme.bodyMedium,
+              onChanged: (v) => setState(() => _query = v),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Buscar productores o productos',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Limpiar búsqueda',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
+                        icon: const Icon(Icons.close),
+                      ),
+                filled: true,
+                fillColor: AppColors.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: AppColors.inputBorder),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
                 ),
               ),
             ),
-            IconButton(
-              tooltip: 'Ocultar buscador',
-              onPressed: () {
-                FocusScope.of(context).unfocus();
-                setState(() => _showSearch = false);
-              },
-              icon: const Icon(Icons.close),
-            ),
-          ] else
-            Expanded(
-              child: Tooltip(
-                message: 'Buscar en el mapa',
-                child: TextButton.icon(
-                  onPressed: () => setState(() => _showSearch = true),
-                  style: TextButton.styleFrom(
-                    alignment: Alignment.centerLeft,
-                    minimumSize: const Size(48, 56),
-                    foregroundColor: AppColors.textSecondary,
-                  ),
-                  icon: const Icon(Icons.search_rounded),
-                  label: Text(
-                    _query.isEmpty ? 'Buscar productores o productos' : _query,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-            ),
-          IconButton(
+          ),
+        ),
+        const SizedBox(width: 8),
+        Material(
+          color: AppColors.surface,
+          elevation: 1,
+          borderRadius: BorderRadius.circular(16),
+          child: IconButton(
             tooltip: 'Filtrar productores',
             onPressed: _showFilters,
             style: IconButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              backgroundColor: hasFilters
-                  ? AppColors.primaryDark
-                  : AppColors.primarySurface,
+              minimumSize: const Size(56, 56),
               foregroundColor: hasFilters
-                  ? AppColors.surface
-                  : AppColors.primaryDark,
+                  ? AppColors.primary
+                  : AppColors.textPrimary,
             ),
-            icon: const Icon(Icons.tune_rounded),
+            icon: Badge(
+              isLabelVisible: hasFilters,
+              smallSize: 6,
+              child: const Icon(Icons.tune_rounded),
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1575,7 +1556,29 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
             ),
           ),
         ),
-        AnimatedBuilder(
+        if (_buildLoadStatus() case final status?)
+          Positioned(
+            top:
+                24 +
+                math.max(
+                  56,
+                  MediaQuery.textScalerOf(context).scale(14) * 1.4 + 32,
+                ),
+            left: 16,
+            right: 16,
+            child: SafeArea(
+              bottom: false,
+              child: Material(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: status,
+                ),
+              ),
+            ),
+          ),
+        AgroPanelControls(
           animation: _mapPanel,
           builder: (context, _) => Positioned(
             left: 8,
@@ -1584,7 +1587,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           ),
         ),
         if (!widget.preview)
-          AnimatedBuilder(
+          AgroPanelControls(
             animation: _mapPanel,
             builder: (context, _) => Positioned(
               right: 16,

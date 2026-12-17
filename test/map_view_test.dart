@@ -1,3 +1,5 @@
+import 'map_panel_test_helpers.dart';
+
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -199,8 +201,9 @@ void main() {
       final sheet = tester.widget<DraggableScrollableSheet>(
         find.byType(DraggableScrollableSheet),
       );
-      expect(sheet.maxChildSize, .65);
-      sheet.controller!.jumpTo(.5);
+      expect(sheet.initialChildSize, lessThan(.2));
+      expect(sheet.maxChildSize, lessThanOrEqualTo(.65));
+      sheet.controller!.jumpTo(sheet.maxChildSize);
       await tester.pumpAndSettle();
       if (role == UserRole.producer) {
         await tester.tap(find.text('Recorridos'));
@@ -213,9 +216,11 @@ void main() {
         expect(find.text('Recorridos'), findsNothing);
         expect(find.text('Recorridos compartidos'), findsOneWidget);
       }
-      await tester.tap(find.byTooltip('Buscar en el mapa'));
+      final searchBounds = tester.getRect(find.byType(TextField).first);
+      await tester.tap(find.byType(TextField).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Ocultar buscador'));
+      expect(tester.getRect(find.byType(TextField).first), searchBounds);
+      FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       expect(tester.widget<FlutterMap>(find.byType(FlutterMap)), same(surface));
       expect(controller.camera.center.latitude, closeTo(-2, .001));
@@ -405,7 +410,7 @@ void main() {
       expect(find.byType(FlutterMap), findsOneWidget);
       expect(find.text('Abrir permisos'), findsNothing);
 
-      await tester.tap(find.byTooltip('Buscar en el mapa'));
+      await tester.tap(find.byType(TextField).first);
       await tester.pump();
       final search = find.byType(TextField);
       await tester.enterText(search, 'sin coincidencias');
@@ -427,6 +432,8 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.agriculture));
       await tester.pumpAndSettle();
+      await revealPanel(tester, find.text('Ver ruta y tiempo estimado'));
+      await revealPanel(tester, find.text('Ver ruta y tiempo estimado'));
       await tester.tap(find.text('Ver ruta y tiempo estimado'));
       await tester.pumpAndSettle();
       expect(
@@ -442,8 +449,10 @@ void main() {
           .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
           .removeCurrentSnackBar();
       await tester.pumpAndSettle();
+      await revealPanel(tester, find.text('Finca Norte'));
       await tester.tap(find.text('Finca Norte'));
       await tester.pumpAndSettle();
+      await revealPanel(tester, find.text('Ver ruta y tiempo estimado'));
       await tester.tap(find.text('Ver ruta y tiempo estimado'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Compartir y calcular'));
@@ -468,6 +477,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await revealPanel(tester, find.text('Aún no hay productores disponibles.'));
+    await revealPanel(tester, find.text('Aún no hay productores disponibles.'));
     expect(find.text('Aún no hay productores disponibles.'), findsOneWidget);
     expect(find.byIcon(Icons.agriculture), findsNothing);
   });
@@ -495,6 +506,7 @@ void main() {
     locations.complete([]);
     await tester.pump();
     expect(find.byType(AgroBrandLoading), findsNothing);
+    await revealPanel(tester, find.text('Aún no hay productores disponibles.'));
     expect(find.text('Aún no hay productores disponibles.'), findsOneWidget);
   });
 

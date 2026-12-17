@@ -12,6 +12,7 @@ class ProfileSubpage extends StatelessWidget {
     this.actions = const [],
     this.onBack,
     this.backEnabled = true,
+    this.neutral = false,
   });
 
   final String title;
@@ -19,12 +20,14 @@ class ProfileSubpage extends StatelessWidget {
   final List<Widget> actions;
   final VoidCallback? onBack;
   final bool backEnabled;
+  final bool neutral;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.background,
     appBar: AgroPageAppBar(
       title: title,
+      neutral: neutral,
       actions: actions,
       onBack: onBack,
       backEnabled: backEnabled,

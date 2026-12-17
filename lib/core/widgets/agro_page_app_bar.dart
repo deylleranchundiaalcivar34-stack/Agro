@@ -10,6 +10,7 @@ class AgroPageAppBar extends StatelessWidget implements PreferredSizeWidget {
   const AgroPageAppBar({
     super.key,
     this.appBarKey,
+    this.neutral = false,
     required this.title,
     this.titleContent,
     this.actions = const [],
@@ -20,6 +21,7 @@ class AgroPageAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.logoKey = const Key('agro-page-logo'),
   });
 
+  final bool neutral;
   final Key? appBarKey;
   final String title;
   final Widget? titleContent;
@@ -46,21 +48,23 @@ class AgroPageAppBar extends StatelessWidget implements PreferredSizeWidget {
             icon: const Icon(Icons.arrow_back_rounded),
           )
         : null,
-    backgroundColor: AppColors.primary,
-    foregroundColor: AppColors.surface,
+    backgroundColor: neutral ? AppColors.surface : AppColors.primary,
+    foregroundColor: neutral ? AppColors.textPrimary : AppColors.surface,
     surfaceTintColor: Colors.transparent,
     elevation: 0,
-    systemOverlayStyle: const SystemUiOverlayStyle(
-      statusBarColor: AppColors.primary,
-      statusBarIconBrightness: Brightness.light,
-      statusBarBrightness: Brightness.dark,
+    systemOverlayStyle: SystemUiOverlayStyle(
+      statusBarColor: neutral ? AppColors.surface : AppColors.primary,
+      statusBarIconBrightness: neutral ? Brightness.dark : Brightness.light,
+      statusBarBrightness: neutral ? Brightness.light : Brightness.dark,
       systemNavigationBarColor: AppColors.surface,
       systemNavigationBarDividerColor: AppColors.surface,
       systemNavigationBarIconBrightness: Brightness.dark,
       systemNavigationBarContrastEnforced: false,
     ),
-    titleTextStyle: Theme.of(context).textTheme.titleMedium
-        ?.copyWith(color: AppColors.surface, fontWeight: FontWeight.w700),
+    titleTextStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
+      color: neutral ? AppColors.textPrimary : AppColors.surface,
+      fontWeight: neutral ? FontWeight.w600 : FontWeight.w700,
+    ),
     title: Row(
       children: [
         if (!showBackButton) ...[

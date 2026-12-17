@@ -5,6 +5,69 @@ import 'package:proyecto_agro/features/map/presentation/widgets/agro_map_panel.d
 import 'package:proyecto_agro/features/producer_routes/presentation/widgets/visit_duration_selector.dart';
 
 void main() {
+  testWidgets('la expansión se limita al contenido y se adapta cuando cambia', (
+    tester,
+  ) async {
+    final controller = DraggableScrollableController();
+    addTearDown(controller.dispose);
+    var count = 1;
+    late StateSetter update;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (_, setState) {
+              update = setState;
+              return Stack(
+                children: [
+                  AgroMapPanel(
+                    controller: controller,
+                    title: 'Resultados',
+                    slivers: [
+                      SliverList.list(
+                        children: List.generate(
+                          count,
+                          (i) =>
+                              SizedBox(height: 48, child: Text('Resultado $i')),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.size, lessThan(.2));
+    expect(
+      tester
+          .widget<DraggableScrollableSheet>(
+            find.byType(DraggableScrollableSheet),
+          )
+          .maxChildSize,
+      lessThan(.3),
+    );
+    update(() => count = 30);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<DraggableScrollableSheet>(
+            find.byType(DraggableScrollableSheet),
+          )
+          .maxChildSize,
+      .65,
+    );
+    controller.jumpTo(.65);
+    await tester.pumpAndSettle();
+    update(() => count = 1);
+    await tester.pumpAndSettle();
+    expect(controller.size, lessThan(.3));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
     'panel conserva el controlador al minimizar y limita el mapa al 65%',
     (tester) async {
@@ -42,6 +105,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(controller.isAttached, isTrue);
+      expect(controller.size, lessThan(.2));
+      controller.jumpTo(.65);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Guardar borrador'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Guardar borrador').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Guardar borrador'));
       await tester.pumpAndSettle();

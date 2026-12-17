@@ -81,51 +81,47 @@ class _MapFiltersSheetState extends State<MapFiltersSheet> {
     onChanged: onChanged,
   );
 
-  Widget _buildZone() => AgroPanel(
-    color: AppColors.background,
-    padding: const EdgeInsets.all(12),
-    child: FutureBuilder<List<EcuadorProvince>>(
-      future: widget.provinces,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const Text('No se pudo cargar el catálogo de provincias.');
-        }
-        if (!snapshot.hasData) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: LinearProgressIndicator(),
-          );
-        }
-        final provinces = snapshot.requireData;
-        final province = provinces
-            .where((area) => area.name == _province)
-            .firstOrNull;
-        return Column(
-          children: [
-            _areaDropdown(
-              label: 'Provincia',
-              selected: _province,
-              all: 'Todas las provincias',
-              names: provinces.map((area) => area.name),
-              onChanged: (value) => setState(() {
-                _province = value;
-                _canton = null;
-              }),
-            ),
-            if (province != null) ...[
-              const SizedBox(height: 8),
-              _areaDropdown(
-                label: 'Cantón / ciudad',
-                selected: _canton,
-                all: 'Todos los cantones',
-                names: province.cantons.map((area) => area.name),
-                onChanged: (value) => setState(() => _canton = value),
-              ),
-            ],
-          ],
+  Widget _buildZone() => FutureBuilder<List<EcuadorProvince>>(
+    future: widget.provinces,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return const Text('No se pudo cargar el catálogo de provincias.');
+      }
+      if (!snapshot.hasData) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: LinearProgressIndicator(),
         );
-      },
-    ),
+      }
+      final provinces = snapshot.requireData;
+      final province = provinces
+          .where((area) => area.name == _province)
+          .firstOrNull;
+      return Column(
+        children: [
+          _areaDropdown(
+            label: 'Provincia',
+            selected: _province,
+            all: 'Todas las provincias',
+            names: provinces.map((area) => area.name),
+            onChanged: (value) => setState(() {
+              _province = value;
+              _canton = null;
+            }),
+          ),
+          if (province != null) ...[
+            const SizedBox(height: 8),
+            _areaDropdown(
+              label: 'Cantón / ciudad',
+              selected: _canton,
+              all: 'Todos los cantones',
+              names: province.cantons.map((area) => area.name),
+              onChanged: (value) => setState(() => _canton = value),
+            ),
+          ],
+        ],
+      );
+    },
   );
 
   Widget _buildCategories() => SingleChildScrollView(
@@ -149,9 +145,8 @@ class _MapFiltersSheetState extends State<MapFiltersSheet> {
 
   Widget _buildDistance(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    return AgroPanel(
-      color: AppColors.primarySurface,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -211,7 +206,7 @@ class _MapFiltersSheetState extends State<MapFiltersSheet> {
 
     return ConstrainedBox(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * .83,
+        maxHeight: MediaQuery.sizeOf(context).height * .65,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
