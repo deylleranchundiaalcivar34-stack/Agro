@@ -1,4 +1,5 @@
 import '../widgets/journey_inline_weather.dart';
+import '../../../../core/widgets/agro_brand_loading.dart';
 import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
 import '../../../../core/widgets/agro_ui.dart';
@@ -872,7 +873,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                             ),
                             const Divider(height: 32),
                             if (model.loading || model.saving)
-                              const Text('Actualizando…'),
+                              const AgroBrandLoading(
+                                'Actualizando…',
+                                compact: true,
+                              ),
                             if (model.error case final error?)
                               Text(
                                 error,

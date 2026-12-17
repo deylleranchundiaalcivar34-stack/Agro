@@ -323,7 +323,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
       },
       child: Scaffold(
         appBar: AgroPageAppBar(
-          neutral: true,
+          neutral: false,
           title: 'Solicitudes de visita',
           backEnabled: !model.busy,
           onBack: () {
@@ -397,7 +397,7 @@ class _VisitLocationState extends State<_VisitLocation> {
 
   Widget _buildJourneyContent(BuildContext context) => Scaffold(
     appBar: AgroPageAppBar(
-      neutral: true,
+      neutral: false,
       title: widget.request.name,
       onBack: () => Navigator.pop(context),
     ),

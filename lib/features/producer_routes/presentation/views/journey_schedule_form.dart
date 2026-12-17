@@ -173,7 +173,7 @@ class _JourneyScheduleFormState extends State<JourneyScheduleForm> {
     isBusy: () => widget.model.saving,
     builder: (context, back) => Scaffold(
       appBar: AgroPageAppBar(
-        neutral: true,
+        neutral: false,
         onBack: back,
         title: widget.schedule == null
             ? 'Programar recorrido'

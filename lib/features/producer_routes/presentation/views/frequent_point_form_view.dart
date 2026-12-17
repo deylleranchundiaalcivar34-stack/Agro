@@ -1,3 +1,4 @@
+import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_durations.dart';
 import '../widgets/journey_feedback.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
@@ -290,7 +291,7 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
     isDirty: () => _signature != _baseline,
     isBusy: () => _saving,
     builder: (context, back) => ProfileSubpage(
-      neutral: true,
+      neutral: false,
       onBack: back,
       backEnabled: !_saving,
       title: widget.point == null ? 'Nuevo punto' : 'Editar punto',
@@ -377,6 +378,12 @@ class _FrequentPointFormViewState extends State<FrequentPointFormView> {
                       child: InputDecorator(
                         decoration: const InputDecoration(
                           labelText: 'Provincia y cantón',
+                          enabled: false,
+                          suffixIcon: Icon(
+                            Icons.lock_outline,
+                            color: AppColors.textSecondary,
+                            size: 18,
+                          ),
                         ),
                         child: Text(
                           _point == null

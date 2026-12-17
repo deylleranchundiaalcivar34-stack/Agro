@@ -102,7 +102,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
       canPop: !model.busy,
       child: Scaffold(
         appBar: AgroPageAppBar(
-          neutral: true,
+          neutral: false,
           title: 'Solicitar visita',
           backEnabled: !model.busy,
           onBack: () {

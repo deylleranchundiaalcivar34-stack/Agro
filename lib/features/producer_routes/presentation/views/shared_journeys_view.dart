@@ -283,7 +283,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
         },
         child: Scaffold(
           appBar: AgroPageAppBar(
-            neutral: true,
+            neutral: false,
             title: 'Recorridos compartidos',
             onBack: () {
               if (selected != null) {

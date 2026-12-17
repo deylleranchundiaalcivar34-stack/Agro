@@ -203,7 +203,8 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   Widget _executionStatus() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (_execution.loading) const Text('Recuperando recorrido activo…'),
+      if (_execution.loading)
+        const AgroBrandLoading('Recuperando recorrido activo…', compact: true),
       if (_execution.execution?.active == true)
         Padding(
           padding: const EdgeInsets.only(bottom: 16),

@@ -43,6 +43,35 @@ class JourneyDesign extends StatelessWidget {
         ),
         materialTapTargetSize: MaterialTapTargetSize.padded,
         visualDensity: VisualDensity.standard,
+        inputDecorationTheme: base.inputDecorationTheme.copyWith(
+          filled: true,
+          fillColor: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? AppColors.surfaceVariant
+                : AppColors.surface,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 16,
+          ),
+          disabledBorder: OutlineInputBorder(
+            borderRadius: AgroUi.corners,
+            borderSide: const BorderSide(color: AppColors.divider),
+          ),
+        ),
+        progressIndicatorTheme: base.progressIndicatorTheme.copyWith(
+          color: AppColors.primary,
+          linearTrackColor: AppColors.primarySurface,
+          linearMinHeight: 3,
+        ),
+        popupMenuTheme: base.popupMenuTheme.copyWith(
+          color: AppColors.surface,
+          surfaceTintColor: Colors.transparent,
+          shape: shape,
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: base.elevatedButtonTheme.style?.merge(action) ?? action,
+        ),
         textTheme: base.textTheme.copyWith(
           bodySmall: base.textTheme.bodySmall?.copyWith(
             fontSize: 14,
