@@ -5,7 +5,7 @@ const owner = '00000000-0000-0000-0000-000000000001';
 const json = (body, status = 200) => new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json'}});
 const payload = {question: '¿Tengo visitas?', role: 'buyer'};
 const request = (data = payload) => new Request('https://local/assistant', {method: 'POST', headers: {Authorization: 'Bearer user-jwt'}, body: JSON.stringify(data)});
-function fixture({role = 'buyer', quota = true, identity = true} = {}) {
+function fixture({role = 'buyer', quota = true, identity = true, shared = {recorridos: []}, sharedStatus = 200} = {}) {
   const calls = [];
   const handler = createAssistantHandler(key => ({SUPABASE_URL: 'https://local', SUPABASE_ANON_KEY: 'public', GEMINI_API_KEY: 'gemini-test', SUPABASE_SERVICE_ROLE_KEY: 'budget-test'})[key], async (url, options) => {
     calls.push({url, ...options});
@@ -16,14 +16,14 @@ function fixture({role = 'buyer', quota = true, identity = true} = {}) {
     assert.equal(options.headers.Authorization, 'Bearer user-jwt');
     assert.ok(!url.includes('correo') && !url.includes('telefono'));
     if (url.endsWith('/rpc/rec06_listar')) return json([{nombre_lugar: 'Tienda', horario_at: '2030-01-01', estado: 'pendiente', id_comprador: 'private-id'}]);
-    if (url.endsWith('/rpc/rec05_listar')) return json({recorridos: [{titulo: 'Visita', estado: 'en_curso', ubicacion: {latitud: -1.6, longitud: -78.6}, puntos: [{nombre: 'Entrega', horario: '2030-01-01', latitud: -1.6}]}]});
+    if (url.endsWith('/rpc/rec05_listar')) return json(shared, sharedStatus);
     if (url.endsWith('/rpc/rec04_consultar_ejecucion')) return json({ejecucion: null});
     return json([]);
   });
   return {handler, calls};
 }
 test('comprador envía solo contexto autorizado y zona aproximada, sin ubicación del productor', async () => {
-  const {handler, calls} = fixture();
+  const {handler, calls} = fixture({shared: {recorridos: [{titulo: 'Visita', estado: 'en_curso', ubicacion: {latitud: -1.6, longitud: -78.6}, puntos: [{nombre: 'Entrega', horario: '2030-01-01', latitud: -1.6}]}]}});
   assert.equal((await handler(request({...payload, zone: {lat: -1.67451, lon: -78.65742}, owner: 'attacker'}))).status, 200);
   const gemini = calls.find(c => c.url.includes('googleapis.com'));
   const body = JSON.parse(gemini.body);
@@ -34,6 +34,17 @@ test('comprador envía solo contexto autorizado y zona aproximada, sin ubicació
   assert.ok(!body.input.includes('private-id') && !body.input.includes('ubicacion') && !body.input.includes(owner));
   assert.ok(!calls.some(c => c.url.includes('recorridos?')));
   assert.ok(calls.filter(c => c.url.includes('productos?')).every(c => c.url.includes('estado_publicacion=eq.true') && !c.url.includes('cantidad_disponible')));
+});
+
+test('lista compartida vacía se distingue de fuente inaccesible', async () => {
+  for (const [sharedStatus, expected] of [[200, []], [503, 'No disponible']]) {
+    const {handler, calls} = fixture({sharedStatus});
+    assert.equal((await handler(request())).status, 200);
+    const body = JSON.parse(calls.find(c => c.url.includes('googleapis.com')).body);
+    assert.deepEqual(JSON.parse(body.input).context.sharedVisits, expected);
+    assert.ok(body.system_instruction.includes('Una lista vacía significa que no hay registros'));
+    assert.ok(body.system_instruction.includes('paradas hasta 12. No infieras cantidades totales'));
+  }
 });
 test('rol real impide suplantar productor y bloquea administrador', async () => {
   for (const role of ['buyer', 'admin']) {
