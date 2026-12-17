@@ -1,3 +1,6 @@
+import '../../../assistant/presentation/assistant_view.dart';
+import '../../../../core/router/navigation.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -126,13 +129,20 @@ class _HomeViewContentState extends State<_HomeViewContent> {
     final auth = context
         .select<
           AuthViewModel,
-          ({bool isProducer, bool isAdminProducerMode, String? id, String name})
+          ({
+            bool isProducer,
+            bool isAdminProducerMode,
+            String? id,
+            String name,
+            UserRole role,
+          })
         >(
           (a) => (
             isProducer: a.showsProducerNavigation,
             isAdminProducerMode: a.isAdminProducerMode,
             id: a.currentUser?.id,
             name: a.displayName,
+            role: a.selectedRole,
           ),
         );
     final products = context.read<ProductsViewModel>();
@@ -183,6 +193,29 @@ class _HomeViewContentState extends State<_HomeViewContent> {
               _buildHeader(context, auth.name, isProducer: isProducer),
               const SizedBox(height: 20),
               _buildMarketplaceHero(context, isProducer: isProducer),
+              if (!auth.isAdminProducerMode && auth.role != UserRole.admin) ...[
+                const SizedBox(height: 16),
+                AgroPanel(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  onTap: () => pushPageOnce(
+                    context,
+                    AgroPageRoute(builder: (_) => const AssistantView()),
+                  ),
+                  child: const ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      Icons.auto_awesome_outlined,
+                      color: AppColors.primary,
+                    ),
+                    title: Text('Asistente AGRO+'),
+                    subtitle: Text('Consultas agrícolas por texto'),
+                    trailing: Icon(Icons.chevron_right),
+                  ),
+                ),
+              ],
               // El administrador puede consultar el mercado mientras se validan las escrituras.
               if (auth.isAdminProducerMode)
                 const Padding(

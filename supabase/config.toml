@@ -1,2 +1,5 @@
 [functions.recognize-product]
 verify_jwt = true
+
+[functions.agro-assistant]
+verify_jwt = true
