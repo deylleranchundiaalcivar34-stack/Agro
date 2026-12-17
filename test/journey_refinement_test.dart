@@ -179,9 +179,9 @@ void main() {
       await tester.tap(find.text('Suspender'));
       await tester.pumpAndSettle();
       expect(schedules.state, 'suspendida');
-      await reveal(tester, find.text('Programaciones'), 100);
+      await reveal(tester, find.text('Programados'), 100);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Programaciones'));
+      await tester.tap(find.text('Programados'));
       await tester.pumpAndSettle();
       await reveal(
         tester,
@@ -220,7 +220,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Recorrido activo'), findsOneWidget);
-      expect(find.text('Continuar: Ruta de prueba'), findsOneWidget);
+      expect(find.text('Continuar recorrido'), findsOneWidget);
       await reveal(tester, find.text('Próxima salida'), 160);
       await tester.pumpAndSettle();
       expect(find.text('Próxima visita'), findsOneWidget);
@@ -232,8 +232,8 @@ void main() {
       await tester.pumpAndSettle();
       await reveal(tester, find.text('Borrador pendiente'), 120);
       expect(find.text('Plan guardado'), findsNothing);
-      await tester.ensureVisible(find.text('Programaciones'));
-      await tester.tap(find.text('Programaciones'));
+      await tester.ensureVisible(find.text('Programados'));
+      await tester.tap(find.text('Programados'));
       await tester.pumpAndSettle();
       expect(
         find.byTooltip('Opciones del recorrido Plan guardado'),
@@ -242,7 +242,7 @@ void main() {
       await tester.ensureVisible(find.text('Historial'));
       await tester.tap(find.text('Historial'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.text('Ver ejecución y tiempos reales'), 120);
+      await reveal(tester, find.text('Ver resumen'), 120);
       expect(find.text('Finalizado'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

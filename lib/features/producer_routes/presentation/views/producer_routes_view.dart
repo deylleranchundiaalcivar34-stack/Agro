@@ -173,12 +173,18 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
           padding: const EdgeInsets.only(bottom: 16),
           child: AgroPanel(
             color: AppColors.primarySurface,
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   'Recorrido activo',
                   style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _execution.execution!.plan.title,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -190,7 +196,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                       ? null
                       : () => _openExecution(),
                   icon: const Icon(Icons.route),
-                  label: Text('Continuar: ${_execution.execution!.plan.title}'),
+                  label: const Text('Continuar recorrido'),
                 ),
               ],
             ),
@@ -210,14 +216,14 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                     await _openExecution();
                   }
                 },
-          child: const Text('Reintentar inicio sin duplicarlo'),
+          child: const Text('Reintentar inicio'),
         ),
       if (_execution.error != null && !_execution.uncertain)
         TextButton(
           onPressed: _execution.loading || _execution.saving
               ? null
               : () => _execution.load(),
-          child: const Text('Actualizar ejecución'),
+          child: const Text('Actualizar recorrido'),
         ),
     ],
   );
@@ -363,6 +369,14 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 8, right: 12),
+                child: Icon(
+                  Icons.event_outlined,
+                  color: AppColors.primary,
+                  size: 22,
+                ),
+              ),
               Expanded(
                 child: Text(
                   s.plan?.title ?? 'Recorrido',
@@ -544,7 +558,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   child: Text(
                     e.state == 'programada'
                         ? 'Iniciar esta salida'
-                        : 'Ver ejecución y tiempos reales',
+                        : 'Ver resumen',
                   ),
                 ),
               ),
@@ -615,6 +629,14 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Padding(
+                padding: EdgeInsets.only(top: 8, right: 12),
+                child: Icon(
+                  Icons.route_outlined,
+                  color: AppColors.primary,
+                  size: 22,
+                ),
+              ),
               Expanded(
                 child: Text(
                   j.title,
@@ -728,35 +750,13 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
             ]);
           },
           child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
               _executionStatus(),
-              FilledButton.icon(
-                onPressed: () => _plan(),
-                icon: const Icon(Icons.add),
-                label: const Text('Crear recorrido'),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => context.pushOnce(AppRoutes.frequentPoints),
-                    icon: const Icon(Icons.bookmarks_outlined),
-                    label: const Text('Puntos frecuentes'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => context.pushOnce(AppRoutes.visitRequests),
-                    icon: const Icon(Icons.event_available_outlined),
-                    label: const Text('Solicitudes de visita'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
               Text(
                 'Próxima salida',
-                style: Theme.of(context).textTheme.titleLarge,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 12),
               if ((_model.loading || _schedules.loading) &&
@@ -775,6 +775,44 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   'Sin salidas programadas',
                   'Calcula y guarda un recorrido para programarlo.',
                 ),
+              const SizedBox(height: 4),
+              LayoutBuilder(
+                builder: (context, bounds) => Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    SizedBox(
+                      width: bounds.maxWidth < 360
+                          ? bounds.maxWidth
+                          : (bounds.maxWidth - 8) / 2,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _plan(),
+                        icon: const Icon(Icons.add_circle_outline),
+                        label: const Text('Crear recorrido'),
+                      ),
+                    ),
+                    SizedBox(
+                      width: bounds.maxWidth < 360
+                          ? bounds.maxWidth
+                          : (bounds.maxWidth - 8) / 2,
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            context.pushOnce(AppRoutes.frequentPoints),
+                        icon: const Icon(Icons.bookmarks_outlined),
+                        label: const Text('Puntos frecuentes'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () => context.pushOnce(AppRoutes.visitRequests),
+                  icon: const Icon(Icons.event_available_outlined),
+                  label: const Text('Solicitudes de visita'),
+                ),
+              ),
               if (_model.error case final error?)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
@@ -785,8 +823,6 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   ),
                 ),
               const SizedBox(height: 16),
-              Text('Tus planes', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 12),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -797,7 +833,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                         child: ChoiceChip(
                           label: Text(
                             [
-                              'Programaciones',
+                              'Programados',
                               'Borradores',
                               'Historial',
                               'Guardados',
@@ -816,7 +852,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   const Padding(
                     padding: EdgeInsets.only(bottom: 8),
                     child: Text(
-                      'En esta sesión · se perderán al salir de Mis recorridos.',
+                      'Sin guardar · disponibles durante esta sesión.',
                     ),
                   ),
                 for (var i = 0; i < _model.drafts.length; i++)
@@ -874,4 +910,3 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     ),
   );
 }
-

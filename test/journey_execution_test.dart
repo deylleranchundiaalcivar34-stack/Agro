@@ -172,8 +172,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Continuar: Ruta de prueba'), findsOneWidget);
-      await tester.tap(find.text('Continuar: Ruta de prueba'));
+      expect(find.text('Continuar recorrido'), findsOneWidget);
+      await tester.tap(find.text('Continuar recorrido'));
       await tester.pumpAndSettle();
       expect(find.text('Llegué'), findsOneWidget);
       expect(repo.calls, isEmpty);
