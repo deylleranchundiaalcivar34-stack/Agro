@@ -216,7 +216,7 @@ class _ContactProducerButtonState extends State<ContactProducerButton>
         label: const Text('Abrir conversación'),
       );
     } else if (_canSend) {
-      action = FilledButton.icon(
+      action = OutlinedButton.icon(
         onPressed: _opening ? null : _openForm,
         icon: const Icon(Icons.question_answer_outlined),
         label: const Text('Consultar al productor'),

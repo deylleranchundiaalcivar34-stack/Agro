@@ -2,7 +2,6 @@ import '../../../../core/router/navigation.dart';
 // Detalle del lote y acciones disponibles para su propietario o una cuenta compradora.
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 
@@ -249,7 +248,7 @@ class _DetailState extends State<_Detail> {
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 114),
+                padding: const EdgeInsets.all(16),
                 sliver: SliverList.list(
                   children: [
                     ProductPhotoGallery(
@@ -265,7 +264,7 @@ class _DetailState extends State<_Detail> {
                             )
                           : null,
                     ),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 16),
                     _ProductHeading(
                       product: product,
                       showVisibility: canManage,
@@ -311,7 +310,7 @@ class _DetailState extends State<_Detail> {
                               : null,
                         ),
                     ],
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
                     _ProductFacts(product: product, showQuantity: !canManage),
                     // Las recomendaciones y transiciones respetan la fase del producto.
                     if (product.isOrganic)
@@ -372,17 +371,35 @@ class _DetailState extends State<_Detail> {
             ],
           ),
         ),
-        DirectPurchaseEntry(productId: product.id, product: product),
         if (canReadContact)
-          // Reutiliza el repositorio de contacto si la vista lo recibe del árbol.
-          ContactProducerButton(
-            repository: context.read<ContactRequestsRepository?>(),
-            key: ValueKey((userId, product.id)),
-            account: userId,
-            productId: product.id,
-            product: product,
-            asFooter: true,
-          ),
+          Material(
+            color: AppColors.surface,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DirectPurchaseEntry(
+                      productId: product.id,
+                      product: product,
+                    ),
+                    ContactProducerButton(
+                      repository: context.read<ContactRequestsRepository?>(),
+                      key: ValueKey((userId, product.id)),
+                      account: userId,
+                      productId: product.id,
+                      product: product,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          DirectPurchaseEntry(productId: product.id, product: product),
       ],
     );
   }
@@ -504,9 +521,8 @@ class _ProductHeading extends StatelessWidget {
       const SizedBox(height: 10),
       Text(
         product.name,
-        style: GoogleFonts.plusJakartaSans(
-          fontSize: 28,
-          fontWeight: FontWeight.w800,
+        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+          fontWeight: FontWeight.w700,
           color: AppColors.textPrimary,
         ),
       ),
@@ -526,10 +542,12 @@ class _ProductHeading extends StatelessWidget {
             color: AppColors.primary,
           ),
           const SizedBox(width: 6),
-          Text(
-            product.categoryName,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: AppColors.textSecondary),
+          Expanded(
+            child: Text(
+              product.categoryName,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: AppColors.textSecondary),
+            ),
           ),
         ],
       ),

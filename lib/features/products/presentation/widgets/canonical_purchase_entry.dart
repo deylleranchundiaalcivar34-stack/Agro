@@ -111,7 +111,7 @@ class _CanonicalPurchaseEntryState extends State<CanonicalPurchaseEntry> {
           !canRequestDirectPurchase(product, widget.account)) {
         return const SizedBox.shrink();
       }
-      return OutlinedButton(
+      return FilledButton(
         onPressed: _busy ? null : () => _open(false),
         child: const Text('Solicitar compra'),
       );
