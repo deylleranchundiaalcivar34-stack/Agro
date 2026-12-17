@@ -677,206 +677,230 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     final contactProduct = entry.products
         .where((product) => product.producerId != userId)
         .firstOrNull;
+    final detailPanel = DraggableScrollableController();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
+      showDragHandle: false,
+      enableDrag: false,
       elevation: 0,
       shape: _sheetShape,
       sheetAnimationStyle: _sheetMotion(context),
-      backgroundColor: AppColors.surface,
-      builder: (sheetContext) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.56,
-        minChildSize: 0.35,
-        maxChildSize: 0.9,
-        builder: (context, scrollController) => SafeArea(
-          child: ListView(
-            controller: scrollController,
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-            children: [
-              AgroPanel(
-                color: AppColors.primarySurface,
-                child: Row(
-                  children: [
-                    const CircleAvatar(
-                      backgroundColor: AppColors.surface,
-                      foregroundColor: AppColors.primaryDark,
-                      child: Icon(Icons.agriculture_outlined),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            entry.location.alias,
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w700),
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => SizedBox(
+        height:
+            MediaQuery.sizeOf(sheetContext).height -
+            MediaQuery.paddingOf(sheetContext).top,
+        child: AgroMapPanel(
+          controller: detailPanel,
+          title: entry.location.alias,
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              sliver: SliverList.list(
+                children: [
+                  AgroPanel(
+                    color: AppColors.primarySurface,
+                    child: Row(
+                      children: [
+                        const CircleAvatar(
+                          backgroundColor: AppColors.surface,
+                          foregroundColor: AppColors.primaryDark,
+                          child: Icon(Icons.agriculture_outlined),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.location.alias,
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(entry.location.placeName),
+                              if (_position != null) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  'A ${_distanceKm(point).toStringAsFixed(1).replaceFirst('.', ',')} km de ti',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: AppColors.primaryDark),
+                                ),
+                              ],
+                            ],
                           ),
-                          const SizedBox(height: 4),
-                          Text(entry.location.placeName),
-                          if (_position != null) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'A ${_distanceKm(point).toStringAsFixed(1).replaceFirst('.', ',')} km de ti',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: AppColors.primaryDark),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Cerrar información',
-                      onPressed: () => Navigator.pop(sheetContext),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-              ),
-              if (canInteract) ...[
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: _routeLoading
-                      ? null
-                      : () {
-                          Navigator.pop(sheetContext);
-                          _traceRoute(entry);
-                        },
-                  icon: const Icon(Icons.directions),
-                  label: const Text('Ver ruta y tiempo estimado'),
-                ),
-              ],
-              const SizedBox(height: 20),
-              Text(
-                'Productos disponibles',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              ...entry.products.map(
-                (product) => Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: AgroPanel(
-                    color: AppColors.background,
-                    padding: EdgeInsets.zero,
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                      ),
-                      leading: const Icon(
-                        Icons.eco_outlined,
-                        color: AppColors.primary,
-                      ),
-                      title: Text(product.name),
-                      subtitle: Text(
-                        '${product.categoryName} · ${product.phaseName}',
-                      ),
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            product.priceWithUnit,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          const Icon(Icons.chevron_right, size: 18),
-                        ],
-                      ),
-                      onTap: () {
-                        Navigator.pop(sheetContext);
-                        mapContext.push(
-                          widget.preview
-                              ? AppRoutes.adminPreviewProduct(product.id)
-                              : '${AppRoutes.products}/${product.id}',
-                        );
-                      },
+                        ),
+                        IconButton(
+                          tooltip: 'Cerrar información',
+                          onPressed: () => Navigator.pop(sheetContext),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              if (!widget.preview)
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(sheetContext);
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!mounted) return;
-                      mapContext.push(
-                        AppRoutes.publicProducerProfile.replaceFirst(
-                          ':producerId',
-                          entry.location.producerId,
+                  if (canInteract) ...[
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: _routeLoading
+                          ? null
+                          : () {
+                              Navigator.pop(sheetContext);
+                              _traceRoute(entry);
+                            },
+                      icon: const Icon(Icons.directions),
+                      label: const Text('Ver ruta y tiempo estimado'),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  Text(
+                    'Productos disponibles',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  ...entry.products.map(
+                    (product) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: AgroPanel(
+                        color: AppColors.background,
+                        padding: EdgeInsets.zero,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                          ),
+                          leading: const Icon(
+                            Icons.eco_outlined,
+                            color: AppColors.primary,
+                          ),
+                          title: Text(product.name),
+                          subtitle: Text(
+                            '${product.categoryName} · ${product.phaseName}',
+                          ),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                product.priceWithUnit,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Icon(Icons.chevron_right, size: 18),
+                            ],
+                          ),
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            mapContext.push(
+                              widget.preview
+                                  ? AppRoutes.adminPreviewProduct(product.id)
+                                  : '${AppRoutes.products}/${product.id}',
+                            );
+                          },
                         ),
-                      );
-                    });
-                  },
-                  icon: const Icon(Icons.person_outline),
-                  label: const Text('Ver perfil del productor'),
-                ),
-              if (canInteract && userId != null && contactProduct != null) ...[
-                const SizedBox(height: 12),
-                ContactProducerButton(
-                  account: userId,
-                  productId: contactProduct.id,
-                  product: contactProduct,
-                ),
-              ],
-            ],
-          ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (!widget.preview)
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted) return;
+                          mapContext.push(
+                            AppRoutes.publicProducerProfile.replaceFirst(
+                              ':producerId',
+                              entry.location.producerId,
+                            ),
+                          );
+                        });
+                      },
+                      icon: const Icon(Icons.person_outline),
+                      label: const Text('Ver perfil del productor'),
+                    ),
+                  if (canInteract &&
+                      userId != null &&
+                      contactProduct != null) ...[
+                    const SizedBox(height: 12),
+                    ContactProducerButton(
+                      account: userId,
+                      productId: contactProduct.id,
+                      product: contactProduct,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-    );
+    ).whenComplete(detailPanel.dispose);
   }
 
   void _showProducerCluster(ProducerMapCluster cluster) {
+    final clusterPanel = DraggableScrollableController();
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.surface,
-      showDragHandle: true,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: false,
+      showDragHandle: false,
       elevation: 0,
       shape: _sheetShape,
       sheetAnimationStyle: _sheetMotion(context),
-      builder: (sheetContext) => SafeArea(
-        child: ListView.separated(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-          itemCount: cluster.entries.length + 1,
-          separatorBuilder: (_, _) => const Divider(height: 1),
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  '${cluster.entries.length} productores en esta zona',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              );
-            }
-            final entry = cluster.entries[index - 1];
-            return ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(
-                backgroundColor: AppColors.primarySurface,
-                child: Icon(Icons.agriculture, color: AppColors.primary),
+      builder: (sheetContext) => SizedBox(
+        height:
+            MediaQuery.sizeOf(sheetContext).height -
+            MediaQuery.paddingOf(sheetContext).top,
+        child: AgroMapPanel(
+          controller: clusterPanel,
+          title: 'Productores',
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              sliver: SliverList.separated(
+                itemCount: cluster.entries.length + 1,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        '${cluster.entries.length} productores en esta zona',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    );
+                  }
+                  final entry = cluster.entries[index - 1];
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(
+                      backgroundColor: AppColors.primarySurface,
+                      child: Icon(Icons.agriculture, color: AppColors.primary),
+                    ),
+                    title: Text(entry.location.alias),
+                    subtitle: Text(
+                      '${entry.location.placeName} · ${entry.products.length} '
+                      '${entry.products.length == 1 ? 'producto' : 'productos'}',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _showProducer(entry);
+                      });
+                    },
+                  );
+                },
               ),
-              title: Text(entry.location.alias),
-              subtitle: Text(
-                '${entry.location.placeName} · ${entry.products.length} '
-                '${entry.products.length == 1 ? 'producto' : 'productos'}',
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) _showProducer(entry);
-                });
-              },
-            );
-          },
+            ),
+          ],
         ),
       ),
-    );
+    ).whenComplete(clusterPanel.dispose);
   }
 
   List<Marker> _producerMarkers(
@@ -1017,7 +1041,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       offset: Offset(
         0,
         -_controller.camera.nonRotatedSize.y *
-            (_mapPanel.isAttached ? _mapPanel.size : .22) /
+            (_mapPanel.isAttached ? _mapPanel.size : .28) /
             2,
       ),
     );
@@ -1033,7 +1057,6 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
     final status = _buildLoadStatus();
     return AgroMapPanel(
       controller: _mapPanel,
-      initialExtent: .22,
       title: _routeLoading
           ? 'Calculando ruta…'
           : route != null
@@ -1556,7 +1579,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           animation: _mapPanel,
           builder: (context, _) => Positioned(
             left: 8,
-            bottom: 8 + height * (_mapPanel.isAttached ? _mapPanel.size : .22),
+            bottom: 8 + height * (_mapPanel.isAttached ? _mapPanel.size : .28),
             child: const MapAttribution(),
           ),
         ),
@@ -1566,7 +1589,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
             builder: (context, _) => Positioned(
               right: 16,
               bottom:
-                  16 + height * (_mapPanel.isAttached ? _mapPanel.size : .22),
+                  16 + height * (_mapPanel.isAttached ? _mapPanel.size : .28),
               child: IconButton.filled(
                 tooltip: _locationAllowed
                     ? 'Centrar mi ubicación'

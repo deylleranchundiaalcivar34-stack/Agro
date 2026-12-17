@@ -5,7 +5,7 @@ import 'package:flutter/semantics.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_durations.dart';
 
-/// Tres posiciones: indicador, compacto y 50%; el exceso se desplaza dentro.
+/// Tres posiciones: indicador, compacto y 65%; el exceso se desplaza dentro.
 class AgroMapPanel extends StatelessWidget {
   const AgroMapPanel({
     super.key,
@@ -20,7 +20,7 @@ class AgroMapPanel extends StatelessWidget {
   final List<Widget> slivers;
   final Widget? footer;
   final double initialExtent;
-  static const maximum = .5;
+  static const maximum = .65;
   static double minimum(double height) => (48 / height).clamp(.05, maximum);
 
   @override
@@ -65,6 +65,9 @@ class AgroMapPanel extends StatelessWidget {
         minChildSize: min,
         maxChildSize: maximum,
         snap: true,
+        snapAnimationDuration: MediaQuery.disableAnimationsOf(context)
+            ? const Duration(milliseconds: 1)
+            : const Duration(milliseconds: 220),
         snapSizes: [if (compact > min && compact < maximum) compact],
         builder: (context, scroll) => Material(
           elevation: 0,
@@ -84,6 +87,7 @@ class AgroMapPanel extends StatelessWidget {
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onVerticalDragStart: (details) {
+                      FocusScope.of(context).unfocus();
                       dragStartY = dragLastY = details.globalPosition.dy;
                       dragStartExtent = controller.isAttached
                           ? controller.size
@@ -102,7 +106,7 @@ class AgroMapPanel extends StatelessWidget {
                     onVerticalDragEnd: (details) {
                       if (!controller.isAttached) return;
                       if (details.velocity.pixelsPerSecond.dy.abs() > 250) {
-                        resize(dragStartY > dragLastY);
+                        resize(details.velocity.pixelsPerSecond.dy < 0);
                         return;
                       }
                       final sizes = [min, compact, maximum]
@@ -160,10 +164,10 @@ class AgroMapPanel extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Container(
-                                width: 32,
+                                width: 40,
                                 height: panelBounds.maxHeight.clamp(0, 4),
                                 decoration: BoxDecoration(
-                                  color: AppColors.divider,
+                                  color: AppColors.textHint,
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                               ),
@@ -189,6 +193,8 @@ class AgroMapPanel extends StatelessWidget {
                   Expanded(
                     child: CustomScrollView(
                       controller: scroll,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       slivers: [
                         ...slivers,
                         if (inlineFooter && footer != null)

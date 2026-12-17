@@ -199,7 +199,7 @@ void main() {
       final sheet = tester.widget<DraggableScrollableSheet>(
         find.byType(DraggableScrollableSheet),
       );
-      expect(sheet.maxChildSize, .5);
+      expect(sheet.maxChildSize, .65);
       sheet.controller!.jumpTo(.5);
       await tester.pumpAndSettle();
       if (role == UserRole.producer) {

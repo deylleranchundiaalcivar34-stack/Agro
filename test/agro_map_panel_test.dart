@@ -6,7 +6,7 @@ import 'package:proyecto_agro/features/producer_routes/presentation/widgets/visi
 
 void main() {
   testWidgets(
-    'panel conserva el controlador al minimizar y limita el mapa al 50%',
+    'panel conserva el controlador al minimizar y limita el mapa al 65%',
     (tester) async {
       var saves = 0;
       final controller = DraggableScrollableController();
@@ -55,12 +55,12 @@ void main() {
         find.descendant(of: handle, matching: find.byType(InkWell)),
         findsNothing,
       );
-      await tester.drag(handle, const Offset(0, -200));
+      await tester.drag(handle, const Offset(0, -300));
       await tester.pumpAndSettle();
-      expect(controller.size, closeTo(.5, .001));
+      expect(controller.size, closeTo(.65, .001));
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -220));
       await tester.pumpAndSettle();
-      expect(controller.size, closeTo(.5, .001));
+      expect(controller.size, closeTo(.65, .001));
       await tester.drag(handle, const Offset(0, 600));
       await tester.pumpAndSettle();
       expect(controller.isAttached, isTrue);
@@ -77,18 +77,18 @@ void main() {
       );
       semantics.properties.onIncrease!();
       await tester.pumpAndSettle();
-      expect(controller.size, closeTo(.5, .001));
+      expect(controller.size, closeTo(.65, .001));
       Focus.of(tester.element(handle)).requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
-      expect(controller.size, lessThan(.5));
+      expect(controller.size, lessThan(.65));
       await tester.fling(handle, const Offset(0, -180), 1200);
       await tester.pumpAndSettle();
-      expect(controller.size, closeTo(.5, .001));
+      expect(controller.size, closeTo(.65, .001));
       await tester.drag(find.text('Paradas'), const Offset(0, -900));
       await tester.pumpAndSettle();
-      expect(controller.size, lessThanOrEqualTo(.5));
+      expect(controller.size, lessThanOrEqualTo(.65));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

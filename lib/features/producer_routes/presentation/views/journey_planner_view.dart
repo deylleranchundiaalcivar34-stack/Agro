@@ -199,13 +199,13 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
       );
       if (!mounted || corrected == null) return;
       _model.edit(index, corrected);
-      _resizePanel(.5);
+      _resizePanel(AgroMapPanel.maximum);
       return;
     }
     final stop = await _editStop(JourneyStop(name: '', point: point));
     if (mounted && stop != null) {
       _model.add(stop);
-      _resizePanel(.5);
+      _resizePanel(AgroMapPanel.maximum);
     }
   }
 
@@ -513,7 +513,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     final stop = await _editStop(JourneyStop(name: 'Mi ubicación', point: p));
     if (mounted && stop != null) {
       _model.add(stop);
-      _resizePanel(.5);
+      _resizePanel(AgroMapPanel.maximum);
     }
   }
 
@@ -978,7 +978,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
               ),
               AgroMapPanel(
                 controller: _panel,
-                initialExtent: .36,
+                initialExtent: .28,
                 title: _choosing
                     ? 'Toca el mapa para elegir'
                     : 'Paradas · ${_model.stops.length}/12',
