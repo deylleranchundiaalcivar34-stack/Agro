@@ -14,6 +14,24 @@ class VisitRequestsRepository {
   final SupabaseService _service;
   String? get account => _service.currentUser?.id;
 
+  Future<String?> publicProducerName(String producer) async {
+    final owner = account;
+    if (owner == null) return null;
+    try {
+      final row = await _service.client
+          .from('perfiles_contacto_publicos')
+          .select('nombre_publico')
+          .eq('id_usuario', producer)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 3));
+      if (owner != account) return null;
+      final name = (row?['nombre_publico'] as String?)?.trim();
+      return name == null || name.isEmpty ? null : name;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<dynamic> _rpc(String name, Map<String, dynamic> params) async {
     final owner = account;
     if (owner == null) throw StateError('Inicia sesión.');

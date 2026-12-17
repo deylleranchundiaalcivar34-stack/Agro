@@ -14,7 +14,6 @@ import '../../../../core/constants/app_routes.dart';
 
 import '../../../map/presentation/widgets/map_point_picker.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
-import '../../data/models/journey_schedule.dart';
 import '../../data/models/producer_journey.dart';
 import '../../data/models/visit_request.dart';
 import '../../data/repositories/producer_journeys_repository.dart';
@@ -73,10 +72,21 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
   }
 
   Future<void> respond(VisitRequest r, String action) async {
+    if (model.busy || model.loading) return;
     DateTime? time;
     if (action == 'alternativa') {
       time = await pickVisitTime(context, r.time);
       if (time == null || !mounted) return;
+      if (!time.isAfter(DateTime.now())) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Elige una fecha y hora futuras para proponer la visita.',
+            ),
+          ),
+        );
+        return;
+      }
     } else {
       final confirmed = await showJourneyDialog<bool>(
         context: context,
@@ -112,6 +122,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
   }
 
   Future<void> incorporate(VisitRequest r) async {
+    if (model.busy || model.loading) return;
     final repository = ProducerJourneysRepository();
     ProducerJourney? selected;
     final loaded = await model.run(() async {
@@ -122,8 +133,14 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
       selected = await showJourneyDialog<ProducerJourney>(
         context: context,
         builder: (context) => SimpleDialog(
-          title: const Text('Seleccionar borrador'),
+          title: const Text('Incorporar al recorrido'),
           children: [
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              child: Text(
+                'La visita se añadirá al final y se recalculará la ruta.',
+              ),
+            ),
             if (rows.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(16),
@@ -230,23 +247,6 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
                     value: 'map',
                     child: Text('Ver ubicación'),
                   ),
-                  if (responding) ...[
-                    PopupMenuItem(
-                      value: 'alternativa',
-                      child: Text(
-                        r.state == 'alternativa'
-                            ? 'Proponer otro horario'
-                            : 'Proponer horario',
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'rechazar',
-                      child: Text(
-                        'Rechazar',
-                        style: TextStyle(color: AppColors.error),
-                      ),
-                    ),
-                  ],
                   if (r.canCancel(actor))
                     const PopupMenuItem(
                       value: 'cancelar',
@@ -268,14 +268,16 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
             children: [
               Icon(icon, color: color, size: 20),
               AgroTag(
-                VisitRequest.labels[r.state] ?? r.state,
+                VisitRequest.labels[r.state] ?? 'Estado no disponible',
                 muted: r.state != 'aceptada',
                 multiline: true,
               ),
             ],
           ),
           const SizedBox(height: 8),
-          Text('${EcuadorClock.format(r.time)} · ${r.minutes} min · Ecuador'),
+          Text('${journeyNaturalTime(r.time)} · ${r.minutes} min · Ecuador'),
+          if (r.state == 'pendiente' && r.proposerId == actor)
+            const Text('Esperando respuesta'),
           if (r.state == 'alternativa')
             Text(
               r.proposerId == actor
@@ -285,15 +287,31 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
                   ?.copyWith(color: AppColors.info),
             ),
           if (r.incorporated) const Text('Incorporada al recorrido guardado.'),
+          if (r.state == 'aceptada' && producer && !r.incorporated)
+            const Text('Lista para incorporar a un recorrido.'),
           if (responding)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton(
-                onPressed: enabled ? () => respond(r, 'aceptar') : null,
-                child: Text(
-                  r.state == 'alternativa' ? 'Aceptar horario' : 'Aceptar',
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton(
+                  onPressed: enabled ? () => respond(r, 'aceptar') : null,
+                  child: Text(
+                    r.state == 'alternativa' ? 'Aceptar horario' : 'Aceptar',
+                  ),
                 ),
-              ),
+                OutlinedButton.icon(
+                  onPressed: enabled ? () => respond(r, 'alternativa') : null,
+                  icon: const Icon(Icons.edit_calendar_outlined),
+                  label: const Text('Proponer otro horario'),
+                ),
+                TextButton(
+                  onPressed: enabled ? () => respond(r, 'rechazar') : null,
+                  style: JourneyDesign.destructive,
+                  child: const Text('Rechazar'),
+                ),
+              ],
             ),
           if (r.state == 'aceptada' && producer && !r.incorporated)
             Align(
@@ -301,7 +319,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
               child: FilledButton.icon(
                 onPressed: enabled ? () => incorporate(r) : null,
                 icon: const Icon(Icons.add_road),
-                label: const Text('Incorporar y recalcular'),
+                label: const Text('Incorporar al recorrido'),
               ),
             ),
           const Divider(),

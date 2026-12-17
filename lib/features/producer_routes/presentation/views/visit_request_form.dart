@@ -18,11 +18,16 @@ import '../widgets/visit_duration_selector.dart';
 Future<DateTime?> pickVisitTime(BuildContext context, DateTime initial) async {
   final wall = EcuadorClock.wall(initial),
       today = EcuadorClock.wall(DateTime.now());
+  final lastDate = DateTime(today.year + 2);
   final date = await showDatePicker(
     context: context,
-    initialDate: wall.isBefore(today) ? today : wall,
+    initialDate: wall.isBefore(today)
+        ? today
+        : wall.isAfter(lastDate)
+        ? lastDate
+        : wall,
     firstDate: DateTime(today.year, today.month, today.day),
-    lastDate: DateTime(today.year + 2),
+    lastDate: lastDate,
   );
   if (date == null || !context.mounted) return null;
   final time = await showTimePicker(
@@ -56,6 +61,9 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
       name = TextEditingController(),
       map = MapController();
   final form = GlobalKey<FormState>();
+  late final producerName = model.repository.publicProducerName(
+    widget.journey.producer,
+  );
   LatLng? selected;
   DateTime time = DateTime.now().add(const Duration(hours: 1));
   int minutes = 15;
@@ -122,9 +130,12 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'Para ${widget.journey.producer}',
-                          style: Theme.of(context).textTheme.titleMedium,
+                        FutureBuilder<String?>(
+                          future: producerName,
+                          builder: (context, snapshot) => Text(
+                            'Para ${snapshot.data ?? 'Productor'}',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
                         ),
                         const SizedBox(height: 8),
                         const Text(

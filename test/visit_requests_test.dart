@@ -59,6 +59,9 @@ Map<String, dynamic> row({
 };
 
 class Repo extends VisitRequestsRepository {
+  String? publicName = 'Productora pública';
+  @override
+  Future<String?> publicProducerName(String producer) async => publicName;
   String actor = 'producer';
   final events = StreamController<void>.broadcast();
   int reads = 0, operations = 0;
@@ -117,6 +120,61 @@ class Repo extends VisitRequestsRepository {
 
 void main() {
   testWidgets(
+    'solicitar visita muestra nombre público o rol, nunca identificador',
+    (tester) async {
+      for (final publicName in <String?>['Productora pública', null]) {
+        final repo = Repo()..publicName = publicName;
+        final journey = SharedJourney({
+          ...Map<String, dynamic>.from(
+            (publicData()['recorridos'] as List).first,
+          ),
+          'productor': requestId,
+        });
+        await tester.pumpWidget(
+          MaterialApp(
+            home: VisitRequestForm(
+              journey: journey,
+              repository: repo,
+              showTiles: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Para ${publicName ?? 'Productor'}'), findsOneWidget);
+        expect(find.textContaining(requestId), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        await repo.events.close();
+      }
+    },
+  );
+  test('nombre público consulta solo el campo público y descarta cambios de sesión', () async {
+    late _PublicService service;
+    var logout = false;
+    final client = SupabaseClient(
+      'https://example.supabase.co',
+      'public',
+      httpClient: MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, endsWith('/perfiles_contacto_publicos'));
+        expect(request.url.queryParameters['select'], 'nombre_publico');
+        expect(request.url.queryParameters['id_usuario'], 'eq.$requestId');
+        if (logout) service.owner = null;
+        return http.Response(
+          jsonEncode({'nombre_publico': 'Nombre público'}),
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    service = _PublicService(client);
+    final repo = VisitRequestsRepository(service: service);
+    expect(await repo.publicProducerName(requestId), 'Nombre público');
+    logout = true;
+    expect(await repo.publicProducerName(requestId), isNull);
+    await client.dispose();
+  });
+  testWidgets(
     'contraparte pública y horario alternativo se responden con confirmación para ambos roles',
     (tester) async {
       for (final actor in ['producer', 'buyer']) {
@@ -146,12 +204,9 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Horario alternativo'), findsOneWidget);
-        await tester.tap(find.byTooltip('Opciones de visita Tienda de prueba'));
-        await tester.pumpAndSettle();
         expect(find.text('Proponer otro horario'), findsOneWidget);
         expect(find.text('Rechazar'), findsOneWidget);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
+        expect(find.text(requestId), findsNothing);
         await tester.tap(find.text('Aceptar horario'));
         await tester.pumpAndSettle();
         expect(repo.operations, 0);
