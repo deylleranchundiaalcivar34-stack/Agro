@@ -1,5 +1,14 @@
 # Pruebas simultáneas de Recorridos — 16/12/2026
 
+## Cierre del pendiente FCM (segunda sesión, 22:17)
+- Reutilizada la APK instalada; sin compilaciones, cambios de código ni cambios administrativos en Supabase.
+- Ambos Android conectados. Notificaciones inicialmente deshabilitadas por la limpieza anterior; habilitadas desde Ajustes nativos y aplicación abierta en ambos para reanudar registro. Se dejan habilitadas para uso/pruebas de FCM.
+- Comprador enviado a Inicio Android (AGRO+ en segundo plano, sin force-stop). Productor canceló desde la app la solicitud autorizada QA_VISITA_20261216. El diálogo advierte retirada del plan guardado; historial de ejecuciones conservado.
+- Recepción productor→comprador CONFIRMADA: dumpsys notification muestra NotificationRecord de com.agro.app.proyecto_agro, tag visit_request:f287d5d1-623b-4f23-b3a9-cd02d98f31f2, canal fcm_fallback_notification_channel, importance=3. Bandeja Android muestra Solicitud de visita comercial, ahora. Captura fcm_comprador_segundo_plano.png en el directorio de evidencias local.
+- Comprador→productor ya tenía recepción Android confirmada en la primera sesión; no se generó otra solicitud redundante para repetir ese sentido. El pendiente específico de recepción inversa queda cerrado para cancelación de visita con app en segundo plano.
+- No se reprodujo fallo FCM con permisos habilitados. No atribuir el resultado anterior a una causa adicional sin evidencia; permiso deshabilitado sí impide mostrar notificaciones. No se comprobaron force-stop, Doze prolongado ni todos los tipos de respuesta.
+- Context Budget: medición nativa disponible mediante /status; sin estimaciones ni auditoría de instalación. Sin subagentes ni push; cambios locales ajenos conservados.
+
 ## Estado final (prevalece sobre los pendientes de la bitácora)
 - Misma APK final instalada y verificada por SHA256 en ambos Android; dos compilaciones totales, la segunda motivada por el fallo de contraste observado físicamente. Sin push ni ramas nuevas; cambios locales ajenos conservados.
 - Corregidos contraste de chips, próxima visita cuando todas terminaron, refresco de listas cortas/vacías y mensaje vacío incorrecto durante errores. Dos ajustes SQL aprobados expresamente corrigen incorporación y guardado de visitas por precisión de coordenadas.
