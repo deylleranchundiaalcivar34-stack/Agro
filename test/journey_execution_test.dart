@@ -11,6 +11,7 @@ import 'package:proyecto_agro/features/producer_routes/presentation/views/journe
 import 'package:proyecto_agro/features/producer_routes/presentation/views/producer_routes_view.dart';
 import 'package:proyecto_agro/features/producer_routes/data/models/producer_journey.dart';
 import 'package:proyecto_agro/features/producer_routes/data/repositories/producer_journeys_repository.dart';
+import 'package:proyecto_agro/features/map/presentation/widgets/agro_map_panel.dart';
 
 final startTime = DateTime.utc(2027, 1, 5, 13);
 Map<String, dynamic> fixture({
@@ -128,6 +129,41 @@ class _Journeys extends ProducerJourneysRepository {
 }
 
 void main() {
+  testWidgets('el panel activo permite arrastre continuo hasta el máximo', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final model = JourneyExecutionViewModel(_Repo());
+    await model.load();
+    await tester.pumpWidget(
+      MaterialApp(home: JourneyExecutionView(model: model, showTiles: false)),
+    );
+    await tester.pumpAndSettle();
+    final panel = tester.widget<AgroMapPanel>(find.byType(AgroMapPanel));
+    expect(
+      tester
+          .widget<DraggableScrollableSheet>(
+            find.byType(DraggableScrollableSheet),
+          )
+          .maxChildSize,
+      .65,
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('agro-map-panel-handle'))),
+    );
+    for (var i = 0; i < 25; i++) {
+      await gesture.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(panel.controller.size, closeTo(.65, .001));
+    await tester.pumpWidget(const SizedBox());
+    model.dispose();
+  });
   testWidgets(
     'todas las paradas resueltas dejan únicamente Finalizar como acción principal',
     (tester) async {

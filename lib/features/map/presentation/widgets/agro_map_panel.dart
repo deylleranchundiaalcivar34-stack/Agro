@@ -32,6 +32,8 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
   double _contentHeight = double.infinity;
   double? _pendingHeight;
   double _availableHeight = 1, _headerHeight = 64;
+  // La medición del contenido puede reconstruir el panel durante el gesto.
+  double _dragStartY = 0, _dragLastY = 0, _dragStartExtent = 0;
   DraggableScrollableController get controller => widget.controller;
   String get title => widget.title;
   List<Widget> get slivers => widget.slivers;
@@ -84,7 +86,6 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
         maximum,
       );
       final compact = (224 / bounds.maxHeight).clamp(min, maxExtent);
-      double dragStartY = 0, dragLastY = 0, dragStartExtent = 0;
       void resize(bool expand) {
         if (!controller.isAttached) return;
         FocusScope.of(context).unfocus();
@@ -138,17 +139,17 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
                     behavior: HitTestBehavior.opaque,
                     onVerticalDragStart: (details) {
                       FocusScope.of(context).unfocus();
-                      dragStartY = dragLastY = details.globalPosition.dy;
-                      dragStartExtent = controller.isAttached
+                      _dragStartY = _dragLastY = details.globalPosition.dy;
+                      _dragStartExtent = controller.isAttached
                           ? controller.size
                           : compact;
                     },
                     onVerticalDragUpdate: (d) {
-                      dragLastY = d.globalPosition.dy;
+                      _dragLastY = d.globalPosition.dy;
                       if (controller.isAttached) {
                         controller.jumpTo(
-                          (dragStartExtent +
-                                  (dragStartY - dragLastY) / bounds.maxHeight)
+                          (_dragStartExtent +
+                                  (_dragStartY - _dragLastY) / bounds.maxHeight)
                               .clamp(min, maxExtent),
                         );
                       }
@@ -159,7 +160,7 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
                         resize(details.velocity.pixelsPerSecond.dy < 0);
                         return;
                       }
-                      final sizes = [min, compact, maximum]
+                      final sizes = [min, compact, maxExtent]
                         ..sort(
                           (a, b) => (a - controller.size).abs().compareTo(
                             (b - controller.size).abs(),
