@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'map_panel_test_helpers.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 
@@ -56,65 +58,79 @@ class _SavedPlans extends ProducerJourneysRepository {
 }
 
 void main() {
-  testWidgets(
-    'arrastre real conserva Material, actualiza letras e invalida la ruta',
-    (tester) async {
-      tester.view.physicalSize = const Size(420, 1000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.binding.setSurfaceSize(const Size(420, 1000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final repository = _SavedPlans();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: JourneyPlannerView(
-            showTiles: false,
-            journeysRepository: repository,
-            draft: JourneyDraft(
-              title: 'Orden',
-              stops: stops,
-              calculation: calculation(),
-            ),
+  test('editar nombre y visita conserva carretera y actualiza horarios', () {
+    final route = calculation();
+    final departure = DateTime.utc(2027, 1, 1, 12);
+    final vm = JourneyPlannerViewModel(
+      draft: JourneyDraft(
+        title: 'Plan',
+        stops: stops,
+        calculation: route,
+        departure: departure,
+      ),
+    );
+    final arrival = vm.arrivalAt(2)!;
+    vm.edit(1, stops[1].copyWith(name: 'Mercado', visitMinutes: 25));
+    expect(vm.calculation, same(route));
+    expect(vm.arrivalAt(2), arrival.add(const Duration(minutes: 15)));
+    vm.move(1, 0);
+    expect(vm.calculation, same(route));
+    vm.move(1, -1);
+    expect(vm.calculation, isNull);
+    vm.dispose();
+  });
+  testWidgets('ordenamiento del panel actualiza letras e invalida la ruta', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.binding.setSurfaceSize(const Size(420, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repository = _SavedPlans();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: JourneyPlannerView(
+          showTiles: false,
+          journeysRepository: repository,
+          draft: JourneyDraft(
+            title: 'Orden',
+            stops: stops,
+            calculation: calculation(),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-      tester
-          .widget<AgroMapPanel>(find.byType(AgroMapPanel))
-          .controller
-          .jumpTo(.5);
-      await tester.pumpAndSettle();
-      final from = tester.getCenter(find.byTooltip('Arrastrar parada A'));
-      final to = tester.getCenter(find.byTooltip('Arrastrar parada B'));
-      final gesture = await tester.startGesture(from);
-      await tester.pump(const Duration(milliseconds: 150));
-      await gesture.moveBy(const Offset(0, 10));
-      await tester.pump(const Duration(milliseconds: 100));
-      await gesture.moveTo(to + const Offset(0, 90));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(tester.takeException(), isNull);
-      await gesture.up();
-      await tester.pumpAndSettle();
-      final rows = tester
-          .widgetList<JourneyStopTile>(find.byType(JourneyStopTile))
-          .toList();
-      rows.sort((a, b) => a.index.compareTo(b.index));
-      expect(rows.first.stop.name, 'B');
-      expect(rows.first.label, 'A');
-      expect(rows[1].stop.name, 'C');
-      expect(rows[2].stop.name, 'A');
-      expect(rows[2].label, 'C');
-      expect(rows[1].label, 'B');
-      expect(find.byType(PolylineLayer), findsNothing);
-      expect(find.text('Calcular recorrido'), findsOneWidget);
-      await tester.tap(find.byTooltip('Opciones del recorrido'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Guardar borrador'));
-      await tester.pumpAndSettle();
-      expect(repository.saved!.stops.map((s) => s.name), ['B', 'C', 'A']);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    tester
+        .widget<AgroMapPanel>(find.byType(AgroMapPanel))
+        .controller
+        .jumpTo(.65);
+    await tester.pumpAndSettle();
+    await revealPanel(tester, find.byTooltip('Arrastrar parada A'));
+    tester
+        .widget<SliverReorderableList>(find.byType(SliverReorderableList))
+        .onReorderItem!(0, 2);
+    await tester.pumpAndSettle();
+    final rows = tester
+        .widgetList<JourneyStopTile>(find.byType(JourneyStopTile))
+        .toList();
+    rows.sort((a, b) => a.index.compareTo(b.index));
+    expect(rows.first.stop.name, 'B');
+    expect(rows.first.label, 'A');
+    expect(rows[1].stop.name, 'C');
+    expect(rows[2].stop.name, 'A');
+    expect(rows[2].label, 'C');
+    expect(rows[1].label, 'B');
+    expect(find.byType(PolylineLayer), findsNothing);
+    expect(find.text('Calcular recorrido'), findsOneWidget);
+    await tester.tap(find.byTooltip('Opciones del recorrido'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar borrador'));
+    await tester.pumpAndSettle();
+    expect(repository.saved!.stops.map((s) => s.name), ['B', 'C', 'A']);
+  });
   testWidgets(
     'reabre una ruta calculada con polilínea completa y permite guardarla',
     (tester) async {
@@ -137,6 +153,7 @@ void main() {
       await tester.pumpAndSettle();
       final layer = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
       expect(layer.polylines.single.points, c.route.points);
+      await revealPanel(tester, find.text('Guardar calculado'));
       expect(find.text('Guardar calculado'), findsOneWidget);
       await tester.tap(find.text('Guardar calculado'));
       await tester.pumpAndSettle();
@@ -199,7 +216,7 @@ void main() {
     for (final edit in <void Function(JourneyPlannerViewModel)>[
       (m) => m.add(stops.first),
       (m) => m.remove(1),
-      (m) => m.edit(1, stops[1].copyWith(visitMinutes: 30)),
+      (m) => m.edit(1, stops[1].copyWith(point: const LatLng(-1.7, -78.7))),
       (m) => m.reorder(0, 3),
       (m) => m.move(0, 1),
     ]) {

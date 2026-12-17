@@ -341,8 +341,8 @@ void main() {
         const MaterialApp(home: JourneyPlannerView(showTiles: false)),
       );
       await tester.pumpAndSettle();
-      await revealPanel(tester, find.text('Añadir parada'));
-      await tester.tap(find.text('Añadir parada'));
+      await revealPanel(tester, find.text('Elegir origen'));
+      await tester.tap(find.text('Elegir origen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Seleccionar en el mapa'));
       await tester.pumpAndSettle();

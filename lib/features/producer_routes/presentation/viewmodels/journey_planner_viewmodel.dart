@@ -114,7 +114,7 @@ class JourneyPlannerViewModel extends ChangeNotifier {
   bool get canAdd => _stops.length < maxStops;
   bool get canKeep => title.trim().isNotEmpty && _stops.length >= 2;
   bool add(JourneyStop stop) {
-    if (!canAdd) return false;
+    if (!canAdd || saving) return false;
     _invalidate();
     _stops.add(stop);
     notifyListeners();
@@ -122,18 +122,22 @@ class JourneyPlannerViewModel extends ChangeNotifier {
   }
 
   void edit(int index, JourneyStop stop) {
-    _invalidate();
+    if (saving) return;
+    // Nombre y permanencia cambian horarios, no la geometría de carretera.
+    if (_stops[index].point != stop.point) _invalidate();
     _stops[index] = stop;
     notifyListeners();
   }
 
   void remove(int index) {
+    if (saving) return;
     _invalidate();
     _stops.removeAt(index);
     notifyListeners();
   }
 
   void reorder(int oldIndex, int newIndex) {
+    if (saving) return;
     if (newIndex > oldIndex) newIndex--;
     if (oldIndex == newIndex) return;
     _invalidate();
@@ -143,6 +147,7 @@ class JourneyPlannerViewModel extends ChangeNotifier {
   }
 
   void move(int index, int delta) {
+    if (saving || delta == 0) return;
     final target = index + delta;
     if (target < 0 || target >= _stops.length) return;
     _invalidate();

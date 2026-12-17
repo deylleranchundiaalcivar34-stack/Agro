@@ -334,7 +334,11 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
       builder: (c) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const ListTile(title: Text('Añadir parada')),
+          ListTile(
+            title: Text(
+              _model.stops.isEmpty ? 'Seleccionar origen' : 'Añadir parada',
+            ),
+          ),
           for (final option in [
             ('frequent', Icons.bookmark_outline, 'Punto frecuente'),
             ('map', Icons.add_location_alt_outlined, 'Seleccionar en el mapa'),
@@ -767,7 +771,9 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                     _reading
                         ? 'Cargando…'
                         : _model.canAdd
-                        ? 'Añadir parada'
+                        ? (_model.stops.isEmpty
+                              ? 'Elegir origen'
+                              : 'Añadir parada')
                         : '12 puntos',
                   ),
                 ),
