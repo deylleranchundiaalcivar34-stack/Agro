@@ -1,5 +1,14 @@
 # Pruebas simultáneas de Recorridos — 16/12/2026
 
+## Caducidad física y reconexión (22:20–22:28)
+- APK actual reutilizada, sin código, compilaciones ni cambios administrativos Supabase. Solo operaciones QA desde la app.
+- Nueva ejecución de Ruta 1 iniciada para este caso; únicamente parada B autorizada como QA_CADUCIDAD y ubicación autorizada explícitamente. Comprador mostró tractor azul y actualización 22:23:45.
+- Productor sin Wi-Fi, datos móviles ya desactivados (0). Se esperó más de 40 segundos sin tocar ni refrescar comprador. Tractor desaparecido y texto Ubicación no vigente; parada comercial permanece. Evidencias expiry_before.png y expiry_after.png.
+- Comprador también desconectado brevemente (datos móviles 0), luego Wi-Fi restaurado; productor permanecía sin red. Tras esperar 25 segundos siguió sin tractor y con ubicación caducada: expiry_reconnected_stale.png. Ningún refresco manual.
+- Restaurado Wi-Fi del productor: después de 25 segundos comprador volvió a mostrar tractor con actualización NUEVA 22:26:57: expiry_recovered_fresh.png. No reapareció el timestamp viejo como ubicación vigente.
+- No se reprodujo error; no se cambió la vigencia. El código programa expiración local y consulta periódica: esta observación física no aísla cuál provocó el primer repintado ni mide el instante exacto de vencimiento.
+- Limpieza: Wi-Fi habilitado de nuevo en ambos; autorización comercial retirada desde Dejar de compartir y cancelación de la ejecución QA confirmada. Sin pruebas ajenas, subagentes ni push.
+
 ## Cierre del pendiente FCM (segunda sesión, 22:17)
 - Reutilizada la APK instalada; sin compilaciones, cambios de código ni cambios administrativos en Supabase.
 - Ambos Android conectados. Notificaciones inicialmente deshabilitadas por la limpieza anterior; habilitadas desde Ajustes nativos y aplicación abierta en ambos para reanudar registro. Se dejan habilitadas para uso/pruebas de FCM.
