@@ -465,14 +465,19 @@ void main() {
     expect(gps.offRoute, isTrue);
     expect(routes.calls, 0);
     routes.pending = Completer<JourneyCalculation>();
+    final savedPoints = execution.plan.stops.map((stop) => stop.point).toList();
     final result = gps.recalculate();
     await gps.recalculate();
     expect(routes.calls, 1);
     expect(routes.last!.length, 2);
+    expect(routes.last!.first, gps.position,
+      reason: 'El acceso temporal parte del GPS, no del origen guardado');
     expect(routes.last!.last, execution.plan.stops[1].point);
     routes.pending!.complete(routes.answer());
     await result;
     expect(gps.alternative, isNotNull);
+    expect(execution.plan.stops.map((stop) => stop.point).toList(), savedPoints,
+      reason: 'El GPS y el recálculo no desplazan las paradas guardadas');
     expect(execution.plan.calculation!.route.distanceMeters, 2000);
     expect(execution.resolved, 1);
     expect(gps.offRoute, isFalse);
