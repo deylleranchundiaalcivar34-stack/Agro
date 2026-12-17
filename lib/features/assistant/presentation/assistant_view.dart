@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:geolocator/geolocator.dart';
@@ -9,7 +11,9 @@ import '../../../core/constants/app_colors.dart';
 import '../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../producer_routes/data/repositories/journey_location_source.dart';
 import '../data/assistant_service.dart';
+import '../data/assistant_audio.dart';
 import 'assistant_viewmodel.dart';
+import 'assistant_voice_controller.dart';
 
 class AssistantView extends StatelessWidget {
   const AssistantView({super.key});
@@ -29,7 +33,7 @@ class AssistantView extends StatelessWidget {
         ),
       );
     }
-    return _Conversation(
+    return AssistantConversation(
       key: ValueKey((owner, auth.selectedRole)),
       owner: owner,
       role: auth.selectedRole.value,
@@ -37,66 +41,133 @@ class AssistantView extends StatelessWidget {
   }
 }
 
-class _Conversation extends StatefulWidget {
-  const _Conversation({super.key, required this.owner, required this.role});
+class AssistantConversation extends StatefulWidget {
+  const AssistantConversation({
+    super.key,
+    required this.owner,
+    required this.role,
+    this.service,
+    this.audio,
+  });
   final String owner, role;
+  final AssistantService? service;
+  final AssistantAudio? audio;
   @override
-  State<_Conversation> createState() => _ConversationState();
+  State<AssistantConversation> createState() => _AssistantConversationState();
 }
 
-class _ConversationState extends State<_Conversation> {
+class _AssistantConversationState extends State<AssistantConversation>
+    with WidgetsBindingObserver {
   late final model = AssistantViewModel(
-    AssistantService(),
+    widget.service ?? AssistantService(),
     owner: widget.owner,
     role: widget.role,
   );
   final input = TextEditingController();
-  bool zone = false, locating = false;
+  late final voice = AssistantVoiceController(
+    widget.audio ?? DeviceAssistantAudio(),
+  );
+  bool zone = false, locating = false, sending = false;
   String? locationNote;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == false) unawaited(voice.interrupt());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // La ventana de permiso puede estar inactiva mientras se inicia el dictado.
+    if (state != AppLifecycleState.resumed &&
+        !(state == AppLifecycleState.inactive && voice.preparing)) {
+      unawaited(voice.interrupt());
+    }
+  }
+
+  Future<void> dictate() async {
+    if (voice.listening) {
+      await voice.finishDictation();
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final prefix = input.text.trimRight();
+    await voice.dictate((words) {
+      if (!mounted) return;
+      final text = [prefix, words].where((part) => part.isNotEmpty).join(' ');
+      var end = text.length.clamp(0, 1200);
+      if (end < text.length &&
+          end > 0 &&
+          text.codeUnitAt(end - 1) >= 0xD800 &&
+          text.codeUnitAt(end - 1) <= 0xDBFF) {
+        end--;
+      }
+      input.value = TextEditingValue(
+        text: text.substring(0, end),
+        selection: TextSelection.collapsed(offset: end),
+      );
+    });
+  }
+
   Future<void> send([String? suggestion]) async {
-    if (model.busy || locating) return;
+    if (model.busy || sending || locating) return;
     final question = suggestion ?? input.text;
     if (question.trim().isEmpty) return;
-    Map<String, double>? position;
-    if (zone) {
-      setState(() {
-        locating = true;
-        locationNote = null;
-      });
-      try {
-        if (await JourneyLocationSource().access(request: true) ==
-            JourneyGpsAccess.allowed) {
-          final gps = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.low,
-              timeLimit: Duration(seconds: 10),
-            ),
-          );
-          if (DeviceFeatures.instance.isEnabled(DeviceFeature.location)) {
-            position = {
-              'lat': (gps.latitude * 100).round() / 100,
-              'lon': (gps.longitude * 100).round() / 100,
-            };
+    setState(() => sending = true);
+    try {
+      await voice.interrupt();
+      if (!mounted) return;
+      Map<String, double>? position;
+      if (zone) {
+        setState(() {
+          locating = true;
+          locationNote = null;
+        });
+        try {
+          if (await JourneyLocationSource().access(request: true) ==
+              JourneyGpsAccess.allowed) {
+            final gps = await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.low,
+                timeLimit: Duration(seconds: 10),
+              ),
+            );
+            if (DeviceFeatures.instance.isEnabled(DeviceFeature.location)) {
+              position = {
+                'lat': (gps.latitude * 100).round() / 100,
+                'lon': (gps.longitude * 100).round() / 100,
+              };
+            }
           }
+        } catch (_) {
+          /* La consulta puede continuar sin GPS. */
         }
-      } catch (_) {
-        /* La consulta puede continuar sin GPS. */
+        if (!mounted) return;
+        setState(() {
+          locating = false;
+          locationNote = position == null
+              ? 'Ubicación no disponible. Consulta sin zona.'
+              : 'Zona aproximada compartida solo para esta consulta.';
+        });
       }
       if (!mounted) return;
-      setState(() {
-        locating = false;
-        locationNote = position == null
-            ? 'Ubicación no disponible. Consulta sin zona.'
-            : 'Zona aproximada compartida solo para esta consulta.';
-      });
+      await model.send(question, zone: position);
+      if (mounted && model.error == null) input.clear();
+    } finally {
+      if (mounted) setState(() => sending = false);
     }
-    if (!mounted) return;
-    await model.send(question, zone: position);
-    if (mounted && model.error == null) input.clear();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    voice.dispose();
     input.dispose();
     model.dispose();
     super.dispose();
@@ -104,16 +175,42 @@ class _ConversationState extends State<_Conversation> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: model,
+    listenable: Listenable.merge([model, voice]),
     builder: (context, _) {
-      final busy = model.busy || locating;
+      final busy = model.busy || locating || sending;
+      final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
       return Scaffold(
         appBar: AgroPageAppBar(
           title: 'Asistente AGRO+',
           actions: [
             IconButton(
+              tooltip: 'Privacidad de la conversación',
+              icon: const Icon(Icons.info_outline),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Tu conversación'),
+                  content: const Text(
+                    'Al enviar, Gemini recibe tu consulta y un resumen limitado de tus datos autorizados. La conversación es temporal y no modifica registros.\n\nEl dictado y la lectura usan los servicios de voz del dispositivo, que pueden procesar audio o texto en línea. Revisa el dictado antes de enviarlo. El micrófono solo se activa cuando lo solicitas.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Entendido'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            IconButton(
               tooltip: 'Borrar conversación temporal',
-              onPressed: busy ? null : model.clear,
+              onPressed: busy
+                  ? null
+                  : () {
+                      unawaited(voice.interrupt());
+                      input.clear();
+                      model.clear();
+                    },
               icon: const Icon(Icons.delete_outline),
             ),
           ],
@@ -121,13 +218,14 @@ class _ConversationState extends State<_Conversation> {
         body: SafeArea(
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Text(
-                  '${widget.role == 'producer' ? 'Productor' : 'Comprador'} · Al enviar, Gemini recibe tu consulta y un resumen limitado de tus datos autorizados. Conversación temporal; no modifica registros.',
-                  style: Theme.of(context).textTheme.bodySmall,
+              if (!keyboardVisible)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Text(
+                    '${widget.role == 'producer' ? 'Productor' : 'Comprador'} · Conversación temporal\nSolo lectura de datos autorizados.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
-              ),
               Expanded(
                 child: model.messages.isEmpty
                     ? SingleChildScrollView(
@@ -188,6 +286,25 @@ class _ConversationState extends State<_Conversation> {
                                   ),
                                   const SizedBox(height: 8),
                                   SelectableText(message.text),
+                                  if (!message.user)
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: TextButton.icon(
+                                        onPressed: busy
+                                            ? null
+                                            : () => voice.read(message.text),
+                                        icon: Icon(
+                                          voice.speakingText == message.text
+                                              ? Icons.stop_rounded
+                                              : Icons.volume_up_outlined,
+                                        ),
+                                        label: Text(
+                                          voice.speakingText == message.text
+                                              ? 'Detener lectura'
+                                              : 'Escuchar respuesta',
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -211,18 +328,52 @@ class _ConversationState extends State<_Conversation> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
-              SwitchListTile.adaptive(
-                dense: true,
-                title: const Text('Usar mi zona aproximada'),
-                subtitle: const Text('Opcional · Se consulta al enviar'),
-                value: zone,
-                onChanged: busy
-                    ? null
-                    : (value) => setState(() {
-                        zone = value;
-                        locationNote = null;
-                      }),
-              ),
+              if (voice.note != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      voice.note!,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+              if (voice.permissionDenied)
+                TextButton.icon(
+                  onPressed: () async {
+                    var opened = false;
+                    try {
+                      opened = await Geolocator.openAppSettings();
+                    } catch (_) {
+                      /* Fallback a los ajustes del sistema. */
+                    }
+                    if (!opened && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Abre los permisos de AGRO+ desde los ajustes del dispositivo.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.settings_outlined),
+                  label: const Text('Abrir ajustes'),
+                ),
+              if (!keyboardVisible)
+                SwitchListTile.adaptive(
+                  dense: true,
+                  title: const Text('Usar mi zona aproximada'),
+                  subtitle: const Text('Opcional · Se consulta al enviar'),
+                  value: zone,
+                  onChanged: busy
+                      ? null
+                      : (value) => setState(() {
+                          zone = value;
+                          locationNote = null;
+                        }),
+                ),
               if (busy)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -238,7 +389,8 @@ class _ConversationState extends State<_Conversation> {
                     Expanded(
                       child: TextField(
                         controller: input,
-                        enabled: !busy,
+                        enabled: !busy && !voice.listening && !voice.preparing,
+                        onChanged: (_) => voice.textEdited(),
                         minLines: 1,
                         maxLines: 3,
                         maxLength: 1200,
@@ -251,9 +403,31 @@ class _ConversationState extends State<_Conversation> {
                       ),
                     ),
                     const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: voice.preparing
+                          ? 'Cancelar inicio del dictado'
+                          : voice.listening
+                          ? 'Detener dictado'
+                          : 'Dictar en español',
+                      onPressed: busy
+                          ? null
+                          : voice.preparing
+                          ? () => voice.interrupt()
+                          : dictate,
+                      color: voice.listening
+                          ? AppColors.error
+                          : AppColors.primary,
+                      icon: Icon(
+                        voice.listening || voice.preparing
+                            ? Icons.stop_circle_outlined
+                            : Icons.mic_none_rounded,
+                      ),
+                    ),
                     IconButton.filled(
                       tooltip: 'Enviar consulta',
-                      onPressed: busy ? null : send,
+                      onPressed: busy || voice.listening || voice.preparing
+                          ? null
+                          : send,
                       icon: const Icon(Icons.arrow_upward),
                     ),
                   ],

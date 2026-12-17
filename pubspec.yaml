@@ -31,6 +31,9 @@ dependencies:
 
   google_fonts: ^6.2.1
   url_launcher: ^6.3.3
+  speech_to_text: ^7.5.0
+  flutter_tts: ^4.2.5
+  audio_session: ^0.2.4
 
   geolocator: ^13.0.2
   flutter_map: ^7.0.2
