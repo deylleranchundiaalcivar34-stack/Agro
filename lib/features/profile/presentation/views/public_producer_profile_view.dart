@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_brand_loading.dart';
 import '../../../../core/router/navigation.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -92,7 +93,9 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView> {
     body: SafeArea(
       top: false,
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: AgroBrandLoading('Cargando productor…', compact: true),
+            )
           : _error != null
           ? _ErrorState(message: _error!, onRetry: _load)
           : _location == null

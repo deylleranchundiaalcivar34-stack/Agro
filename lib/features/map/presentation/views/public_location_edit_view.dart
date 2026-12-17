@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_brand_loading.dart';
 import '../../../producer_routes/presentation/widgets/journey_design.dart';
 
 import 'package:flutter/material.dart';
@@ -264,10 +265,12 @@ class _PublicLocationEditViewState extends State<PublicLocationEditView> {
   Widget build(BuildContext context) => JourneyDesign(builder: _buildContent);
 
   Widget _buildContent(BuildContext context) => ProfileSubpage(
-    neutral: true,
+    neutral: false,
     title: 'Mi ubicación comercial',
     child: _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const Center(
+            child: AgroBrandLoading('Cargando ubicación…', compact: true),
+          )
         : Column(
             children: [
               Expanded(

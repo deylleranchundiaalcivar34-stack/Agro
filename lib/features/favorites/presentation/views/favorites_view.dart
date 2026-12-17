@@ -1,3 +1,5 @@
+import '../../../../core/widgets/agro_brand_loading.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -27,7 +29,7 @@ class FavoritesView extends StatelessWidget {
       builder: (context, state, _) {
         if (state.isLoading && state.favorites.isEmpty) {
           return const Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
+            child: AgroBrandLoading('Cargando favoritos…', compact: true),
           );
         }
         final active = state.favorites

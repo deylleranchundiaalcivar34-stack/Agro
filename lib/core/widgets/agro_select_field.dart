@@ -110,15 +110,22 @@ class _AgroSelectFieldState<T> extends FormFieldState<T> {
           isFocused: _focused && widget.enabled,
           decoration: widget.decoration.copyWith(
             enabled: widget.enabled || widget.readOnly,
+            filled: true,
+            fillColor: widget.readOnly
+                ? AppColors.surfaceVariant
+                : widget.decoration.fillColor,
             errorText: errorText,
             suffixIcon: widget.readOnly
-                ? const Icon(Icons.lock_outline, size: 18)
+                ? const Icon(
+                    Icons.lock_outline,
+                    size: 18,
+                    color: AppColors.textSecondary,
+                  )
                 : const Icon(Icons.expand_more_rounded),
           ),
           child: Text(
             label ?? '',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+            softWrap: true,
             style: theme.textTheme.bodyLarge?.copyWith(
               color: !widget.enabled && !widget.readOnly
                   ? theme.disabledColor

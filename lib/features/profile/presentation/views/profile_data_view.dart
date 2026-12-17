@@ -423,6 +423,13 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
                             readOnly: true,
                             decoration: const InputDecoration(
                               labelText: 'Correo electrónico',
+                              filled: true,
+                              fillColor: AppColors.surfaceVariant,
+                              suffixIcon: Icon(
+                                Icons.lock_outline,
+                                size: 18,
+                                color: AppColors.textSecondary,
+                              ),
                               helperText: 'Es el correo de acceso a tu cuenta.',
                             ),
                           ),
@@ -433,6 +440,13 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
                               readOnly: true,
                               decoration: const InputDecoration(
                                 labelText: 'Rol asignado',
+                                filled: true,
+                                fillColor: AppColors.surfaceVariant,
+                                suffixIcon: Icon(
+                                  Icons.lock_outline,
+                                  size: 18,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                             ),
                           ],
