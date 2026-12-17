@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
@@ -18,9 +17,12 @@ class OpenMeteoHourlyRepository {
   OpenMeteoHourlyRepository({
     http.Client? client,
     DateTime Function()? clock,
-    this.enabled =
-        !kReleaseMode ||
-        const bool.fromEnvironment('AGRO_ROUTE_WEATHER_NONCOMMERCIAL'),
+    // Pruebas universitarias no comerciales; revisar antes de uso comercial.
+    // https://open-meteo.com/en/terms
+    this.enabled = const bool.fromEnvironment(
+      'AGRO_ROUTE_WEATHER_NONCOMMERCIAL',
+      defaultValue: true,
+    ),
   }) : _client = client ?? http.Client(),
        _clock = clock ?? DateTime.now;
   static final shared = OpenMeteoHourlyRepository();

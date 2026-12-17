@@ -69,6 +69,11 @@ class FakeHourly extends OpenMeteoHourlyRepository {
 }
 
 void main() {
+  test('pronóstico académico habilitado por defecto, incluso en release', () {
+    final repository = OpenMeteoHourlyRepository();
+    expect(repository.enabled, const bool.fromEnvironment(
+      'AGRO_ROUTE_WEATHER_NONCOMMERCIAL', defaultValue: true));
+  });
   test(
     'edad del pronóstico tolera desfase leve sin ocultar datos antiguos',
     () {
