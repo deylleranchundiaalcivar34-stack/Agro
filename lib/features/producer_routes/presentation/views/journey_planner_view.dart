@@ -1,3 +1,4 @@
+import '../widgets/journey_inline_weather.dart';
 import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
 import '../widgets/journey_feedback.dart';
@@ -694,10 +695,10 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                   : journeyTime(_model.departure),
             ),
           ),
-          TextButton.icon(
+          IconButton(
+            tooltip: 'Detalles del clima · Open-Meteo',
             onPressed: _model.saving ? null : _weather,
-            icon: const Icon(Icons.cloud_outlined),
-            label: const Text('Clima por parada'),
+            icon: const Icon(Icons.cloud_outlined, size: 20),
           ),
         ],
       ),
@@ -811,8 +812,18 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      JourneyDesign(builder: _buildJourneyContent);
+  Widget build(BuildContext context) => JourneyDesign(
+    builder: (context) => JourneyWeatherScope(
+      readStops: () => _model.stops,
+      readArrivals: () => plannedJourneyArrivals(
+        _model.stops,
+        _model.calculation,
+        _model.departure,
+      ),
+      changes: _model,
+      child: _buildJourneyContent(context),
+    ),
+  );
 
   Widget _buildJourneyContent(BuildContext context) => PopScope(
     canPop: _leaving,
@@ -822,7 +833,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     child: Scaffold(
       backgroundColor: AppColors.background,
       appBar: AgroPageAppBar(
-        neutral: true,
+        neutral: false,
         title: widget.readOnly ? _model.title : 'Crear recorrido',
         actions: [
           if (!widget.readOnly)
@@ -972,6 +983,12 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                     : 'Paradas · ${_model.stops.length}/12',
                 footer: _footer(),
                 slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: _planSummary(),
+                    ),
+                  ),
                   if (_choosing)
                     SliverToBoxAdapter(
                       child: Padding(
@@ -1034,6 +1051,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                         readOnly: widget.readOnly,
                         stop: stop,
                         extraInfo: _stopInfo(i),
+                        weather: JourneyWeatherLine(index: i),
                         index: i,
                         count: _model.stops.length,
                         label: _model.label(i),
@@ -1043,15 +1061,6 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                         onAction: (action) => _action(i, action),
                       );
                     },
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [_planSummary()],
-                      ),
-                    ),
                   ),
                   if (_model.error case final error?)
                     SliverToBoxAdapter(

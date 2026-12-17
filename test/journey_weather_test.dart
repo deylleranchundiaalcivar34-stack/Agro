@@ -12,6 +12,7 @@ import 'package:proyecto_agro/features/producer_routes/data/models/producer_jour
 import 'package:proyecto_agro/features/producer_routes/data/models/journey_schedule.dart';
 import 'package:proyecto_agro/features/producer_routes/presentation/viewmodels/journey_weather_viewmodel.dart';
 import 'package:proyecto_agro/features/producer_routes/presentation/widgets/journey_weather_button.dart';
+import 'package:proyecto_agro/features/producer_routes/presentation/widgets/journey_inline_weather.dart';
 
 final initial = DateTime.utc(2026, 12, 12, 12, 20);
 const point = LatLng(-1.6701, -78.6501), second = LatLng(-1.6801, -78.6601);
@@ -69,10 +70,95 @@ class FakeHourly extends OpenMeteoHourlyRepository {
 }
 
 void main() {
+  testWidgets(
+    'clima integrado agrupa paradas y reutiliza caché al variar la llegada',
+    (tester) async {
+      final now = DateTime.fromMillisecondsSinceEpoch(
+        DateTime.now().millisecondsSinceEpoch ~/ 3600000 * 3600000,
+        isUtc: true,
+      );
+      var arrivals = [now, now.add(const Duration(hours: 1))];
+      var calls = 0;
+      final changes = ChangeNotifier();
+      final repo = OpenMeteoHourlyRepository(
+        client: MockClient((request) async {
+          calls++;
+          expect(
+            request.url.queryParameters['latitude']!.split(','),
+            hasLength(2),
+          );
+          final body = forecastBody();
+          (body['hourly'] as Map<String, dynamic>)['time'] = List.generate(
+            384,
+            (i) =>
+                now
+                    .subtract(const Duration(hours: 1))
+                    .add(Duration(hours: i))
+                    .millisecondsSinceEpoch ~/
+                1000,
+          );
+          return http.Response(
+            jsonEncode([body, body]),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: JourneyWeatherScope(
+              repository: repo,
+              readStops: () => [
+                stop,
+                const JourneyStop(name: 'Destino', point: second),
+              ],
+              readArrivals: () => arrivals,
+              changes: changes,
+              child: const Column(
+                children: [
+                  JourneyWeatherLine(index: 0),
+                  JourneyWeatherLine(index: 1),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(find.textContaining('18 °C'), findsNWidgets(2));
+      expect(find.textContaining('Lluvia 85%'), findsNWidgets(2));
+      arrivals = [
+        now.add(const Duration(hours: 2)),
+        now.add(const Duration(hours: 3)),
+      ];
+      changes.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      arrivals = [];
+      changes.notifyListeners();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('°C'), findsNothing);
+      expect(
+        find.text('Clima disponible al definir la salida'),
+        findsNWidgets(2),
+      );
+      expect(calls, 1);
+      await tester.pumpWidget(const SizedBox());
+      changes.dispose();
+      repo.close();
+    },
+  );
   test('pronóstico académico habilitado por defecto, incluso en release', () {
     final repository = OpenMeteoHourlyRepository();
-    expect(repository.enabled, const bool.fromEnvironment(
-      'AGRO_ROUTE_WEATHER_NONCOMMERCIAL', defaultValue: true));
+    expect(
+      repository.enabled,
+      const bool.fromEnvironment(
+        'AGRO_ROUTE_WEATHER_NONCOMMERCIAL',
+        defaultValue: true,
+      ),
+    );
   });
   test(
     'edad del pronóstico tolera desfase leve sin ocultar datos antiguos',

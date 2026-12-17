@@ -14,10 +14,12 @@ class JourneyStopTile extends StatelessWidget {
     required this.enabled,
     required this.onAction,
     this.extraInfo,
+    this.weather,
     this.readOnly = false,
   });
   final JourneyStop stop;
   final String? extraInfo;
+  final Widget? weather;
   final int index, count;
   final String label, role;
   final bool enabled;
@@ -85,7 +87,7 @@ class JourneyStopTile extends StatelessWidget {
               child: InkWell(
                 onTap: enabled ? () => onAction('edit') : null,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -104,6 +106,7 @@ class JourneyStopTile extends StatelessWidget {
                           extraInfo!,
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
+                      ?weather,
                     ],
                   ),
                 ),

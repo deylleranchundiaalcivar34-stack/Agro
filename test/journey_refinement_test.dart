@@ -110,6 +110,14 @@ Future<void> reveal(
   scrollable: scrollable ?? find.byType(Scrollable).first,
 );
 
+Future<void> section(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.byTooltip('Ver secciones'));
+  await tester.tap(find.byTooltip('Ver secciones'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(CheckedPopupMenuItem<int>, label));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'consulta del recorrido usa paradas y cálculo guardados sin consultas ni edición',
@@ -182,10 +190,7 @@ void main() {
       await tester.tap(find.text('Suspender'));
       await tester.pumpAndSettle();
       expect(schedules.state, 'suspendida');
-      await reveal(tester, find.text('Programados'), 100);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Programados'));
-      await tester.pumpAndSettle();
+      await section(tester, 'Programados');
       await reveal(
         tester,
         find.byTooltip('Opciones de programación Próxima visita'),
@@ -230,23 +235,17 @@ void main() {
       await reveal(tester, find.text('Plan guardado'), 160);
       await tester.pumpAndSettle();
       expect(find.text('Borrador pendiente'), findsNothing);
-      await tester.ensureVisible(find.text('Borradores'));
-      await tester.tap(find.text('Borradores'));
-      await tester.pumpAndSettle();
+      await section(tester, 'Borradores');
       await reveal(tester, find.text('Borrador pendiente'), 120);
       expect(find.text('Plan guardado'), findsNothing);
-      await tester.ensureVisible(find.text('Programados'));
-      await tester.tap(find.text('Programados'));
-      await tester.pumpAndSettle();
+      await section(tester, 'Programados');
       expect(
         find.byTooltip('Opciones del recorrido Plan guardado'),
         findsNothing,
       );
-      await tester.ensureVisible(find.text('Historial'));
-      await tester.tap(find.text('Historial'));
-      await tester.pumpAndSettle();
+      await section(tester, 'Historial');
       await reveal(tester, find.text('Ver resumen'), 120);
-      expect(find.text('Finalizado'), findsOneWidget);
+      expect(find.textContaining('Finalizado'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

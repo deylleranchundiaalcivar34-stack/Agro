@@ -103,8 +103,6 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     }
   }
 
-  String _date(DateTime? d) =>
-      d == null ? 'Sin fecha de salida' : journeyNaturalTime(d);
   Future<void> _openExecution({String? id, String? journeyId}) async {
     if (_openingExecution ||
         _execution.loading ||
@@ -165,6 +163,43 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     return choice == JourneyStartChoice.start;
   }
 
+  Widget _shortcut(
+    String label,
+    IconData icon,
+    double width,
+    VoidCallback action,
+  ) => SizedBox(
+    width: width,
+    child: Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: action,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          child: Column(
+            children: [
+              Icon(icon, size: 22, color: AppColors.primary),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(14) * 2.8,
+                child: Center(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   Widget _executionStatus() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -172,8 +207,8 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
       if (_execution.execution?.active == true)
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
-          child: AgroPanel(
-            padding: const EdgeInsets.all(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -380,121 +415,70 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     if (next != null) await _openExecution(id: next.id);
   }
 
-  Widget _scheduleCard(JourneySchedule s) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: AgroPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 8, right: 12),
-                child: Icon(
-                  Icons.event_outlined,
-                  color: AppColors.primary,
-                  size: 22,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  s.plan?.title ?? 'Recorrido',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Opciones de programación ${s.plan?.title ?? ''}',
-                enabled:
-                    !_schedules.saving &&
-                    !_schedules.loading &&
-                    !_execution.saving &&
-                    (s.state != 'cancelada' || s.plan != null),
-                onSelected: (action) => _scheduleAction(s, action),
-                itemBuilder: (_) => [
-                  if (s.state != 'cancelada')
-                    PopupMenuItem(
-                      value: 'edit',
-                      enabled:
-                          s.plan != null ||
-                          _model.journeys.any((j) => j.id == s.journeyId),
-                      child: Text(
-                        s.state == 'suspendida'
-                            ? 'Reactivar / editar'
-                            : 'Editar programación',
-                      ),
-                    ),
-                  if (s.state == 'activa')
-                    const PopupMenuItem(
-                      value: 'share',
-                      child: Text('Compartir visitas'),
-                    ),
-                  if (s.plan != null)
-                    const PopupMenuItem(
-                      value: 'weather',
-                      child: Text('Clima por parada'),
-                    ),
-                  if (s.state == 'activa')
-                    const PopupMenuItem(
-                      value: 'suspend',
-                      child: Text('Suspender'),
-                    ),
-                  if (s.state != 'cancelada')
-                    const PopupMenuItem(
-                      value: 'cancel',
-                      child: Text(
-                        'Cancelar programación',
-                        style: TextStyle(color: AppColors.error),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+  Widget _scheduleMenu(JourneySchedule s) => PopupMenuButton<String>(
+    tooltip: 'Opciones de programación ${s.plan?.title ?? ''}',
+    enabled:
+        !_schedules.saving &&
+        !_schedules.loading &&
+        !_execution.saving &&
+        (s.state != 'cancelada' || s.plan != null),
+    onSelected: (action) =>
+        action == 'start' ? _startSchedule(s) : _scheduleAction(s, action),
+    itemBuilder: (_) => [
+      if (s.state == 'activa')
+        PopupMenuItem(
+          value: 'start',
+          enabled: !_startingBlocked && !_schedules.loading,
+          child: const Text('Iniciar salida'),
+        ),
+      if (s.state != 'cancelada')
+        PopupMenuItem(
+          value: 'edit',
+          enabled:
+              s.plan != null || _model.journeys.any((j) => j.id == s.journeyId),
+          child: Text(
+            s.state == 'suspendida'
+                ? 'Reactivar / editar'
+                : 'Editar programación',
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              AgroTag(switch (s.state) {
-                'activa' => 'Programado',
-                'suspendida' => 'Suspendido',
-                _ => 'Cancelado',
-              }, muted: s.state != 'activa'),
-              Text(
-                s.kind == 'unico'
-                    ? 'Una vez'
-                    : s.days
-                          .map(
-                            (d) => [
-                              'Lun',
-                              'Mar',
-                              'Mié',
-                              'Jue',
-                              'Vie',
-                              'Sáb',
-                              'Dom',
-                            ][d - 1],
-                          )
-                          .join(' · '),
-              ),
-            ],
+        ),
+      if (s.state == 'activa')
+        const PopupMenuItem(value: 'share', child: Text('Compartir visitas')),
+      if (s.plan != null)
+        const PopupMenuItem(value: 'weather', child: Text('Clima por parada')),
+      if (s.state == 'activa')
+        const PopupMenuItem(value: 'suspend', child: Text('Suspender')),
+      if (s.state != 'cancelada')
+        const PopupMenuItem(
+          value: 'cancel',
+          child: Text(
+            'Cancelar programación',
+            style: TextStyle(color: AppColors.error),
           ),
-          const SizedBox(height: 8),
-          Text(journeyNaturalTime(s.next)),
-          if (s.state == 'activa')
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: _startingBlocked || _schedules.loading
-                    ? null
-                    : () => _startSchedule(s),
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Iniciar salida'),
-              ),
-            ),
-        ],
+        ),
+    ],
+  );
+  Widget _scheduleCard(JourneySchedule s) => Column(
+    children: [
+      ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 4),
+        leading: const Icon(Icons.event_outlined, color: AppColors.primary),
+        title: Text(
+          s.plan?.title ?? 'Recorrido',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        subtitle: Text(
+          '${journeyNaturalTime(s.next)} · ${s.state == 'activa'
+              ? 'Programado'
+              : s.state == 'suspendida'
+              ? 'Suspendido'
+              : 'Cancelado'}',
+        ),
+        onTap: s.plan == null ? null : () => _viewPlan(s.plan!),
+        trailing: _scheduleMenu(s),
       ),
-    ),
+      const Divider(height: 16),
+    ],
   );
   List<Widget> _scheduleCards() => [
     if (_schedules.loading &&
@@ -523,68 +507,56 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
               e.departure.isBefore(DateTime.now()) ||
               e.state == 'cancelada'),
     ))
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: AgroPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      e.plan.title,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: 'Opciones de salida ${e.plan.title}',
-                    onSelected: (_) => _plan(
-                      draft: JourneyDraft(
-                        title: 'Copia de ${e.plan.title}',
-                        stops: e.plan.stops,
-                        departure: e.plan.departure,
-                        calculation: e.plan.calculation,
-                      ),
-                    ),
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(
-                        value: 'copy',
-                        child: Text('Reutilizar esta salida'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              Text(journeyNaturalTime(e.departure)),
-              Text(
-                e.state == 'programada'
-                    ? 'Salida pasada · sin ejecución'
-                    : executionStateLabel(e.state),
-              ),
-              Text(
-                '${e.plan.stops.length} paradas · ${((e.plan.distanceMeters ?? 0) / 1000).toStringAsFixed(1)} km',
-              ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed:
-                      (e.startedAt == null && e.state != 'programada') ||
-                          (e.state == 'programada' && !_canStartScheduled(e)) ||
-                          _execution.loading ||
-                          _execution.saving
-                      ? null
-                      : () => _openExecution(id: e.id),
-                  child: Text(
-                    e.state == 'programada'
-                        ? 'Iniciar esta salida'
-                        : 'Ver resumen',
-                  ),
+      Column(
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(
+              Icons.history_outlined,
+              color: AppColors.primary,
+            ),
+            title: Text(
+              e.plan.title,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            subtitle: Text(
+              '${journeyNaturalTime(e.departure)}\n${e.state == 'programada' ? 'Salida pasada · sin ejecución' : executionStateLabel(e.state)} · ${e.plan.stops.length} paradas · ${((e.plan.distanceMeters ?? 0) / 1000).toStringAsFixed(1)} km',
+            ),
+            trailing: PopupMenuButton<String>(
+              tooltip: 'Opciones de salida ${e.plan.title}',
+              onSelected: (_) => _plan(
+                draft: JourneyDraft(
+                  title: 'Copia de ${e.plan.title}',
+                  stops: e.plan.stops,
+                  departure: e.plan.departure,
+                  calculation: e.plan.calculation,
                 ),
               ),
-            ],
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'copy',
+                  child: Text('Reutilizar esta salida'),
+                ),
+              ],
+            ),
           ),
-        ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed:
+                  (e.startedAt == null && e.state != 'programada') ||
+                      (e.state == 'programada' && !_canStartScheduled(e)) ||
+                      _execution.loading ||
+                      _execution.saving
+                  ? null
+                  : () => _openExecution(id: e.id),
+              child: Text(
+                e.state == 'programada' ? 'Iniciar esta salida' : 'Ver resumen',
+              ),
+            ),
+          ),
+          const Divider(height: 16),
+        ],
       ),
   ];
   Widget _empty(String title, String body) =>
@@ -640,103 +612,48 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     );
   }
 
-  Widget _card(ProducerJourney j) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: AgroPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 8, right: 12),
-                child: Icon(
-                  Icons.route_outlined,
-                  color: AppColors.primary,
-                  size: 22,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  j.title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Opciones del recorrido ${j.title}',
-                enabled: !_schedules.saving && !_execution.saving,
-                onSelected: (action) => _planAction(j, action),
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: Text(
-                      j.status == 'borrador'
-                          ? 'Abrir planificador'
-                          : 'Abrir copia en planificador',
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'copy',
-                    child: Text('Duplicar recorrido'),
-                  ),
-                  PopupMenuItem(
-                    value: 'schedule',
-                    enabled: j.calculation != null && !_schedules.saving,
-                    child: const Text('Programar salida'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'weather',
-                    child: Text('Clima por parada'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              AgroTag(
-                j.status == 'cancelado'
-                    ? 'Cancelado'
-                    : j.calculation == null
-                    ? 'Borrador'
-                    : 'Guardado',
-                muted: j.status == 'cancelado',
-              ),
-              Text(
-                '${j.stops.length} paradas'
-                '${j.distanceMeters == null ? '' : ' · ${(j.distanceMeters! / 1000).toStringAsFixed(1)} km'}'
-                '${j.durationSeconds == null ? '' : ' · ${(j.durationSeconds! / 60).round()} min'}',
-              ),
-            ],
-          ),
-          if (j.departure != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(_date(j.departure)),
-            ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              onPressed: j.calculation == null
-                  ? () => _planAction(j, 'edit')
-                  : () => _viewPlan(j),
-              icon: Icon(
-                j.calculation == null
-                    ? Icons.edit_outlined
-                    : Icons.map_outlined,
-              ),
-              label: Text(
-                j.calculation == null ? 'Editar borrador' : 'Ver recorrido',
-              ),
-            ),
-          ),
-        ],
+  Widget _planMenu(ProducerJourney j) => PopupMenuButton<String>(
+    tooltip: 'Opciones del recorrido ${j.title}',
+    enabled: !_schedules.saving && !_execution.saving,
+    onSelected: (action) => _planAction(j, action),
+    itemBuilder: (_) => [
+      PopupMenuItem(
+        value: 'edit',
+        child: Text(
+          j.status == 'borrador'
+              ? 'Abrir planificador'
+              : 'Abrir copia en planificador',
+        ),
       ),
-    ),
+      const PopupMenuItem(value: 'copy', child: Text('Duplicar recorrido')),
+      PopupMenuItem(
+        value: 'schedule',
+        enabled: j.calculation != null && !_schedules.saving,
+        child: const Text('Programar salida'),
+      ),
+      const PopupMenuItem(value: 'weather', child: Text('Clima por parada')),
+    ],
+  );
+  Widget _card(ProducerJourney j) => Column(
+    children: [
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.route_outlined, color: AppColors.primary),
+        title: Text(j.title, style: Theme.of(context).textTheme.titleSmall),
+        subtitle: Text(
+          '${j.stops.length} paradas${j.distanceMeters == null ? '' : ' · ${(j.distanceMeters! / 1000).toStringAsFixed(1)} km'}${j.durationSeconds == null ? '' : ' · ${journeyDuration(j.durationSeconds!)}'} · ${j.status == 'cancelado'
+              ? 'Cancelado'
+              : j.calculation == null
+              ? 'Borrador'
+              : 'Guardado'}',
+        ),
+        onTap: j.calculation == null
+            ? () => _planAction(j, 'edit')
+            : () => _viewPlan(j),
+        trailing: _planMenu(j),
+      ),
+      const Divider(height: 1),
+    ],
   );
 
   @override
@@ -744,7 +661,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
       JourneyDesign(builder: _buildJourneyContent);
 
   Widget _buildJourneyContent(BuildContext context) => ProfileSubpage(
-    neutral: true,
+    neutral: false,
     title: 'Mis recorridos',
     child: ListenableBuilder(
       listenable: Listenable.merge([_model, _schedules, _execution]),
@@ -797,27 +714,39 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   'Calcula y guarda un recorrido para programarlo.',
                 ),
               const SizedBox(height: 4),
-              FilledButton.icon(
-                onPressed: () => _plan(),
-                icon: const Icon(Icons.add),
-                label: const Text('Crear recorrido'),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => context.pushOnce(AppRoutes.frequentPoints),
-                    icon: const Icon(Icons.bookmark_border),
-                    label: const Text('Puntos frecuentes'),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => context.pushOnce(AppRoutes.visitRequests),
-                    icon: const Icon(Icons.event_available_outlined),
-                    label: const Text('Solicitudes de visita'),
-                  ),
-                ],
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  final stacked =
+                      MediaQuery.textScalerOf(context).scale(14) > 22 ||
+                      bounds.maxWidth < 300;
+                  final width = stacked
+                      ? bounds.maxWidth
+                      : (bounds.maxWidth - 16) / 3;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _shortcut(
+                        'Crear recorrido',
+                        Icons.add_circle_outline,
+                        width,
+                        () => _plan(),
+                      ),
+                      _shortcut(
+                        'Puntos frecuentes',
+                        Icons.bookmark_border,
+                        width,
+                        () => context.pushOnce(AppRoutes.frequentPoints),
+                      ),
+                      _shortcut(
+                        'Solicitudes de visita',
+                        Icons.event_available_outlined,
+                        width,
+                        () => context.pushOnce(AppRoutes.visitRequests),
+                      ),
+                    ],
+                  );
+                },
               ),
               if (_model.error case final error?)
                 Padding(
@@ -829,20 +758,24 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                   ),
                 ),
               const SizedBox(height: 16),
-              LayoutBuilder(
-                builder: (context, bounds) => Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final i in [3, 1, 0, 2])
-                      SizedBox(
-                        width:
-                            (bounds.maxWidth -
-                                (bounds.maxWidth >= 600 ? 24 : 8)) /
-                            (bounds.maxWidth >= 600 ? 4 : 2),
-                        child: ChoiceChip(
-                          showCheckmark: false,
-                          label: Text(
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Mis rutas',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  PopupMenuButton<int>(
+                    tooltip: 'Ver secciones',
+                    initialValue: _section,
+                    onSelected: (i) => setState(() => _section = i),
+                    itemBuilder: (_) => [
+                      for (final i in [3, 1, 0, 2])
+                        CheckedPopupMenuItem(
+                          value: i,
+                          checked: _section == i,
+                          child: Text(
                             [
                               'Programados',
                               'Borradores',
@@ -850,12 +783,27 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
                               'Guardados',
                             ][i],
                           ),
-                          selected: _section == i,
-                          onSelected: (_) => setState(() => _section = i),
                         ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            [
+                              'Programados',
+                              'Borradores',
+                              'Historial',
+                              'Guardados',
+                            ][_section],
+                          ),
+                          const Icon(Icons.expand_more),
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               if (_section == 1) ...[
