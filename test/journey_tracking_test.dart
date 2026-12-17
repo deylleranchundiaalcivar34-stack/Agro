@@ -516,9 +516,16 @@ void main() {
       expect(gps.routeError, contains('Sin conexión'));
       expect(gps.alternative, isNull);
       expect(gps.running, isTrue);
+      await gps.recalculate();
+      expect(routes.calls, 1, reason: 'Un fallo no permite repetir ORS inmediatamente');
+      expect(gps.routeError, contains('Espera unos segundos'));
       now = now.add(const Duration(seconds: 8));
       source.points.add(fix(now, longitude: -78.647));
       expect(routes.calls, 1);
+      now = now.add(const Duration(seconds: 4));
+      source.points.add(fix(now, longitude: -78.647));
+      await gps.recalculate();
+      expect(routes.calls, 2, reason: 'Tras la espera se permite reintentar explícitamente');
     },
   );
   test('no inicia con permiso denegado y solo solicita permiso mediante acción explícita', () async {

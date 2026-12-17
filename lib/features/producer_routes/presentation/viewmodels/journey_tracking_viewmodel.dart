@@ -40,6 +40,7 @@ class JourneyTrackingViewModel extends ChangeNotifier {
   Position? _fix;
   JourneyGpsEstimate? _estimate;
   DateTime? _lastSignal, _lastAccepted, _offSince, _startedAt;
+  DateTime? _lastRouteAttempt;
   Future<void> _cleanup = Future.value();
   int _streamEpoch = 0;
   int _generation = 0, _pathGeneration = 0, _request = 0, _offSamples = 0;
@@ -389,6 +390,13 @@ class JourneyTrackingViewModel extends ChangeNotifier {
 
   Future<void> recalculate() async {
     if (!canRecalculate) return;
+    if (_lastRouteAttempt != null &&
+        _clock().difference(_lastRouteAttempt!) < const Duration(seconds: 12)) {
+      routeError = 'Espera unos segundos antes de volver a recalcular.';
+      _notify();
+      return;
+    }
+    _lastRouteAttempt = _clock();
     final e = _execution!,
         next = e.nextStop!,
         generation = _generation,
