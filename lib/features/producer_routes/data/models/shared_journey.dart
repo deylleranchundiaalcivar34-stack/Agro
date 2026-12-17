@@ -41,7 +41,13 @@ class SharedJourneyPoint {
 class SharedJourney {
   SharedJourney(Map<String, dynamic> r)
     : id = r['id'],
-      producer = r['productor'],
+      producerId = r['productor'],
+      producer = (r['nombre_productor'] as String?)?.trim().isNotEmpty == true
+          ? r['nombre_productor']
+          : RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}$')
+                .hasMatch(r['productor'])
+          ? 'Productor'
+          : r['productor'],
       title = r['titulo'],
       state = r['estado'],
       points = [
@@ -58,7 +64,7 @@ class SharedJourney {
         r['ubicacion']?['actualizada_at'] ?? r['ultima_senal_at'] ?? '',
       ),
       expires = DateTime.tryParse(r['ubicacion']?['caduca_at'] ?? '');
-  final String id, producer, title, state;
+  final String id, producerId, producer, title, state;
   final List<SharedJourneyPoint> points;
   final LatLng? location;
   final DateTime? updated, expires;

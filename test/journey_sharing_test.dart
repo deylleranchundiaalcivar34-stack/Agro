@@ -159,6 +159,22 @@ Future<void> flush() async {
 }
 
 void main() {
+  test('productor compartido muestra nombre público y conserva identidad sin exponerla', () {
+    final raw = Map<String, dynamic>.from(
+      (publicData()['recorridos'] as List).first,
+    );
+    const id = '00000000-0000-0000-0000-000000000001';
+    final anonymous = SharedJourney({...raw, 'productor': id});
+    expect(anonymous.producer, 'Productor');
+    expect(anonymous.producerId, id);
+    final named = SharedJourney({
+      ...raw,
+      'productor': id,
+      'nombre_productor': 'Finca pública',
+    });
+    expect(named.producer, 'Finca pública');
+    expect(named.producerId, id);
+  });
   testWidgets(
     'visitas terminadas no aparecen como próximas y un fallo no es un vacío',
     (tester) async {

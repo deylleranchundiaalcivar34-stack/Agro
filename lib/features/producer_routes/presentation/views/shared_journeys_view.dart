@@ -1,3 +1,6 @@
+import 'package:latlong2/latlong.dart';
+
+import '../widgets/journey_calculation_summary.dart';
 import '../../../map/presentation/widgets/agro_map_panel.dart';
 import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
@@ -95,7 +98,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
           ),
           title: Text(r.points[i].name),
           subtitle: Text(
-            '${r.points[i].arrival == null ? 'Horario no compartido' : EcuadorClock.format(r.points[i].arrival)} · ${stopStateLabel(r.points[i].state)}',
+            '${r.points[i].arrival == null ? 'Horario no compartido' : journeyNaturalTime(r.points[i].arrival, now: model.now)} · ${stopStateLabel(r.points[i].state)}',
           ),
         ),
     ],
@@ -112,6 +115,46 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                 : 'Ubicación no vigente. Última actualización: ${EcuadorClock.format(r.updated)}.')
           : 'Actualizada: ${EcuadorClock.format(r.updated)}:${EcuadorClock.wall(r.updated!).second.toString().padLeft(2, '0')} · aproximada',
       style: Theme.of(context).textTheme.bodySmall,
+    );
+  }
+
+  void _focus(LatLng point, double height) {
+    map.move(
+      point,
+      16,
+      offset: Offset(
+        0,
+        -height *
+            (_panel.isAttached ? _panel.size : AgroMapPanel.minimum(height)) /
+            2,
+      ),
+    );
+  }
+
+  void _fit(SharedJourney r, double height) {
+    final locations = r.points.map((p) => p.point).toList();
+    final current = r.visibleLocation(model.now);
+    if (current != null) locations.add(current);
+    if (locations.isEmpty) return;
+    if (locations.length == 1) {
+      _focus(locations.single, height);
+      return;
+    }
+    map.fitCamera(
+      CameraFit.bounds(
+        bounds: LatLngBounds.fromPoints(locations),
+        padding: EdgeInsets.fromLTRB(
+          32,
+          32,
+          64,
+          height *
+                  (_panel.isAttached
+                      ? _panel.size
+                      : AgroMapPanel.minimum(height)) +
+              24,
+        ),
+        maxZoom: 16,
+      ),
     );
   }
 
@@ -132,17 +175,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                     selected != r.id ||
                     !model.rows.any((row) => row.id == r.id))
                   return;
-                final locations = r.points.map((p) => p.point).toList();
-                final current = r.visibleLocation(model.now);
-                if (current != null) locations.add(current);
-                if (locations.length > 1)
-                  map.fitCamera(
-                    CameraFit.bounds(
-                      bounds: LatLngBounds.fromPoints(locations),
-                      padding: EdgeInsets.fromLTRB(32, 32, 32, 64 + 24),
-                      maxZoom: 16,
-                    ),
-                  );
+                _fit(r, bounds.maxHeight);
               },
             ),
             children: [
@@ -154,6 +187,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                   tileDisplay: const TileDisplay.instantaneous(),
                 ),
               JourneyStopsLayer(
+                onSelect: (point) => _focus(point, bounds.maxHeight),
                 points: r.points.map((p) => p.point).toList(),
                 names: r.points.map((p) => p.name).toList(),
                 states: r.points.map((p) => p.state).toList(),
@@ -178,6 +212,34 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                 ],
               ),
             ],
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Material(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Centrar ubicación autorizada',
+                    onPressed: r.visibleLocation(model.now) == null
+                        ? null
+                        : () {
+                            final point = r.visibleLocation(model.now);
+                            if (point != null) _focus(point, bounds.maxHeight);
+                          },
+                    icon: const Icon(Icons.my_location),
+                  ),
+                  IconButton(
+                    tooltip: 'Ver visitas autorizadas',
+                    onPressed: () => _fit(r, bounds.maxHeight),
+                    icon: const Icon(Icons.route_outlined),
+                  ),
+                ],
+              ),
+            ),
           ),
           AgroPanelControls(
             animation: _panel,
@@ -207,6 +269,15 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                     const SizedBox(height: 8),
                     locationStatus(r),
                     const SizedBox(height: 8),
+                    if (_nextVisit(r) case final next?) ...[
+                      Text('Próxima visita · ${next.name}'),
+                      Text(
+                        next.arrival == null
+                            ? 'Horario no compartido'
+                            : journeyNaturalTime(next.arrival, now: model.now),
+                      ),
+                      const Divider(),
+                    ],
                     points(r),
                   ],
                 ),
@@ -251,7 +322,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
                       ? 'Sin visitas pendientes'
                       : visit.arrival == null
                       ? 'Horario no compartido'
-                      : EcuadorClock.format(visit.arrival),
+                      : journeyNaturalTime(visit.arrival, now: model.now),
                 ),
               ],
             ),
@@ -314,10 +385,17 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
           body: SafeArea(
             child: selected != null
                 ? (chosen == null
-                      ? const Center(
-                          child: Text(
-                            'Recorrido no disponible o acceso revocado.',
-                          ),
+                      ? Center(
+                          child: model.loading
+                              ? const AgroBrandLoading(
+                                  'Actualizando visitas…',
+                                  compact: true,
+                                )
+                              : JourneyFeedback(
+                                  model.error ?? 'Recorrido no disponible o acceso revocado.',
+                                  isError: model.error != null,
+                                  onRetry: model.load,
+                                ),
                         )
                       : detail(chosen))
                 : RefreshIndicator(

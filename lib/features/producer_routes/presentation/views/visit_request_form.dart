@@ -62,7 +62,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
       map = MapController();
   final form = GlobalKey<FormState>();
   late final producerName = model.repository.publicProducerName(
-    widget.journey.producer,
+    widget.journey.producerId,
   );
   LatLng? selected;
   DateTime time = DateTime.now().add(const Duration(hours: 1));

@@ -103,8 +103,72 @@ class JourneySharingRepository {
         'p_capturada': captured.toUtc().toIso8601String(),
       }) ==
       true;
-  Future<Map<String, dynamic>> list() async =>
-      Map<String, dynamic>.from(await _rpc('rec05_listar', {}));
+  final _publicNames = <String, (String?, DateTime)>{};
+  String? _namesOwner;
+  Future<Map<String, dynamic>> list() async {
+    final owner = _service.currentUser?.id;
+    final data = Map<String, dynamic>.from(await _rpc('rec05_listar', {}));
+    if (_namesOwner != owner) {
+      _publicNames.clear();
+      _namesOwner = owner;
+    }
+    final rows = [
+      for (final row in data['recorridos']) Map<String, dynamic>.from(row),
+    ];
+    final now = DateTime.now();
+    final ids = rows.map((r) => r['productor'] as String).toSet();
+    final missing = ids
+        .where(
+          (id) =>
+              _publicNames[id] == null ||
+              now.difference(_publicNames[id]!.$2) > const Duration(minutes: 5),
+        )
+        .toList();
+    if (missing.isNotEmpty) {
+      try {
+        final profiles = await _service.client
+            .from('perfiles_contacto_publicos')
+            .select('id_usuario,nombre_publico')
+            .inFilter('id_usuario', missing)
+            .timeout(const Duration(seconds: 3));
+        if (_service.currentUser?.id != owner)
+          throw StateError('La sesión cambió.');
+        for (final id in missing) {
+          _publicNames[id] = (null, now);
+        }
+        for (final profile in profiles) {
+          final name = (profile['nombre_publico'] as String?)?.trim();
+          _publicNames[profile['id_usuario'] as String] = (
+            name == null || name.isEmpty ? null : name,
+            now,
+          );
+        }
+        while (_publicNames.length > 64) {
+          _publicNames.remove(_publicNames.keys.first);
+        }
+      } catch (_) {
+        // Evita repetir una consulta fallida en cada señal GPS.
+        if (_service.currentUser?.id == owner) {
+          for (final id in missing) {
+            _publicNames[id] = (null, now);
+          }
+          while (_publicNames.length > 64) {
+            _publicNames.remove(_publicNames.keys.first);
+          }
+        }
+      }
+    }
+    if (_service.currentUser?.id != owner)
+      throw StateError('La sesión cambió.');
+    return {
+      ...data,
+      'recorridos': [
+        for (final row in rows)
+          {...row, 'nombre_productor': _publicNames[row['productor']]?.$1},
+      ],
+    };
+  }
+
   Stream<JourneySharingSignal> changes({
     String topic = 'agro-recorridos-compartidos',
   }) {
