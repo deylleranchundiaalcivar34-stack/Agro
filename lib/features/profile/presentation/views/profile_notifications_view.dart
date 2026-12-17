@@ -15,8 +15,16 @@ import '../viewmodels/profile_notifications_viewmodel.dart';
 import '../widgets/profile_subpage.dart';
 
 /// Presenta las notificaciones de la cuenta.
-class ProfileNotificationsView extends StatelessWidget {
+class ProfileNotificationsView extends StatefulWidget {
   const ProfileNotificationsView({super.key});
+  @override
+  State<ProfileNotificationsView> createState() =>
+      _ProfileNotificationsViewState();
+}
+
+class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
+  int filter = 0;
+  bool opening = false;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +38,57 @@ class ProfileNotificationsView extends StatelessWidget {
           icon: const Icon(Icons.refresh_rounded),
         ),
       ],
-      child: _buildInbox(context, inbox),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final i in [1, 0, 2])
+                  ChoiceChip(
+                    label: Text(
+                      i == 1
+                          ? 'Pendientes · ${inbox.unreadCount}'
+                          : i == 0
+                          ? 'Todas'
+                          : 'Leídas',
+                    ),
+                    selected: filter == i,
+                    onSelected: (_) => setState(() => filter = i),
+                  ),
+                TextButton(
+                  onPressed:
+                      inbox.unreadCount == 0 ||
+                          inbox.markingAll ||
+                          inbox.isLoading
+                      ? null
+                      : () async {
+                          try {
+                            await inbox.markAllAsRead();
+                          } catch (_) {
+                            if (context.mounted)
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'No se pudieron marcar todas como leídas. Intenta de nuevo.',
+                                  ),
+                                ),
+                              );
+                          }
+                        },
+                  child: Text(
+                    inbox.markingAll ? 'Marcando…' : 'Marcar todas como leídas',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: _buildInbox(context, inbox)),
+        ],
+      ),
     );
   }
 
@@ -38,7 +96,11 @@ class ProfileNotificationsView extends StatelessWidget {
     BuildContext context,
     ProfileNotificationsViewModel inbox,
   ) {
-    final notifications = inbox.notifications;
+    final notifications = inbox.notifications
+        .where(
+          (item) => filter == 0 || (filter == 1 ? !item.isRead : item.isRead),
+        )
+        .toList();
     if (notifications.isEmpty) {
       if (inbox.isLoading) {
         return const AgroModuleLoading('Cargando notificaciones…');
@@ -55,7 +117,7 @@ class ProfileNotificationsView extends StatelessWidget {
       }
       return const _MessageState(
         icon: Icons.notifications_none_rounded,
-        message: 'Todavía no tienes notificaciones.',
+        message: 'No hay notificaciones en esta sección.',
       );
     }
     final error = inbox.error;
@@ -88,101 +150,109 @@ class ProfileNotificationsView extends StatelessWidget {
     ProfileNotificationsViewModel inbox,
     ProfileNotification item,
   ) async {
-    final hasReference = item.referenceType != null && item.referenceId != null;
-    final service = hasReference ? SupabaseService() : null;
-    final account = service?.currentUser?.id;
-    if (!item.isRead) {
-      try {
-        if (!await inbox.markAsRead(item.id)) return;
-      } catch (_) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No se pudo marcar como leída.')),
-          );
-        }
-      }
-    }
-    if (!hasReference ||
-        !context.mounted ||
-        account == null ||
-        service!.currentUser?.id != account) {
-      return;
-    }
-    if (item.referenceType == 'visita_comercial') {
-      final route = await chatNotificationRoute(
-        kind: 'visit_request',
-        visitRequestId: item.referenceId,
-      );
-      if (context.mounted && route != null) context.go(route);
-      return;
-    }
-    if (!unifiedChatEnabled) {
-      switch (item.referenceType) {
-        case 'solicitud_contacto':
-          context.go(AppRoutes.contactRequests);
-        case 'chat':
-          if (item.referenceId case final id? when id.isNotEmpty) {
-            context.go('${AppRoutes.chatList}/$id');
+    if (opening) return;
+    setState(() => opening = true);
+    try {
+      final hasReference =
+          item.referenceType != null && item.referenceId != null;
+      final service = hasReference ? SupabaseService() : null;
+      final account = service?.currentUser?.id;
+      if (!item.isRead) {
+        try {
+          if (!await inbox.markAsRead(item.id)) return;
+        } catch (_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('No se pudo marcar como leída.')),
+            );
           }
-      }
-      return;
-    }
-    if (item.referenceType == 'purchase' ||
-        item.referenceType == 'negotiation') {
-      try {
-        final target = await service.client.rpc(
-          'chat06_resolver_aviso',
-          params: {
-            'p_tipo': item.referenceType,
-            'p_referencia': item.referenceId,
-          },
-        );
-        if (target is! Map) throw StateError('Aviso no disponible.');
-        final destination = await chatNotificationRoute(
-          kind: item.referenceType,
-          chatId: target['chat_id'] as String?,
-          requestId: target['request_id'] as String?,
-          purchaseId: target['purchase_id'] as String?,
-          negotiationId: target['negotiation_id'] as String?,
-          resolveRequest: ContactRequestsRepository(supabaseService: service)
-              .conversationForRequest,
-        );
-        if (context.mounted &&
-            destination != null &&
-            service.currentUser?.id == account) {
-          context.go(destination);
+          return;
         }
-      } catch (_) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'No se pudo abrir esta operación. Intenta de nuevo.',
-              ),
-            ),
+      }
+      if (!hasReference ||
+          !context.mounted ||
+          account == null ||
+          service!.currentUser?.id != account) {
+        return;
+      }
+      if (item.referenceType == 'visita_comercial') {
+        final route = await chatNotificationRoute(
+          kind: 'visit_request',
+          visitRequestId: item.referenceId,
+        );
+        if (context.mounted && route != null) context.go(route);
+        return;
+      }
+      if (!unifiedChatEnabled) {
+        switch (item.referenceType) {
+          case 'solicitud_contacto':
+            context.go(AppRoutes.contactRequests);
+          case 'chat':
+            if (item.referenceId case final id? when id.isNotEmpty) {
+              context.go('${AppRoutes.chatList}/$id');
+            }
+        }
+        return;
+      }
+      if (item.referenceType == 'purchase' ||
+          item.referenceType == 'negotiation') {
+        try {
+          final target = await service.client.rpc(
+            'chat06_resolver_aviso',
+            params: {
+              'p_tipo': item.referenceType,
+              'p_referencia': item.referenceId,
+            },
           );
+          if (target is! Map) throw StateError('Aviso no disponible.');
+          final destination = await chatNotificationRoute(
+            kind: item.referenceType,
+            chatId: target['chat_id'] as String?,
+            requestId: target['request_id'] as String?,
+            purchaseId: target['purchase_id'] as String?,
+            negotiationId: target['negotiation_id'] as String?,
+            resolveRequest: ContactRequestsRepository(supabaseService: service)
+                .conversationForRequest,
+          );
+          if (context.mounted &&
+              destination != null &&
+              service.currentUser?.id == account) {
+            context.go(destination);
+          }
+        } catch (_) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'No se pudo abrir esta operación. Intenta de nuevo.',
+                ),
+              ),
+            );
+          }
         }
+        return;
       }
-      return;
-    }
-    final isRequest = item.referenceType == 'solicitud_contacto';
-    final location = await chatNotificationRoute(
-      kind: isRequest
-          ? 'contact_request'
-          : item.referenceType == 'chat'
-          ? 'message'
-          : null,
-      chatId: item.referenceType == 'chat' ? item.referenceId : null,
-      requestId: isRequest ? item.referenceId : null,
-      resolveRequest: unifiedChatEnabled
-          ? ContactRequestsRepository(supabaseService: service)
-                .conversationForRequest
-          : null,
-    );
-    if (context.mounted &&
-        location != null &&
-        service.currentUser?.id == account) {
-      context.go(location);
+      final isRequest = item.referenceType == 'solicitud_contacto';
+      final location = await chatNotificationRoute(
+        kind: isRequest
+            ? 'contact_request'
+            : item.referenceType == 'chat'
+            ? 'message'
+            : null,
+        chatId: item.referenceType == 'chat' ? item.referenceId : null,
+        requestId: isRequest ? item.referenceId : null,
+        resolveRequest: unifiedChatEnabled
+            ? ContactRequestsRepository(supabaseService: service)
+                  .conversationForRequest
+            : null,
+      );
+      if (context.mounted &&
+          location != null &&
+          service.currentUser?.id == account) {
+        context.go(location);
+      }
+    } finally {
+      if (mounted) setState(() => opening = false);
     }
   }
 }
@@ -204,10 +274,14 @@ class _NotificationRow extends StatelessWidget {
     final date = notification.createdAt?.toLocal();
     final icon = switch (notification.referenceType) {
       'chat' => Icons.chat_bubble_outline_rounded,
+      'visita_comercial' => Icons.event_available_outlined,
+      'purchase' => Icons.inventory_2_outlined,
+      'negotiation' => Icons.handshake_outlined,
       'solicitud_contacto' => Icons.handshake_outlined,
       _ => Icons.notifications_none_rounded,
     };
     return AgroPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       color: unread ? AppColors.primarySurface : AppColors.surface,
       onTap: onOpen,
       child: Row(

@@ -16,6 +16,18 @@ class MainActivity : FlutterFragmentActivity() {
     private data class Report(val name: String, val mimeType: String, val bytes: ByteArray)
     private data class PendingSave(val report: Report, val result: MethodChannel.Result)
 
+    private var noticeChannel: MethodChannel? = null
+    private var noticeReady = false
+    private fun takeNotice(intent: Intent?): Map<String, Any?>? {
+        val raw = intent?.getStringExtra("agro_native_notice") ?: return null
+        intent.removeExtra("agro_native_notice")
+        return try { val json = org.json.JSONObject(raw); json.keys().asSequence().associateWith { json.opt(it) } } catch (_: Exception) { null }
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (noticeReady) takeNotice(intent)?.let { noticeChannel?.invokeMethod("tap", it) }
+    }
     private var pendingSave: PendingSave? = null
 
     private val createReport = registerForActivityResult(
@@ -42,6 +54,38 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        noticeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agro/foreground_notifications")
+        noticeChannel!!.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "initial" -> { noticeReady = true; result.success(takeNotice(intent)) }
+                "show" -> {
+                    if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() ||
+                        (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+                        result.success(false)
+                    } else {
+                      try {
+                        val manager = getSystemService(android.app.NotificationManager::class.java)
+                        if (android.os.Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(android.app.NotificationChannel("agro_updates", "Novedades de AGRO+", android.app.NotificationManager.IMPORTANCE_HIGH))
+                        val id = (call.argument<String>("id") ?: java.util.UUID.randomUUID().toString()).hashCode()
+                        val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            .putExtra("agro_native_notice", org.json.JSONObject(call.argument<Map<String, Any?>>("data") ?: emptyMap<String, Any?>()).toString())
+                        val pending = android.app.PendingIntent.getActivity(this, id, open, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+                        val notification = androidx.core.app.NotificationCompat.Builder(this, "agro_updates")
+                            .setSmallIcon(android.R.drawable.ic_dialog_info)
+                            .setContentTitle(call.argument<String>("title"))
+                            .setContentText(call.argument<String>("body"))
+                            .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE)
+                            .setOnlyAlertOnce(true)
+                            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                            .setAutoCancel(true).setContentIntent(pending).build()
+                        manager.notify(id, notification)
+                        result.success(true)
+                      } catch (_: SecurityException) { result.success(false) }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agro/device_permissions")
             .setMethodCallHandler { call, result ->
                 if (call.method != "read") {

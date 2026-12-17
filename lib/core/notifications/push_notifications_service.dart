@@ -1,3 +1,5 @@
+import 'native_foreground_notifications.dart';
+
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -67,11 +69,12 @@ class PushNotificationsService {
     );
     _supabase = SupabaseService();
     _onTap = onTap;
+    await NativeForegroundNotifications.initialize(onTap);
     _onForegroundNotification = onForegroundNotification;
 
     _foregroundSubscription = FirebaseMessaging.onMessage.listen((message) {
       if (_enabled && _systemAllowed) {
-        final eventId = message.data['event_id'];
+        final eventId = message.data['event_id'] ?? message.messageId;
         if (eventId is String && eventId.isNotEmpty) {
           if (!_seenForegroundEvents.add(eventId)) return;
           if (_seenForegroundEvents.length > 100) {

@@ -1,3 +1,6 @@
+import 'features/profile/presentation/viewmodels/profile_notifications_viewmodel.dart';
+import 'core/notifications/native_foreground_notifications.dart';
+
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
@@ -155,45 +158,41 @@ class _AgroAppState extends State<AgroApp> {
           : null,
     );
     if (mounted && location != null && service.currentUser?.id == account) {
+      final inbox = context.read<ProfileNotificationsViewModel>();
+      if (inbox.isLoading) await inbox.refresh();
+      final reference = switch (kind) {
+        'visit_request' => ('visita_comercial', data['visit_request_id']),
+        'message' => ('chat', data['chat_id']),
+        'contact_request' ||
+        'contact_response' => ('solicitud_contacto', data['request_id']),
+        'purchase' => ('purchase', data['purchase_id']),
+        'negotiation' => ('negotiation', data['negotiation_id']),
+        _ => (null, null),
+      };
+      for (final item
+          in inbox.notifications
+              .where(
+            (item) =>
+                reference.$1 != null &&
+                    !item.isRead &&
+                    item.referenceType == reference.$1 &&
+                    item.referenceId == reference.$2,
+              )
+              .toList()) {
+        if (service.currentUser?.id != account) return;
+        await inbox.markAsRead(item.id);
+      }
+      if (!mounted || service.currentUser?.id != account) return;
       _appRouter.router.go(location);
     }
   }
 
   void _showForegroundNotification(RemoteMessage message) {
-    final title = message.notification?.title ?? 'Novedad en Agro+';
-    final body = message.notification?.body ?? 'Tienes una nueva notificacion.';
-    _scaffoldMessengerKey.currentState
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 6),
-          content: Row(
-            children: [
-              const Icon(Icons.notifications_active_outlined),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(body, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          action: SnackBarAction(
-            label: 'Ver',
-            onPressed: () => _handlePushTap(message.data),
-          ),
-        ),
-      );
+    unawaited(
+      NativeForegroundNotifications.show(message).catchError((Object error) {
+        debugPrint('No se pudo mostrar el aviso nativo: $error');
+      }),
+    );
   }
 
   Future<void> _openEmailConfirmed(Uri uri) async {
