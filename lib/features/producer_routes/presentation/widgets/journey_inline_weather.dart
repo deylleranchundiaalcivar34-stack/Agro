@@ -97,8 +97,14 @@ class _WeatherData extends InheritedNotifier<JourneyWeatherViewModel> {
 }
 
 class JourneyWeatherLine extends StatelessWidget {
-  const JourneyWeatherLine({super.key, required this.index});
+  const JourneyWeatherLine({
+    super.key,
+    required this.index,
+    this.hideUnavailable = false,
+    this.detailed = false,
+  });
   final int index;
+  final bool hideUnavailable, detailed;
   @override
   Widget build(BuildContext context) {
     final model = context
@@ -107,6 +113,7 @@ class JourneyWeatherLine extends StatelessWidget {
     if (model == null) return const SizedBox.shrink();
     final row = index < model.rows.length ? model.rows[index] : null;
     final weather = row?.weather;
+    if (hideUnavailable && weather == null) return const SizedBox.shrink();
     final parts = <String>[
       if (weather?.temperature != null) '${weather!.temperature!.round()} °C',
       if (weather?.code != null) weatherConditionLabel(weather!.code),
@@ -126,7 +133,7 @@ class JourneyWeatherLine extends StatelessWidget {
             weather?.storm == true
                 ? Icons.thunderstorm_outlined
                 : weather?.wet == true
-                ? Icons.umbrella_outlined
+                ? Icons.water_drop_outlined
                 : weather?.code == 0
                 ? Icons.wb_sunny_outlined
                 : Icons.cloud_outlined,
@@ -137,7 +144,14 @@ class JourneyWeatherLine extends StatelessWidget {
           Expanded(
             child: Text(
               parts.isNotEmpty
-                  ? parts.join(' · ')
+                  ? detailed
+                        ? parts
+                              .join(' · ')
+                              .replaceFirst(
+                                ' · Lluvia ',
+                                '\nProbabilidad de lluvia ',
+                              )
+                        : parts.join(' · ')
                   : model.loading
                   ? 'Consultando clima…'
                   : unavailable,

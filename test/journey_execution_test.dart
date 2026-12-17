@@ -161,6 +161,16 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect(panel.controller.size, closeTo(.65, .001));
+    final action = find.widgetWithText(FilledButton, 'Llegué');
+    final actionBounds = tester.getRect(action);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(action.hitTestable(), findsOneWidget);
+    expect(tester.getRect(action), actionBounds);
+    expect(
+      tester.getRect(find.byType(AgroMapPanel)).bottom,
+      lessThanOrEqualTo(actionBounds.top),
+    );
     await tester.pumpWidget(const SizedBox());
     model.dispose();
   });

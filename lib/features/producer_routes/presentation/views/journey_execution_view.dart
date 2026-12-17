@@ -245,6 +245,15 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
         if (_gps.fresh && _gps.offRoute)
           const Text('Posible desvío. Puedes recalcular desde Opciones.'),
         if (_gps.message case final message?) Text(message),
+        if (!_gps.running)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _toggleGps,
+              icon: const Icon(Icons.my_location_outlined),
+              label: const Text('Habilitar GPS'),
+            ),
+          ),
         if (_gps.routeError case final error?)
           JourneyFeedback(error, isError: true),
         if (_gps.alternative != null)
@@ -481,29 +490,48 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                 );
               },
             ),
-            JourneyWeatherLine(index: next),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: disabled
-                  ? null
-                  : () => model.act(
-                      e.actualStops[next].state == 'en_visita'
-                          ? 'salir'
-                          : 'llegar',
-                      stop: next,
-                    ),
-              child: Text(
-                e.actualStops[next].state == 'en_visita'
-                    ? 'Registrar salida'
-                    : 'Llegué',
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(12),
               ),
+              child: JourneyWeatherLine(index: next, detailed: true),
             ),
-          ] else
-            FilledButton(
-              onPressed: disabled ? null : () => _confirm('finalizar'),
-              child: const Text('Finalizar'),
-            ),
+            const SizedBox(height: 12),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _primaryAction(JourneyExecution e, bool disabled) {
+    final next = e.nextStop;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: next == null
+            ? FilledButton(
+                onPressed: disabled ? null : () => _confirm('finalizar'),
+                child: const Text('Finalizar'),
+              )
+            : FilledButton(
+                onPressed: disabled
+                    ? null
+                    : () => model.act(
+                        e.actualStops[next].state == 'en_visita'
+                            ? 'salir'
+                            : 'llegar',
+                        stop: next,
+                      ),
+                child: Text(
+                  e.actualStops[next].state == 'en_visita'
+                      ? 'Registrar salida'
+                      : 'Llegué',
+                ),
+              ),
       ),
     );
   }
@@ -606,6 +634,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
             onBack: () => Navigator.maybePop(context),
             actions: [_options(e, disabled)],
           ),
+          bottomNavigationBar: e.active ? _primaryAction(e, disabled) : null,
           body: SafeArea(
             top: false,
             child: LayoutBuilder(
@@ -752,13 +781,15 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                       journeyDuration(
                                         e.plan.durationSeconds ?? 0,
                                       ),
-                                      'Duración',
+                                      'Duración prevista',
                                       width,
                                     ),
                                     _metric(
-                                      Icons.place_outlined,
-                                      '${e.resolved}/${e.plan.stops.length}',
-                                      'Paradas',
+                                      Icons.flag_outlined,
+                                      journeyTime(e.estimatedEnd(model.now)),
+                                      e.finishedAt == null
+                                          ? 'Fin estimado'
+                                          : 'Fin real',
                                       width,
                                     ),
                                   ],
@@ -766,6 +797,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                               },
                             ),
                             const SizedBox(height: 12),
+                            Text(
+                              'Progreso · ${e.resolved}/${e.plan.stops.length} resueltas · ${journeyDuration(e.elapsed(model.now)?.inSeconds ?? 0)} transcurridos',
+                            ),
+                            const SizedBox(height: 8),
                             LinearProgressIndicator(
                               value: e.plan.stops.isEmpty
                                   ? 0
@@ -773,29 +808,33 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                               minHeight: 3,
                             ),
                             const SizedBox(height: 16),
-                            Text(
-                              'Resumen y tiempos',
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 16,
-                              runSpacing: 8,
+                            ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: const Text('Detalles de horarios'),
                               children: [
-                                Text(
-                                  'Inicio real: ${journeyTime(e.startedAt)}',
-                                ),
-                                Text(
-                                  '${e.finishedAt == null ? 'Fin estimado actualizado' : 'Fin real'}: ${journeyTime(e.estimatedEnd(model.now))}',
-                                ),
-                                Text(
-                                  'Tiempo real: ${executionDuration(e.elapsed(model.now)?.inSeconds ?? 0)}',
-                                ),
-                                Text(
-                                  'Salida planificada: ${journeyTime(e.departure)} · fin planificado: ${journeyTime(e.end)}',
-                                ),
-                                Text(
-                                  'Completadas: ${e.actualStops.where((s) => s.state == 'completada').length} · omitidas: ${e.actualStops.where((s) => s.state == 'omitida').length}',
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: Wrap(
+                                    spacing: 16,
+                                    runSpacing: 8,
+                                    children: [
+                                      Text(
+                                        'Inicio real: ${journeyTime(e.startedAt)}',
+                                      ),
+                                      Text(
+                                        '${e.finishedAt == null ? 'Fin estimado actualizado' : 'Fin real'}: ${journeyTime(e.estimatedEnd(model.now))}',
+                                      ),
+                                      Text(
+                                        'Tiempo real: ${executionDuration(e.elapsed(model.now)?.inSeconds ?? 0)}',
+                                      ),
+                                      Text(
+                                        'Salida planificada: ${journeyTime(e.departure)} · fin planificado: ${journeyTime(e.end)}',
+                                      ),
+                                      Text(
+                                        'Completadas: ${e.actualStops.where((s) => s.state == 'completada').length} · omitidas: ${e.actualStops.where((s) => s.state == 'omitida').length}',
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),
@@ -835,7 +874,18 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                       foregroundColor: i == e.nextStop
                                           ? AppColors.surface
                                           : AppColors.primaryDark,
-                                      child: Text(String.fromCharCode(65 + i)),
+                                      child: Icon(
+                                        i == e.nextStop
+                                            ? Icons.navigation_outlined
+                                            : e.actualStops[i].state ==
+                                                  'completada'
+                                            ? Icons.check_rounded
+                                            : e.actualStops[i].state ==
+                                                  'omitida'
+                                            ? Icons.skip_next_rounded
+                                            : Icons.place_outlined,
+                                        size: 18,
+                                      ),
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
@@ -844,14 +894,14 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            e.plan.stops[i].name,
+                                            '${String.fromCharCode(65 + i)} · ${e.plan.stops[i].name}',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleSmall,
                                           ),
                                           const SizedBox(height: 4),
                                           Text(
-                                            '${i < e.actualStops.length ? stopStateLabel(e.actualStops[i].state) : ''} · visita ${e.plan.stops[i].visitMinutes} min',
+                                            '${i == e.nextStop ? 'Próxima · ' : ''}${i < e.actualStops.length ? stopStateLabel(e.actualStops[i].state) : ''} · visita ${e.plan.stops[i].visitMinutes} min',
                                           ),
                                           Text(
                                             '${i < e.actualStops.length && e.actualStops[i].arrivedAt != null ? 'Llegada real' : 'Llegada estimada'} ${journeyTime(arrivals[i])}',
@@ -859,36 +909,67 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                                 .textTheme
                                                 .bodySmall,
                                           ),
-                                          Text(
-                                            'Planificada ${journeyTime(e.plannedArrivals[i])}',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall,
+                                          ExpansionTile(
+                                            tilePadding: EdgeInsets.zero,
+                                            title: const Text(
+                                              'Horarios de la parada',
+                                            ),
+                                            children: [
+                                              Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'Planificada ${journeyTime(e.plannedArrivals[i])}',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall,
+                                                  ),
+                                                  if (i <
+                                                          e
+                                                              .actualStops
+                                                              .length &&
+                                                      e
+                                                              .actualStops[i]
+                                                              .departedAt !=
+                                                          null)
+                                                    Text(
+                                                      'Salida real ${journeyTime(e.actualStops[i].departedAt)}',
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .bodySmall,
+                                                    ),
+                                                  if (i <
+                                                          e
+                                                              .actualStops
+                                                              .length &&
+                                                      e
+                                                              .actualStops[i]
+                                                              .visitSeconds !=
+                                                          null)
+                                                    Text(
+                                                      'Permanencia real ${executionDuration(e.actualStops[i].visitSeconds!)}',
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .bodySmall,
+                                                    ),
+                                                  if (i <
+                                                          e
+                                                              .actualStops
+                                                              .length &&
+                                                      e.actualStops[i].reason !=
+                                                          null)
+                                                    Text(
+                                                      'Motivo: ${e.actualStops[i].reason}',
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
                                           ),
-                                          if (i < e.actualStops.length &&
-                                              e.actualStops[i].departedAt !=
-                                                  null)
-                                            Text(
-                                              'Salida real ${journeyTime(e.actualStops[i].departedAt)}',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall,
-                                            ),
-                                          if (i < e.actualStops.length &&
-                                              e.actualStops[i].visitSeconds !=
-                                                  null)
-                                            Text(
-                                              'Permanencia real ${executionDuration(e.actualStops[i].visitSeconds!)}',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall,
-                                            ),
-                                          if (i < e.actualStops.length &&
-                                              e.actualStops[i].reason != null)
-                                            Text(
-                                              'Motivo: ${e.actualStops[i].reason}',
-                                            ),
-                                          JourneyWeatherLine(index: i),
+                                          JourneyWeatherLine(
+                                            index: i,
+                                            hideUnavailable: true,
+                                          ),
                                         ],
                                       ),
                                     ),
