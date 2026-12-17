@@ -676,6 +676,35 @@ void main() {
     producerAvatar: Future.value(null),
   );
 
+  for (final size in [const Size(320, 568), const Size(760, 500)]) {
+    testWidgets(
+      'detalle público compacto conserva descripción y consultas en $size',
+      (tester) async {
+        rows[0]['descripcion'] = 'Cosecha local.\n\nDescripción generada y revisada por el productor.';
+        await open(
+          tester,
+          width: size.width,
+          height: size.height,
+          scale: 1.4,
+          page: detailOfFirstProduct(),
+        );
+        final before = calls;
+        final scroll = find.byType(Scrollable).first;
+        await tester.scrollUntilVisible(
+          find.byType(SelectableText),
+          120,
+          scrollable: scroll,
+        );
+        expect(find.text(rows[0]['descripcion'] as String), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.drag(scroll, const Offset(0, 500));
+        await tester.pumpAndSettle();
+        expect(calls, before);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('HAB-03.2 muestra inventario real y bloquea el cambio con reservas', (
     tester,
   ) async {

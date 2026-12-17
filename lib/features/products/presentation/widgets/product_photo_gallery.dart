@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -6,20 +7,38 @@ import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 
 /// Galería de publicaciones con navegación horizontal y fotos sin recorte.
-class ProductPhotoGallery extends StatelessWidget {
+class ProductPhotoGallery extends StatefulWidget {
   const ProductPhotoGallery({super.key, required this.images, this.topAction});
 
   final List<String> images;
   final Widget? topAction;
 
   @override
+  State<ProductPhotoGallery> createState() => _ProductPhotoGalleryState();
+}
+
+class _ProductPhotoGalleryState extends State<ProductPhotoGallery> {
+  int _page = 0;
+
+  @override
+  void didUpdateWidget(ProductPhotoGallery oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.images, widget.images)) _page = 0;
+  }
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final height = (constraints.maxWidth * .72)
-          .clamp(250.0, 360.0)
+      final images = widget.images;
+      final maxHeight = (MediaQuery.sizeOf(context).height * .45).clamp(
+        160.0,
+        360.0,
+      );
+      final height = (constraints.maxWidth * .75)
+          .clamp(160.0, maxHeight)
           .toDouble();
       return ClipRRect(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(18),
         child: SizedBox(
           width: double.infinity,
           height: height,
@@ -38,6 +57,8 @@ class ProductPhotoGallery extends StatelessWidget {
                         ),
                       )
                     : PageView.builder(
+                        key: ValueKey(Object.hashAll(images)),
+                        onPageChanged: (page) => setState(() => _page = page),
                         itemCount: images.length,
                         itemBuilder: (context, index) => Semantics(
                           image: true,
@@ -69,7 +90,7 @@ class ProductPhotoGallery extends StatelessWidget {
                         ),
                       ),
               ),
-              if (topAction case final action?)
+              if (widget.topAction case final action?)
                 Positioned(top: 12, right: 12, child: action),
               if (images.length > 1)
                 Positioned(
@@ -88,7 +109,7 @@ class ProductPhotoGallery extends StatelessWidget {
                           vertical: 6,
                         ),
                         child: Text(
-                          '${images.length} fotos · desliza para ver',
+                          '${_page + 1} / ${images.length}',
                           style: Theme.of(context).textTheme.labelSmall
                               ?.copyWith(color: AppColors.surface),
                         ),

@@ -12,11 +12,13 @@ import '../widgets/product_permanent_delete_button.dart';
 import '../widgets/organic_recommendations.dart';
 import '../widgets/product_scaffold.dart';
 import '../widgets/product_photo_gallery.dart';
+import '../widgets/product_share_button.dart';
+import '../../../../core/widgets/skeleton_block.dart';
+import '../../../profile/data/models/public_contact_profile.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
-import '../../../../core/widgets/agro_brand_loading.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
@@ -89,8 +91,20 @@ class _ProductDetailViewState extends State<ProductDetailView> {
       future: _product,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(
-            child: AgroBrandLoading('Cargando producto…', compact: true),
+          return const SingleChildScrollView(
+            padding: EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AspectRatio(aspectRatio: 4 / 3, child: SkeletonBlock()),
+                SizedBox(height: 16),
+                SkeletonBlock(height: 28),
+                SizedBox(height: 8),
+                SkeletonBlock(height: 20),
+                SizedBox(height: 16),
+                SkeletonBlock(height: 72),
+              ],
+            ),
           );
         }
         final product = snapshot.data;
@@ -110,7 +124,28 @@ class _ProductDetailViewState extends State<ProductDetailView> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Este lote no esta disponible.'),
+                const Icon(
+                  Icons.storefront_outlined,
+                  size: 48,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  snapshot.hasError
+                      ? 'No se pudo cargar el producto.'
+                      : 'Este producto no está disponible.',
+                ),
+                if (snapshot.hasError)
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      final model = context.read<ProductsViewModel>();
+                      _product = widget.preview
+                          ? model.getPublishedProduct(widget.productId)
+                          : _loadViewedProduct(model);
+                    }),
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Reintentar'),
+                  ),
                 if (!widget.preview)
                   DirectPurchaseEntry(productId: widget.productId),
                 if (account != null)
@@ -205,14 +240,19 @@ class _DetailState extends State<_Detail> {
       widget.producerLocation ??
       PublicLocationRepository(supabaseService: SupabaseService())
           .getPublishedForProducer(widget.product.producerId);
-  late final Future<String?> _producerAvatar = widget.preview
+  late final Future<PublicContactProfile?> _producerProfile = widget.preview
       ? Future.value(null)
-      : widget.producerAvatar ??
-            PublicContactProfileRepository(supabaseService: SupabaseService())
-                .getMany([widget.product.producerId])
-                .then(
-                  (profiles) => profiles[widget.product.producerId]?.avatarUrl,
-                );
+      : widget.producerAvatar != null
+      ? widget.producerAvatar!.then(
+          (avatar) => PublicContactProfile(
+            userId: widget.product.producerId,
+            displayName: '',
+            avatarUrl: avatar,
+          ),
+        )
+      : PublicContactProfileRepository(supabaseService: SupabaseService())
+            .getMany([widget.product.producerId])
+            .then((profiles) => profiles[widget.product.producerId]);
 
   @override
   Widget build(BuildContext context) {
@@ -255,21 +295,57 @@ class _DetailState extends State<_Detail> {
                       images: product.fotografias.isNotEmpty
                           ? product.fotografias
                           : [?product.imagenUrl],
-                      topAction: !readOnly && !owner
-                          ? Material(
+                      topAction: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!widget.preview)
+                            Material(
+                              color: AppColors.surface.withValues(alpha: .96),
+                              shape: const CircleBorder(),
+                              child: ProductShareButton(product: product),
+                            ),
+                          if (!readOnly && !owner)
+                            Material(
                               color: AppColors.surface.withValues(alpha: .96),
                               shape: const CircleBorder(),
                               elevation: 2,
                               child: FavoriteToggleButton(product: product),
-                            )
-                          : null,
+                            ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 16),
                     _ProductHeading(
                       product: product,
                       showVisibility: canManage,
                     ),
-                    // El inventario del titular permanece debajo del resumen de fase.
+                    if (!canManage ||
+                        (product.estimatedHarvestDate != null &&
+                            !product.isOrganic)) ...[
+                      const SizedBox(height: 16),
+                      _ProductFacts(product: product, showQuantity: !canManage),
+                    ],
+                    if (product.description?.trim().isNotEmpty == true) ...[
+                      const SizedBox(height: 16),
+                      AgroPanel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'Descripción',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            SelectableText(
+                              product.description!.trim(),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(height: 1.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    // El inventario conserva su saldo y operaciones.
                     if (canManage) ...[
                       const SizedBox(height: 16),
                       if (inventory != null)
@@ -310,8 +386,6 @@ class _DetailState extends State<_Detail> {
                               : null,
                         ),
                     ],
-                    const SizedBox(height: 16),
-                    _ProductFacts(product: product, showQuantity: !canManage),
                     // Las recomendaciones y transiciones respetan la fase del producto.
                     if (product.isOrganic)
                       OrganicRecommendations(
@@ -329,29 +403,37 @@ class _DetailState extends State<_Detail> {
                           listenable: inventory,
                           builder: (_, _) => _commercialPhaseSection(inventory),
                         ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 16),
                     FutureBuilder<PublicProducerLocation?>(
                       future: _producerLocation,
-                      builder: (context, snapshot) => FutureBuilder<String?>(
-                        future: _producerAvatar,
-                        builder: (context, avatarSnapshot) => _ProducerCard(
-                          location: snapshot.data,
-                          avatarUrl: avatarSnapshot.data,
-                          loading:
-                              snapshot.connectionState != ConnectionState.done,
-                          onTap: readOnly || snapshot.data == null
-                              ? null
-                              : () => context.pushOnce(
-                                  AppRoutes.publicProducerProfile.replaceFirst(
-                                    ':producerId',
-                                    product.producerId,
-                                  ),
-                                ),
-                        ),
-                      ),
+                      builder: (context, snapshot) =>
+                          FutureBuilder<PublicContactProfile?>(
+                            future: _producerProfile,
+                            builder: (context, avatarSnapshot) => _ProducerCard(
+                              location: snapshot.data,
+                              avatarUrl: avatarSnapshot.data?.avatarUrl,
+                              publicName: avatarSnapshot.data?.displayName,
+                              failed:
+                                  snapshot.hasError || avatarSnapshot.hasError,
+                              loading:
+                                  snapshot.connectionState !=
+                                      ConnectionState.done ||
+                                  avatarSnapshot.connectionState !=
+                                      ConnectionState.done,
+                              onTap: readOnly || snapshot.data == null
+                                  ? null
+                                  : () => context.pushOnce(
+                                      AppRoutes.publicProducerProfile
+                                          .replaceFirst(
+                                            ':producerId',
+                                            product.producerId,
+                                          ),
+                                    ),
+                            ),
+                          ),
                     ),
                     if (canManage) ...[
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
                       _OwnerActions(
                         product: product,
                         isSubmitting: isManaging,
@@ -362,7 +444,7 @@ class _DetailState extends State<_Detail> {
                         ),
                       ),
                     ] else if (readOnly) ...[
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
                       const _Notice(text: adminCommercialWriteNotice),
                     ],
                   ],
@@ -386,7 +468,9 @@ class _DetailState extends State<_Detail> {
                       productId: product.id,
                       product: product,
                     ),
+                    const SizedBox(height: 8),
                     ContactProducerButton(
+                      secondary: true,
                       repository: context.read<ContactRequestsRepository?>(),
                       key: ValueKey((userId, product.id)),
                       account: userId,
@@ -397,9 +481,7 @@ class _DetailState extends State<_Detail> {
                 ),
               ),
             ),
-          )
-        else
-          DirectPurchaseEntry(productId: product.id, product: product),
+          ),
       ],
     );
   }
@@ -492,7 +574,7 @@ class _NonCommercialInventory extends StatelessWidget {
   );
 }
 
-/// Presenta el nombre, categoria y fase del producto.
+/// Resumen público con precio destacado y metadatos adaptables.
 class _ProductHeading extends StatelessWidget {
   const _ProductHeading({required this.product, required this.showVisibility});
   final AgriculturalProduct product;
@@ -502,23 +584,19 @@ class _ProductHeading extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppColors.primarySurface,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          showVisibility
-              ? '${product.phaseName} · ${product.isPublished ? 'Visible' : 'Oculta'}'
-              : product.phaseName,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: AppColors.primaryDark,
-            fontWeight: FontWeight.w700,
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          AgroTag(
+            showVisibility
+                ? '${product.phaseName} · ${product.isPublished ? 'Visible' : 'Oculta'}'
+                : product.phaseName,
+            multiline: true,
           ),
-        ),
+        ],
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       Text(
         product.name,
         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -526,22 +604,15 @@ class _ProductHeading extends StatelessWidget {
           color: AppColors.textPrimary,
         ),
       ),
-      // La sección solo aparece cuando existe texto informado por el productor.
-      if (product.description?.trim().isNotEmpty == true) ...[
-        const SizedBox(height: 12),
-        Text('Descripción', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 4),
-        Text(product.description!),
-      ],
-      const SizedBox(height: 4),
+      const SizedBox(height: 8),
       Row(
         children: [
           const Icon(
             Icons.category_outlined,
             size: 18,
-            color: AppColors.primary,
+            color: AppColors.textSecondary,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               product.categoryName,
@@ -551,11 +622,28 @@ class _ProductHeading extends StatelessWidget {
           ),
         ],
       ),
+      if (!product.isOrganic) ...[
+        const SizedBox(height: 16),
+        Text(
+          product.priceWithUnit,
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            color: AppColors.primaryDark,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        Text(
+          product.isPresale
+              ? 'Precio anunciado · preventa'
+              : 'Precio publicado',
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: AppColors.textSecondary),
+        ),
+      ],
     ],
   );
 }
 
-/// Agrupa cantidad, precio y fecha estimada del producto.
+/// La cantidad física anunciada no sustituye el saldo validado al comprar.
 class _ProductFacts extends StatelessWidget {
   const _ProductFacts({required this.product, required this.showQuantity});
   final AgriculturalProduct product;
@@ -563,130 +651,67 @@ class _ProductFacts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (showQuantity || !product.isOrganic)
-        Row(
-          children: [
-            if (showQuantity)
-              Expanded(
-                child: _FactCard(
-                  icon: Icons.inventory_2_outlined,
-                  // La cantidad de Preventa es una estimación del productor.
-                  label: switch (product) {
-                    _ when product.isOrganic => 'Cantidad no comercializable',
-                    _ when product.isPresale => 'Cosecha estimada',
-                    _ when product.isDirectSale => 'Stock físico disponible',
-                    _ => product.quantityLabel,
-                  },
-                  value: product.quantityWithUnit,
-                ),
-              ),
-            if (showQuantity && !product.isOrganic) const SizedBox(width: 12),
-            if (!product.isOrganic)
-              Expanded(
-                child: _FactCard(
-                  icon: Icons.payments_outlined,
-                  label: 'Precio unitario',
-                  value: product.priceWithUnit,
-                  emphasize: true,
-                ),
-              ),
-          ],
+      if (showQuantity)
+        _FactCard(
+          icon: Icons.inventory_2_outlined,
+          label: product.isOrganic
+              ? 'Cantidad no comercializable'
+              : product.isPresale
+              ? 'Cosecha estimada'
+              : 'Cantidad física anunciada',
+          value: product.quantityWithUnit,
         ),
       if (product.estimatedHarvestDate != null && !product.isOrganic) ...[
-        const SizedBox(height: 12),
+        if (showQuantity) const SizedBox(height: 8),
         _FactCard(
           icon: Icons.calendar_month_outlined,
-          label: 'Fecha estimada de cosecha',
-          value: _date(product.estimatedHarvestDate!),
-          horizontal: true,
+          label: 'Cosecha estimada para',
+          value: product.harvestLabel!,
         ),
       ],
     ],
   );
-
-  String _date(DateTime date) =>
-      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 }
 
-/// Presenta un dato del producto en una tarjeta.
+/// Fila de información compacta, sin alturas ni truncamientos forzados.
 class _FactCard extends StatelessWidget {
   const _FactCard({
     required this.icon,
     required this.label,
     required this.value,
-    this.emphasize = false,
-    this.horizontal = false,
   });
   final IconData icon;
   final String label;
   final String value;
-  final bool emphasize;
-  final bool horizontal;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: AppColors.divider.withValues(alpha: .7)),
-    ),
-    child: horizontal
-        ? Row(
-            children: [
-              Icon(icon, color: AppColors.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _FactText(label: label, value: value),
-              ),
-            ],
-          )
-        : Column(
+  Widget build(BuildContext context) => AgroPanel(
+    child: Row(
+      children: [
+        Icon(icon, color: AppColors.primary),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: AppColors.primary),
-              const SizedBox(height: 10),
-              _FactText(label: label, value: value, emphasize: emphasize),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                value,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
             ],
           ),
-  );
-}
-
-/// Presenta la etiqueta y el valor de un dato.
-class _FactText extends StatelessWidget {
-  const _FactText({
-    required this.label,
-    required this.value,
-    this.emphasize = false,
-  });
-  final String label;
-  final String value;
-  final bool emphasize;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(color: AppColors.textSecondary),
-      ),
-      const SizedBox(height: 3),
-      Text(
-        value,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-          color: emphasize ? AppColors.primaryDark : AppColors.textPrimary,
-          fontWeight: FontWeight.w800,
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }
 
@@ -695,17 +720,23 @@ class _ProducerCard extends StatelessWidget {
   const _ProducerCard({
     required this.location,
     required this.avatarUrl,
+    required this.publicName,
+    required this.failed,
     required this.loading,
     required this.onTap,
   });
   final PublicProducerLocation? location;
   final String? avatarUrl;
+  final String? publicName;
+  final bool failed;
   final bool loading;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final alias = location?.alias ?? 'Productor de Agro+';
+    final alias = publicName?.trim().isNotEmpty == true
+        ? publicName!.trim()
+        : location?.alias ?? 'Productor de AGRO+';
     final initial = alias.trim().isEmpty ? 'P' : alias.trim()[0].toUpperCase();
     return Material(
       color: AppColors.surface,
@@ -732,15 +763,13 @@ class _ProducerCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Vendido por',
+                      'Productor',
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: AppColors.textSecondary),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       loading ? 'Cargando productor…' : alias,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium
                           ?.copyWith(fontWeight: FontWeight.w800),
                     ),
@@ -756,9 +785,8 @@ class _ProducerCard extends StatelessWidget {
                           const SizedBox(width: 3),
                           Expanded(
                             child: Text(
-                              '${location!.placeName} · zona aproximada',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              '${location!.placeName} · ubicación pública aproximada',
+
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(color: AppColors.textSecondary),
                             ),
@@ -767,10 +795,30 @@ class _ProducerCard extends StatelessWidget {
                       ),
                     ] else if (!loading)
                       Text(
-                        'Productor local',
+                        failed
+                            ? 'Información pública no disponible'
+                            : 'Ubicación no publicada',
                         style: Theme.of(context).textTheme.bodySmall
                             ?.copyWith(color: AppColors.textSecondary),
                       ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.star_outline_rounded,
+                          size: 18,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Calificaciones aún no disponibles',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: AppColors.textSecondary),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),

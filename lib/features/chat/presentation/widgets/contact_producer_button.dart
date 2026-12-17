@@ -20,6 +20,7 @@ class ContactProducerButton extends StatefulWidget {
     required this.productId,
     this.product,
     this.asFooter = false,
+    this.secondary = false,
     this.repository,
   });
 
@@ -27,6 +28,7 @@ class ContactProducerButton extends StatefulWidget {
   final String productId;
   final AgriculturalProduct? product;
   final bool asFooter;
+  final bool secondary;
   final ContactRequestsRepository? repository;
 
   @override
@@ -210,11 +212,17 @@ class _ContactProducerButtonState extends State<ContactProducerButton>
         textAlign: TextAlign.center,
       );
     } else if (request != null && request.isAccepted) {
-      action = FilledButton.icon(
-        onPressed: () => _openConversation(request),
-        icon: const Icon(Icons.chat_bubble_outline_rounded),
-        label: const Text('Abrir conversación'),
-      );
+      action = widget.secondary
+          ? OutlinedButton.icon(
+              onPressed: () => _openConversation(request),
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              label: const Text('Abrir conversación'),
+            )
+          : FilledButton.icon(
+              onPressed: () => _openConversation(request),
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              label: const Text('Abrir conversación'),
+            );
     } else if (_canSend) {
       action = OutlinedButton.icon(
         onPressed: _opening ? null : _openForm,

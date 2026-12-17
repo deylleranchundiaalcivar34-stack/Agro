@@ -108,7 +108,7 @@ class _AccountPurchaseEntryState extends State<_AccountPurchaseEntry> {
       final legacyClear = state.data == false && !state.hasError;
       // El diario legado queda intacto y separado de COMP-01.
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (state.data == true)
             OutlinedButton(
