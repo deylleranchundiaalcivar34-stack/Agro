@@ -1,6 +1,7 @@
 import '../../../../core/router/navigation.dart';
 import '../widgets/journey_design.dart';
 import '../widgets/journey_feedback.dart';
+import '../widgets/journey_start_check.dart';
 import '../../data/models/journey_schedule.dart';
 import '../../data/repositories/journey_schedule_repository.dart';
 import '../viewmodels/journey_schedules_viewmodel.dart';
@@ -49,6 +50,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   late final _execution = JourneyExecutionViewModel(_schedules.repository);
   int _section = 3;
   bool _planning = false;
+  bool _viewingPlan = false;
   bool _openingExecution = false;
   @override
   void initState() {
@@ -112,6 +114,10 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     _openingExecution = true;
     try {
       if (journeyId != null) {
+        final plan = _model.journeys
+            .where((j) => j.id == journeyId)
+            .firstOrNull;
+        if (plan == null || !await _confirmStart(plan)) return;
         await _execution.start(journeyId: journeyId);
       } else if (id != null &&
           (_execution.execution?.id != id ||
@@ -119,6 +125,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
         await _execution.load(id: id);
         if (_execution.execution?.id == id &&
             _execution.execution?.state == 'programada') {
+          if (!await _confirmStart(_execution.execution!.plan)) return;
           await _execution.start(executionId: id);
         }
       }
@@ -140,6 +147,21 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     } finally {
       _openingExecution = false;
     }
+  }
+
+  Future<bool> _confirmStart(ProducerJourney plan) async {
+    if (!mounted || plan.stops.isEmpty) return false;
+    final choice = await checkJourneyStart(context, plan.stops.first.point);
+    if (!mounted) return false;
+    if (choice == JourneyStartChoice.approach) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Acércate al punto A del mapa y vuelve a iniciar.'),
+        ),
+      );
+      if (!_viewingPlan) _viewPlan(plan);
+    }
+    return choice == JourneyStartChoice.start;
   }
 
   Widget _executionStatus() => Column(
@@ -533,28 +555,36 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
   ];
   Widget _empty(String title, String body) =>
       JourneyFeedback(body, title: title);
-  Future<void> _viewPlan(ProducerJourney journey) => pushPageOnce<void>(
-    context,
-    AgroPageRoute(
-      builder: (_) => JourneyPlannerView(
-        readOnly: true,
-        showTiles: widget.showTiles,
-        draft: JourneyDraft(
-          id: journey.id,
-          title: journey.title,
-          stops: journey.stops,
-          departure: journey.departure,
-          calculation: journey.calculation,
+  Future<void> _viewPlan(ProducerJourney journey) async {
+    _viewingPlan = true;
+    try {
+      await pushPageOnce<void>(
+        context,
+        AgroPageRoute(
+          builder: (_) => JourneyPlannerView(
+            readOnly: true,
+            showTiles: widget.showTiles,
+            draft: JourneyDraft(
+              id: journey.id,
+              title: journey.title,
+              stops: journey.stops,
+              departure: journey.departure,
+              calculation: journey.calculation,
+            ),
+            onStart: journey.status == 'cancelado' || _startingBlocked
+                ? null
+                : () => _openExecution(journeyId: journey.id),
+            onSchedule: journey.status == 'cancelado'
+                ? null
+                : () => _schedule(journey),
+          ),
         ),
-        onStart: journey.status == 'cancelado' || _startingBlocked
-            ? null
-            : () => _openExecution(journeyId: journey.id),
-        onSchedule: journey.status == 'cancelado'
-            ? null
-            : () => _schedule(journey),
-      ),
-    ),
-  );
+      );
+    } finally {
+      _viewingPlan = false;
+    }
+  }
+
   Future<void> _planAction(ProducerJourney journey, String action) async {
     if (action == 'schedule') {
       await _schedule(journey);
@@ -844,3 +874,4 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     ),
   );
 }
+
