@@ -291,7 +291,7 @@ class AppRouter {
           context: context,
           state: state,
           child: authViewModel.isAdminProducerMode
-              ? const _PendingProducerAction(title: 'Mi zona pública')
+              ? const _PendingProducerAction(title: 'Mi ubicación comercial')
               : const PublicLocationEditView(),
         ),
       ),

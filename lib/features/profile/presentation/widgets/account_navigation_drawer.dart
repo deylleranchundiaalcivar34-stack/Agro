@@ -212,7 +212,7 @@ class AccountNavigationDrawer extends StatelessWidget {
                     _destination(
                       context,
                       icon: Icons.place_outlined,
-                      label: 'Mi zona publica',
+                      label: 'Mi ubicación comercial',
                       route: AppRoutes.publicLocation,
                     ),
                   ],

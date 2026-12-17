@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
-import '../../../../core/widgets/agro_select_field.dart';
+import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/models/ecuador_administrative_catalog.dart';
+import '../../data/models/public_producer_location.dart';
 import '../../data/repositories/public_location_repository.dart';
 import '../../data/services/administrative_area_resolver.dart';
 import '../widgets/map_point_picker.dart';
 import '../../../profile/presentation/widgets/profile_subpage.dart';
 
-/// Permite gestionar la zona publica del productor.
 class PublicLocationEditView extends StatefulWidget {
   const PublicLocationEditView({
     super.key,
@@ -20,34 +22,36 @@ class PublicLocationEditView extends StatefulWidget {
   });
   final PublicLocationRepository? repository;
   final bool showTiles;
-
   @override
   State<PublicLocationEditView> createState() => _PublicLocationEditViewState();
 }
 
-/// Gestiona la seleccion y publicacion de la zona.
 class _PublicLocationEditViewState extends State<PublicLocationEditView> {
-  late final PublicLocationRepository _repository =
+  late final _repository =
       widget.repository ??
       PublicLocationRepository(supabaseService: SupabaseService());
-  late final Future<List<EcuadorProvince>> _catalogFuture =
-      EcuadorAdministrativeCatalog.load();
-  final _areaResolver = AdministrativeAreaResolver();
+  final _resolver = AdministrativeAreaResolver();
   final _alias = TextEditingController();
-  final _mapController = MapController();
-  List<EcuadorProvince> _provinces = const [];
-  String? _selectedProvince;
-  String? _selectedCanton;
+  final _map = MapController();
+  List<EcuadorProvince> _catalog = [];
+  PublicProducerLocation? _saved;
   LatLng? _point;
-  bool _mapReady = false;
-  bool _loading = true;
-  bool _saving = false;
-  bool _resolvingArea = false;
-  bool _allowManualAreaFallback = false;
-  bool _published = false;
-  String? _error;
-  String? _areaStatus;
-  int _areaLookupRevision = 0;
+  String? _province, _canton, _error;
+  bool _loading = true,
+      _busy = false,
+      _resolving = false,
+      _selecting = true,
+      _ready = false;
+  int _revision = 0;
+  bool get _valid =>
+      !_loading &&
+      !_busy &&
+      !_resolving &&
+      _point != null &&
+      _province != null &&
+      _canton != null &&
+      _alias.text.trim().isNotEmpty &&
+      _alias.text.trim().length <= 80;
 
   @override
   void initState() {
@@ -57,386 +61,305 @@ class _PublicLocationEditViewState extends State<PublicLocationEditView> {
 
   Future<void> _load() async {
     try {
-      final provinces = await _catalogFuture;
-      final mine = await _repository.getMine();
+      _catalog = await EcuadorAdministrativeCatalog.load();
+      final saved = await _repository.getMine();
       if (!mounted) return;
-      _provinces = provinces;
-      if (mine != null) {
-        _alias.text = mine.alias;
-        _point = LatLng(mine.latitude, mine.longitude);
-        final province = provinces.where((item) => item.name == mine.province);
-        if (province.isNotEmpty) {
-          _selectedProvince = province.first.name;
-          if (province.first.cantons.any((item) => item.name == mine.canton)) {
-            _selectedCanton = mine.canton;
-          }
-        }
-      }
+      _saved = saved;
+      _alias.text =
+          saved?.alias ?? context.read<AuthViewModel?>()?.displayName ?? '';
+      if (saved != null) await _select(LatLng(saved.latitude, saved.longitude));
+    } catch (_) {
+      if (mounted) _error = 'No se pudo cargar tu ubicación comercial. Vuelve a abrir esta pantalla.';
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _select(LatLng point) async {
+    final revision = ++_revision;
+    // El esquema público conserva dos decimales: resolver y mostrar ese mismo punto.
+    final published = LatLng(
+      (point.latitude * 100).round() / 100,
+      (point.longitude * 100).round() / 100,
+    );
+    setState(() {
+      _point = published;
+      _province = null;
+      _canton = null;
+      _selecting = false;
+      _resolving = true;
+      _error = null;
+    });
+    try {
+      final match = await _resolver.resolve(
+        latitude: published.latitude,
+        longitude: published.longitude,
+      );
+      if (!mounted || revision != _revision) return;
+      final province = _catalog
+          .where((p) => p.code == match?.provinceCode)
+          .firstOrNull;
+      final canton = province?.cantons
+          .where((c) => c.code == match?.cantonCode)
+          .firstOrNull;
       setState(() {
-        _published = mine != null;
-        _loading = false;
+        _province = province?.name;
+        _canton = canton?.name;
+        if (province == null || canton == null) _error = 'No hay información suficiente para este punto. Cambia la ubicación para guardar.';
       });
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _error = 'No se pudo cargar tu zona. Intenta de nuevo.';
-          _loading = false;
-        });
+      if (mounted && revision == _revision)
+        setState(
+          () => _error = 'No se pudo identificar este punto. Cambia la ubicación e inténtalo de nuevo.',
+        );
+    } finally {
+      if (mounted && revision == _revision) setState(() => _resolving = false);
+    }
+  }
+
+  void _clear() {
+    _revision++;
+    setState(() {
+      _point = null;
+      _province = null;
+      _canton = null;
+      _selecting = true;
+      _resolving = false;
+      _error = null;
+    });
+  }
+
+  Future<void> _cancel() async {
+    _clear();
+    final saved = _saved;
+    if (saved == null) return;
+    _alias.text = saved.alias;
+    await _select(LatLng(saved.latitude, saved.longitude));
+    if (mounted && _ready) _map.move(_point!, 12);
+  }
+
+  Future<void> _current() async {
+    if (_busy || !_selecting) return;
+    final revision = _revision;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (!await Geolocator.isLocationServiceEnabled())
+        throw StateError('Activa la ubicación del teléfono.');
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied)
+        permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw StateError(
+          'Permite la ubicación o selecciona un punto en el mapa.',
+        );
       }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      if (!mounted || revision != _revision) return;
+      await _select(LatLng(position.latitude, position.longitude));
+      if (mounted && _ready) _map.move(_point!, 12);
+    } catch (error) {
+      if (mounted && revision == _revision)
+        setState(
+          () => _error = error is StateError
+              ? error.message.toString()
+              : 'No se pudo obtener tu ubicación. Usa el mapa.',
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _save() async {
-    final point = _point;
-    if (point == null || _saving) return;
+    if (!_valid) return;
     setState(() {
-      _saving = true;
+      _busy = true;
       _error = null;
     });
     try {
       final saved = await _repository.saveMineWithAdministrativeArea(
-        alias: _alias.text,
-        province: _selectedProvince!,
-        canton: _selectedCanton!,
-        latitude: point.latitude,
-        longitude: point.longitude,
+        alias: _alias.text.trim(),
+        province: _province!,
+        canton: _canton!,
+        latitude: _point!.latitude,
+        longitude: _point!.longitude,
       );
       if (!mounted) return;
       setState(() {
-        _point = LatLng(saved.latitude, saved.longitude);
-        _published = true;
+        _saved = saved;
+        _selecting = false;
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Zona publica guardada.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ubicación comercial guardada.')),
+      );
     } catch (_) {
-      if (mounted) {
-        setState(
-          () => _error = 'No se pudo publicar. Revisa los datos y tu conexion.',
-        );
-      }
+      if (mounted)
+        setState(() => _error = 'No se pudo guardar. Revisa tu conexión.');
     } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _remove() async {
-    if (_saving) return;
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
+    setState(() => _busy = true);
     try {
       await _repository.removeMine();
       if (!mounted) return;
-      setState(() {
-        _point = null;
-        _published = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tu zona ya no es publica.')),
-      );
+      _saved = null;
+      _clear();
     } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'No se pudo retirar tu zona.');
-      }
+      if (mounted)
+        setState(() => _error = 'No se pudo retirar la ubicación comercial.');
     } finally {
-      if (mounted) {
-        setState(() => _saving = false);
-      }
+      if (mounted) setState(() => _busy = false);
     }
   }
+
+  Widget _field(String label, String? value) => TextFormField(
+    key: ValueKey('$label:$value'),
+    initialValue: value ?? 'Sin información',
+    readOnly: true,
+    style: Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: AppColors.textPrimary),
+    decoration: InputDecoration(
+      labelText: label,
+      isDense: true,
+      filled: true,
+      fillColor: AppColors.divider.withValues(alpha: .35),
+      suffixIcon: const Icon(
+        Icons.lock_outline,
+        size: 18,
+        color: AppColors.textSecondary,
+      ),
+      border: const OutlineInputBorder(
+        borderSide: BorderSide(color: AppColors.inputBorder),
+      ),
+      enabledBorder: const OutlineInputBorder(
+        borderSide: BorderSide(color: AppColors.inputBorder),
+      ),
+      focusedBorder: const OutlineInputBorder(
+        borderSide: BorderSide(color: AppColors.inputBorder),
+      ),
+    ),
+  );
 
   @override
   void dispose() {
+    _revision++;
     _alias.dispose();
-    _mapController.dispose();
+    _map.dispose();
     super.dispose();
-  }
-
-  EcuadorProvince? get _selectedProvinceModel {
-    for (final province in _provinces) {
-      if (province.name == _selectedProvince) return province;
-    }
-    return null;
-  }
-
-  EcuadorCanton? get _selectedCantonModel {
-    for (final canton in _selectedProvinceModel?.cantons ?? const []) {
-      if (canton.name == _selectedCanton) return canton;
-    }
-    return null;
-  }
-
-  LatLng get _selectedAreaCenter {
-    final canton = _selectedCantonModel;
-    if (canton != null) return LatLng(canton.latitude, canton.longitude);
-    final province = _selectedProvinceModel;
-    if (province != null) return LatLng(province.latitude, province.longitude);
-    return const LatLng(-1.67, -78.65);
-  }
-
-  void _centerPreview({required bool cantonSelected}) {
-    if (!_mapReady) return;
-    _mapController.move(_selectedAreaCenter, cantonSelected ? 11 : 8);
-  }
-
-  void _clearMarker() {
-    _areaLookupRevision++;
-    setState(() {
-      _point = null;
-      _resolvingArea = false;
-      _allowManualAreaFallback = false;
-      _areaStatus = null;
-    });
-  }
-
-  double _roundToPublishedCoordinate(double value) =>
-      (value * 100).round() / 100;
-
-  Future<void> _handleMapTap(LatLng point) async {
-    final revision = ++_areaLookupRevision;
-    final latitude = _roundToPublishedCoordinate(point.latitude);
-    final longitude = _roundToPublishedCoordinate(point.longitude);
-    setState(() {
-      _point = point;
-      _resolvingArea = true;
-      _allowManualAreaFallback = false;
-      _areaStatus = 'Identificando provincia y cantón…';
-    });
-
-    try {
-      final match = await _areaResolver.resolve(
-        latitude: latitude,
-        longitude: longitude,
-      );
-      if (!mounted || revision != _areaLookupRevision) return;
-      final province = _provinces
-          .where((item) => item.code == match?.provinceCode)
-          .firstOrNull;
-      final canton = province?.cantons
-          .where((item) => item.code == match?.cantonCode)
-          .firstOrNull;
-      setState(() {
-        _resolvingArea = false;
-        if (province == null || canton == null) {
-          _selectedProvince = null;
-          _selectedCanton = null;
-          _allowManualAreaFallback = true;
-          _areaStatus = 'No encontramos una coincidencia. Puedes completar la zona manualmente.';
-        } else {
-          _selectedProvince = province.name;
-          _selectedCanton = canton.name;
-          _areaStatus = 'Zona sugerida: ${canton.name}, ${province.name}';
-        }
-      });
-    } catch (_) {
-      if (!mounted || revision != _areaLookupRevision) return;
-      setState(() {
-        _selectedProvince = null;
-        _selectedCanton = null;
-        _resolvingArea = false;
-        _allowManualAreaFallback = true;
-        _areaStatus = 'No pudimos detectar la zona. Selecciona provincia y cantón manualmente.';
-      });
-    }
-  }
-
-  void _selectProvince(String? value) {
-    _areaLookupRevision++;
-    final keepPointForManualFallback =
-        _allowManualAreaFallback && _point != null;
-    setState(() {
-      _resolvingArea = false;
-      if (value != _selectedProvince && !keepPointForManualFallback) {
-        _point = null;
-      }
-      _selectedProvince = value;
-      _selectedCanton = null;
-      _areaStatus = keepPointForManualFallback
-          ? 'Punto conservado; confirma manualmente la provincia y el cantón.'
-          : null;
-    });
-    if (!keepPointForManualFallback) _centerPreview(cantonSelected: false);
-  }
-
-  void _selectCanton(String? value) {
-    _areaLookupRevision++;
-    final keepPointForManualFallback =
-        _allowManualAreaFallback && _point != null;
-    setState(() {
-      _resolvingArea = false;
-      if (value != _selectedCanton && !keepPointForManualFallback) {
-        _point = null;
-      }
-      _selectedCanton = value;
-      _areaStatus = keepPointForManualFallback
-          ? 'Punto conservado; confirma manualmente la provincia y el cantón.'
-          : null;
-    });
-    if (!keepPointForManualFallback) _centerPreview(cantonSelected: true);
   }
 
   @override
   Widget build(BuildContext context) => ProfileSubpage(
-    title: 'Mi zona publica',
+    title: 'Mi ubicación comercial',
     child: _loading
         ? const Center(child: CircularProgressIndicator())
         : Column(
             children: [
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Elige una zona aproximada',
-                        style: Theme.of(context).textTheme.headlineSmall,
+                        'Tu punto comercial',
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        'Selecciona provincia y cantón; luego toca el mapa para '
-                        'ajustar tu zona aproximada. El punto se redondea y no '
-                        'se toma tu ubicación privada.',
-                        style: Theme.of(context).textTheme.bodyMedium,
+                      const Text(
+                        'Elige un punto público aproximado. No cambia con tus desplazamientos ni con las paradas de Recorridos.',
                       ),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 16),
                       TextField(
                         controller: _alias,
+                        enabled: !_busy,
                         maxLength: 80,
                         onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
-                          labelText: 'Alias publico',
+                          labelText: 'Nombre comercial',
                           border: OutlineInputBorder(),
                         ),
                       ),
+                      _field('Provincia', _province),
                       const SizedBox(height: 8),
-                      AgroSelectField<String>(
-                        initialValue: _selectedProvince,
-                        decoration: const InputDecoration(
-                          labelText: 'Provincia',
-                        ),
-                        hint: 'Selecciona una provincia',
-                        options: [
-                          for (final province in _provinces)
-                            AgroSelectOption(province.name, province.name),
-                        ],
-                        onChanged: _selectProvince,
+                      _field('Cantón', _canton),
+                      const SizedBox(height: 8),
+                      _field('Localidad', null),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Los límites locales no incluyen localidades. Provincia y cantón se obtienen del punto.',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      const SizedBox(height: 12),
-                      AgroSelectField<String>(
-                        initialValue: _selectedCanton,
-                        decoration: const InputDecoration(
-                          labelText: 'Cantón / ciudad',
-                        ),
-                        hint: _selectedProvince == null
-                            ? 'Primero selecciona una provincia'
-                            : 'Selecciona un cantón o ciudad',
-                        options: [
-                          for (final canton
-                              in _selectedProvinceModel?.cantons ??
-                                  const <EcuadorCanton>[])
-                            AgroSelectOption(canton.name, canton.name),
-                        ],
-                        onChanged: _selectedProvince == null
-                            ? null
-                            : _selectCanton,
-                      ),
-                      if (_published &&
-                          (_selectedProvince == null ||
-                              _selectedCanton == null)) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          'Elige provincia y cantón para que tu zona aparezca en los nuevos filtros del mapa.',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: AppColors.warning),
-                        ),
-                      ],
-                      if (_point != null) ...[
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: _clearMarker,
-                            icon: const Icon(Icons.location_off_outlined),
-                            label: const Text('Quitar marcador'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppColors.primary,
-                              minimumSize: const Size(44, 44),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          if (_selecting)
+                            TextButton.icon(
+                              onPressed: _busy ? null : _current,
+                              icon: const Icon(Icons.my_location),
+                              label: const Text('Usar mi ubicación actual'),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                      ],
-                      const SizedBox(height: 16),
+                          if (!_selecting)
+                            OutlinedButton.icon(
+                              onPressed: _busy || _resolving
+                                  ? null
+                                  : () => setState(() => _selecting = true),
+                              icon: const Icon(
+                                Icons.edit_location_alt_outlined,
+                              ),
+                              label: const Text('Cambiar ubicación'),
+                            ),
+                          if (_selecting && _point != null)
+                            TextButton(
+                              onPressed: _busy ? null : _clear,
+                              child: const Text('Quitar marcador'),
+                            ),
+                          if (_saved != null)
+                            TextButton(
+                              onPressed: _busy ? null : _cancel,
+                              child: const Text('Cancelar'),
+                            ),
+                        ],
+                      ),
                       SizedBox(
-                        key: const ValueKey('public-location-map'),
-                        height: (MediaQuery.sizeOf(context).height * 0.42)
-                            .clamp(320, 480),
+                        height: 300,
                         child: MapPointPicker(
-                          controller: _mapController,
-                          initialCenter: _point ?? _selectedAreaCenter,
-                          initialZoom: _selectedCanton == null ? 8.5 : 11,
-                          onMapReady: () => _mapReady = true,
-                          onSelect: _handleMapTap,
+                          controller: _map,
+                          initialCenter: _point ?? const LatLng(-1.67, -78.65),
+                          initialZoom: _point == null ? 7 : 12,
+                          onMapReady: () => _ready = true,
+                          onSelect: _select,
                           selectedPoint: _point,
+                          readOnly: !_selecting || _busy,
                           showTiles: widget.showTiles,
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      if (_areaStatus != null) ...[
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (_resolvingArea)
-                              const SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            else
-                              Icon(
-                                _selectedProvince == null
-                                    ? Icons.info_outline
-                                    : Icons.check_circle_outline,
-                                size: 18,
-                                color: _selectedProvince == null
-                                    ? AppColors.warning
-                                    : AppColors.primary,
-                              ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _areaStatus!,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: _selectedProvince == null
-                                          ? AppColors.warning
-                                          : AppColors.primary,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                      ],
+                      const SizedBox(height: 8),
+                      if (_resolving || _busy) const LinearProgressIndicator(),
                       Text(
                         _point == null
-                            ? 'Aún no has elegido un punto aproximado.'
-                            : 'Zona aproximada: ${(_point!.latitude * 100).round() / 100}, '
-                                  '${(_point!.longitude * 100).round() / 100}',
-                        style: Theme.of(context).textTheme.bodyMedium,
+                            ? 'Toca el mapa para seleccionar.'
+                            : 'Punto aproximado: ${_point!.latitude}, ${_point!.longitude}',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 16),
-                        Text(
-                          _error!,
-                          style: const TextStyle(color: AppColors.error),
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(color: AppColors.error),
+                          ),
                         ),
-                      ],
                     ],
                   ),
                 ),
@@ -444,31 +367,19 @@ class _PublicLocationEditViewState extends State<PublicLocationEditView> {
               SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       ElevatedButton(
-                        onPressed:
-                            _saving ||
-                                _point == null ||
-                                _selectedProvince == null ||
-                                _selectedCanton == null ||
-                                _alias.text.trim().isEmpty ||
-                                _resolvingArea
-                            ? null
-                            : _save,
-                        child: _saving
-                            ? const CircularProgressIndicator(strokeWidth: 2)
-                            : const Text('Publicar zona'),
+                        onPressed: _valid ? _save : null,
+                        child: const Text('Guardar ubicación'),
                       ),
-                      if (_published) ...[
-                        const SizedBox(height: 8),
-                        OutlinedButton(
-                          onPressed: _saving ? null : _remove,
-                          child: const Text('Retirar mi zona'),
+                      if (_saved != null)
+                        TextButton(
+                          onPressed: _busy ? null : _remove,
+                          child: const Text('Retirar ubicación comercial'),
                         ),
-                      ],
                     ],
                   ),
                 ),
