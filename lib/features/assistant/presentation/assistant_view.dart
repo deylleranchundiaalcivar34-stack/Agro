@@ -6,7 +6,6 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../../core/behavior/device_features.dart';
 import '../../../core/widgets/agro_page_app_bar.dart';
-import '../../../core/widgets/agro_ui.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../producer_routes/data/repositories/journey_location_source.dart';
@@ -16,6 +15,7 @@ import 'assistant_viewmodel.dart';
 import 'assistant_voice_controller.dart';
 import '../data/assistant_reply.dart';
 import 'assistant_result_cards.dart';
+import 'assistant_chat_widgets.dart';
 import '../../../core/router/navigation.dart';
 
 class AssistantView extends StatelessWidget {
@@ -87,7 +87,7 @@ class _AssistantConversationState extends State<AssistantConversation>
       if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       await context.pushOnce<void>(destination);
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -95,6 +95,7 @@ class _AssistantConversationState extends State<AssistantConversation>
             ),
           ),
         );
+      }
     } finally {
       if (mounted) setState(() => opening = false);
     }
@@ -312,274 +313,257 @@ class _AssistantConversationState extends State<AssistantConversation>
             ),
           ],
         ),
+        backgroundColor: AppColors.background,
         body: SafeArea(
-          child: Column(
-            children: [
-              if (!keyboardVisible || voice.handsFree)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          voice.handsFree
-                              ? 'Manos libres activo\nDetén el modo para continuar por texto.'
-                              : '${widget.role == 'producer' ? 'Productor' : 'Comprador'} · Conversación temporal\nSolo lectura de datos autorizados.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: voice.handsFree
-                            ? 'Detener manos libres'
-                            : 'Activar manos libres',
-                        onPressed: voice.handsFree
-                            ? () => voice.interrupt()
-                            : busy
-                            ? null
-                            : enableHandsFree,
-                        color: voice.handsFree
-                            ? AppColors.error
-                            : AppColors.primary,
-                        icon: Icon(
-                          voice.handsFree
-                              ? Icons.stop_circle_outlined
-                              : Icons.headset_mic_outlined,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: model.messages.isEmpty
-                    ? SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: LayoutBuilder(
+                builder: (context, constraints) => Column(
+                  children: [
+                    if (!keyboardVisible)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: Row(
                           children: [
-                            const AgroPanel(
-                              child: Text('¡Hola! ¿En qué puedo ayudarte hoy?'),
+                            const Icon(
+                              Icons.shield_outlined,
+                              size: 16,
+                              color: AppColors.textSecondary,
                             ),
-                            const SizedBox(height: 16),
-                            for (final suggestion
-                                in widget.role == 'producer'
-                                    ? [
-                                        '¿Cuál es mi próxima parada?',
-                                        '¿Qué productos tengo registrados?',
-                                        '¿Tengo solicitudes de visita pendientes?',
-                                      ]
-                                    : [
-                                        '¿Cuáles son mis próximas visitas autorizadas?',
-                                        '¿Tengo solicitudes de visita pendientes?',
-                                        '¿Cómo conservo mejor mis productos?',
-                                      ])
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: const Icon(
-                                  Icons.auto_awesome_outlined,
-                                  color: AppColors.primary,
-                                ),
-                                title: Text(suggestion),
-                                trailing: const Icon(Icons.chevron_right),
-                                onTap: busy || voice.handsFree
-                                    ? null
-                                    : () => send(suggestion),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${widget.role == 'producer' ? 'Productor' : 'Comprador'} · Conversación temporal',
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
+                            ),
                           ],
                         ),
-                      )
-                    : ListView.builder(
+                      ),
+                    Expanded(
+                      child: model.messages.isEmpty
+                          ? AssistantWelcome(
+                              producer: widget.role == 'producer',
+                              onSuggestion: busy || voice.handsFree
+                                  ? null
+                                  : send,
+                            )
+                          : ListView.builder(
+                              reverse: true,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.all(16),
+                              itemCount: model.messages.length,
+                              itemBuilder: (context, index) {
+                                final message =
+                                    model.messages[model.messages.length -
+                                        1 -
+                                        index];
+                                return AssistantMessageBubble(
+                                  key: ObjectKey(message),
+                                  message: message,
+                                  results: message.reply == null
+                                      ? null
+                                      : AssistantResultCards(
+                                          reply: message.reply!,
+                                          opening: opening,
+                                          onOpen: busy || opening
+                                              ? null
+                                              : openResult,
+                                        ),
+                                  reading: voice.speakingText == message.text,
+                                  onRead: busy || voice.handsFree
+                                      ? null
+                                      : () => voice.read(message.text),
+                                );
+                              },
+                            ),
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxHeight * .65,
+                      ),
+                      child: SingleChildScrollView(
                         reverse: true,
-                        padding: const EdgeInsets.all(16),
-                        itemCount: model.messages.length,
-                        itemBuilder: (context, index) {
-                          final message =
-                              model.messages[model.messages.length - 1 - index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: AgroPanel(
-                              color: message.user
-                                  ? AppColors.primarySurface
-                                  : AppColors.surface,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    message.user ? 'Tú' : 'Asistente AGRO+',
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (busy ||
+                                  voice.listening ||
+                                  voice.preparing ||
+                                  voice.speakingText != null ||
+                                  voice.note != null ||
+                                  model.error != null)
+                                AssistantActivity(
+                                  busy: busy,
+                                  locating: locating,
+                                  listening: voice.listening,
+                                  preparing: voice.preparing,
+                                  speaking: voice.speakingText != null,
+                                  note: voice.note,
+                                  error: model.error,
+                                ),
+                              if (voice.permissionDenied)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: TextButton.icon(
+                                    onPressed: () async {
+                                      var opened = false;
+                                      try {
+                                        opened =
+                                            await Geolocator.openAppSettings();
+                                      } catch (_) {
+                                        // Conserva la alternativa de abrir los ajustes manualmente.
+                                      }
+                                      if (!opened && context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Abre los permisos de AGRO+ desde los ajustes del dispositivo.',
+                                                ),
+                                              ),
+                                            );
+                                      }
+                                    },
+                                    icon: const Icon(Icons.settings_outlined),
+                                    label: const Text('Abrir ajustes'),
+                                  ),
+                                ),
+                              if (locationNote != null && !keyboardVisible)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
+                                  child: Text(
+                                    locationNote!,
                                     style: Theme.of(context)
                                         .textTheme
-                                        .labelLarge,
+                                        .bodySmall,
                                   ),
-                                  const SizedBox(height: 8),
-                                  SelectableText(message.text),
-                                  if (message.reply != null &&
-                                      (message.reply!.products.isNotEmpty ||
-                                          message.reply!.sections.isNotEmpty))
-                                    AssistantResultCards(
-                                      reply: message.reply!,
-                                      opening: opening,
-                                      onOpen: busy || opening
+                                ),
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                children: [
+                                  if (!keyboardVisible && !voice.handsFree)
+                                    FilterChip(
+                                      avatar: const Icon(
+                                        Icons.near_me_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Zona aproximada'),
+                                      tooltip: 'Usar mi zona aproximada · Opcional, solo al enviar',
+                                      selected: zone,
+                                      onSelected: busy
                                           ? null
-                                          : openResult,
+                                          : (value) => setState(() {
+                                              zone = value;
+                                              locationNote = null;
+                                            }),
                                     ),
-                                  if (!message.user)
-                                    Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: TextButton.icon(
-                                        onPressed: busy || voice.handsFree
-                                            ? null
-                                            : () => voice.read(message.text),
-                                        icon: Icon(
-                                          voice.speakingText == message.text
-                                              ? Icons.stop_rounded
-                                              : Icons.volume_up_outlined,
-                                        ),
-                                        label: Text(
-                                          voice.speakingText == message.text
-                                              ? 'Detener lectura'
-                                              : 'Escuchar respuesta',
-                                        ),
+                                  Tooltip(
+                                    message: voice.handsFree
+                                        ? 'Detener manos libres'
+                                        : 'Activar manos libres',
+                                    child: TextButton.icon(
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: voice.handsFree
+                                            ? AppColors.error
+                                            : AppColors.primary,
+                                      ),
+                                      onPressed: voice.handsFree
+                                          ? () => voice.interrupt()
+                                          : busy
+                                          ? null
+                                          : enableHandsFree,
+                                      icon: Icon(
+                                        voice.handsFree
+                                            ? Icons.stop_circle_outlined
+                                            : Icons.headset_mic_outlined,
+                                        size: 20,
+                                      ),
+                                      label: Text(
+                                        voice.handsFree
+                                            ? 'Detener'
+                                            : 'Manos libres',
                                       ),
                                     ),
+                                  ),
                                 ],
                               ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-              if (model.error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    model.error!,
-                    style: const TextStyle(color: AppColors.error),
-                  ),
-                ),
-              if (locationNote != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    locationNote!,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              if (voice.note != null ||
-                  (voice.handsFree && voice.speakingText != null))
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      voice.handsFree && voice.speakingText != null
-                          ? 'Manos libres · Respondiendo…'
-                          : voice.note!,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ),
-              if (voice.permissionDenied)
-                TextButton.icon(
-                  onPressed: () async {
-                    var opened = false;
-                    try {
-                      opened = await Geolocator.openAppSettings();
-                    } catch (_) {
-                      /* Fallback a los ajustes del sistema. */
-                    }
-                    if (!opened && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Abre los permisos de AGRO+ desde los ajustes del dispositivo.',
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: input,
+                                      enabled:
+                                          !busy &&
+                                          !voice.listening &&
+                                          !voice.preparing &&
+                                          !voice.handsFree,
+                                      onChanged: (_) => voice.textEdited(),
+                                      minLines: 1,
+                                      maxLines: 3,
+                                      maxLength: 1200,
+                                      textInputAction: TextInputAction.send,
+                                      onSubmitted: (_) => send(),
+                                      decoration: const InputDecoration(
+                                        hintText: 'Escribe tu consulta…',
+                                        counterText: '',
+                                        filled: true,
+                                        fillColor: AppColors.surface,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  IconButton(
+                                    tooltip: voice.preparing
+                                        ? 'Cancelar inicio del dictado'
+                                        : voice.listening
+                                        ? 'Detener dictado'
+                                        : 'Dictar en español',
+                                    onPressed: busy || voice.handsFree
+                                        ? null
+                                        : voice.preparing
+                                        ? () => voice.interrupt()
+                                        : dictate,
+                                    color: voice.listening
+                                        ? AppColors.error
+                                        : AppColors.primary,
+                                    icon: Icon(
+                                      voice.listening || voice.preparing
+                                          ? Icons.stop_circle_outlined
+                                          : Icons.mic_none_rounded,
+                                    ),
+                                  ),
+                                  IconButton.filled(
+                                    tooltip: 'Enviar consulta',
+                                    onPressed:
+                                        busy ||
+                                            voice.listening ||
+                                            voice.preparing ||
+                                            voice.handsFree
+                                        ? null
+                                        : send,
+                                    icon: const Icon(Icons.arrow_upward),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.settings_outlined),
-                  label: const Text('Abrir ajustes'),
-                ),
-              if (!keyboardVisible && !voice.handsFree)
-                SwitchListTile.adaptive(
-                  dense: true,
-                  title: const Text('Usar mi zona aproximada'),
-                  subtitle: const Text('Opcional · Se consulta al enviar'),
-                  value: zone,
-                  onChanged: busy
-                      ? null
-                      : (value) => setState(() {
-                          zone = value;
-                          locationNote = null;
-                        }),
-                ),
-              if (busy && !voice.handsFree)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    locating ? 'Obteniendo zona…' : 'Consultando asistente…',
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: input,
-                        enabled:
-                            !busy &&
-                            !voice.listening &&
-                            !voice.preparing &&
-                            !voice.handsFree,
-                        onChanged: (_) => voice.textEdited(),
-                        minLines: 1,
-                        maxLines: 3,
-                        maxLength: 1200,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => send(),
-                        decoration: const InputDecoration(
-                          hintText: 'Escribe tu consulta…',
-                          counterText: '',
-                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: voice.preparing
-                          ? 'Cancelar inicio del dictado'
-                          : voice.listening
-                          ? 'Detener dictado'
-                          : 'Dictar en español',
-                      onPressed: busy || voice.handsFree
-                          ? null
-                          : voice.preparing
-                          ? () => voice.interrupt()
-                          : dictate,
-                      color: voice.listening
-                          ? AppColors.error
-                          : AppColors.primary,
-                      icon: Icon(
-                        voice.listening || voice.preparing
-                            ? Icons.stop_circle_outlined
-                            : Icons.mic_none_rounded,
-                      ),
-                    ),
-                    IconButton.filled(
-                      tooltip: 'Enviar consulta',
-                      onPressed:
-                          busy ||
-                              voice.listening ||
-                              voice.preparing ||
-                              voice.handsFree
-                          ? null
-                          : send,
-                      icon: const Icon(Icons.arrow_upward),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       );

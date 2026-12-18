@@ -202,7 +202,8 @@ void main() {
       expect(calls, 1);
       expect(audio.microphone, isFalse);
       await tester.tap(find.byTooltip('Detener manos libres'));
-      await tester.pumpAndSettle();
+      // La petición sigue pendiente y su indicador permanece animado.
+      await tester.pump();
       pending.complete({'answer': 'Respuesta pendiente'});
       await tester.pumpAndSettle();
       expect(find.byTooltip('Detener manos libres'), findsNothing);

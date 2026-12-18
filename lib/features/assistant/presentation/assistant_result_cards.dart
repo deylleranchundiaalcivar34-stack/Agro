@@ -19,96 +19,122 @@ class AssistantResultCards extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final section in reply.sections)
-        TextButton.icon(
-          onPressed: onOpen == null
-              ? null
-              : () => onOpen!(AssistantTarget.section(section)),
-          icon: const Icon(Icons.chevron_right),
-          label: Text(AssistantTarget.sections[section]!.$1),
-        ),
-      for (final product in reply.products.take(3)) ...[
-        const SizedBox(height: 12),
-        AgroPanel(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      if (reply.sections.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Text(
-                product.name,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                product.price == null
-                    ? 'Precio no informado'
-                    : '\$${product.price!.toStringAsFixed(2)}${product.unit == null ? '' : '/${product.unit == 'unidad' ? 'unidad' : product.unit}'}',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: AppColors.primaryDark,
-                  fontWeight: FontWeight.w700,
+              for (final section in reply.sections)
+                OutlinedButton.icon(
+                  onPressed: onOpen == null
+                      ? null
+                      : () => onOpen!(AssistantTarget.section(section)),
+                  icon: Icon(switch (section) {
+                    'orders' => Icons.receipt_long_outlined,
+                    'visits' => Icons.event_available_outlined,
+                    'journeys' => Icons.route_outlined,
+                    _ => Icons.inventory_2_outlined,
+                  }, size: 18),
+                  label: Text(AssistantTarget.sections[section]!.$1),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  if (product.phase != null)
-                    AgroTag(product.phase!, multiline: true),
-                  if (product.category != null)
-                    AgroTag(product.category!, muted: true, multiline: true),
-                  if (!product.published)
-                    const AgroTag('Publicación oculta', muted: true),
-                ],
-              ),
-              if (product.producerName != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  product.producerName!,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                if (product.place != null)
-                  Text(
-                    product.place!,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: AppColors.textSecondary),
-                  ),
-              ],
-              if (product.distanceKm != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    'Aprox. ${product.distanceKm!.toStringAsFixed(1).replaceAll('.', ',')} km · en línea recta',
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: AppColors.textSecondary),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: onOpen == null
-                        ? null
-                        : () => onOpen!(product.productTarget),
-                    icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                    label: const Text('Ver producto'),
-                  ),
-                  if (product.producerTarget != null)
-                    TextButton.icon(
-                      onPressed: onOpen == null
-                          ? null
-                          : () => onOpen!(product.producerTarget!),
-                      icon: const Icon(Icons.storefront_outlined, size: 18),
-                      label: const Text('Ver productor'),
-                    ),
-                ],
-              ),
             ],
           ),
         ),
-      ],
+      for (final product in reply.products.take(3))
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: AgroPanel(
+            color: AppColors.background,
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  product.name,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  product.price == null
+                      ? 'Precio no informado'
+                      : '\$${product.price!.toStringAsFixed(2)}${product.unit == null ? '' : ' / ${product.unit}'}',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: AppColors.primaryDark,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  [
+                    if (product.phase != null) product.phase!,
+                    if (product.category != null) product.category!,
+                    if (!product.published) 'Publicación oculta',
+                  ].join(' · '),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(color: AppColors.textSecondary),
+                ),
+                if (product.producerName != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.storefront_outlined,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            [
+                              product.producerName!,
+                              if (product.place != null) product.place!,
+                            ].join(' · '),
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (product.distanceKm != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Aprox. ${product.distanceKm!.toStringAsFixed(1).replaceAll('.', ',')} km · en línea recta',
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: AppColors.textSecondary),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: onOpen == null
+                          ? null
+                          : () => onOpen!(product.productTarget),
+                      icon: const Icon(Icons.arrow_outward_rounded, size: 18),
+                      label: const Text('Ver producto'),
+                    ),
+                    if (product.producerTarget != null)
+                      TextButton.icon(
+                        onPressed: onOpen == null
+                            ? null
+                            : () => onOpen!(product.producerTarget!),
+                        icon: const Icon(Icons.storefront_outlined, size: 18),
+                        label: const Text('Ver productor'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       if (reply.products.isNotEmpty) ...[
         const SizedBox(height: 8),
         Text(
