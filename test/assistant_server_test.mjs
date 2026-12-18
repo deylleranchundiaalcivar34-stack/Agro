@@ -24,7 +24,7 @@ function fixture({role = 'buyer', quota = true, identity = true, shared = {recor
 }
 test('comprador envía solo contexto autorizado y zona aproximada, sin ubicación del productor', async () => {
   const {handler, calls} = fixture({shared: {recorridos: [{titulo: 'Visita', estado: 'en_curso', ubicacion: {latitud: -1.6, longitud: -78.6}, puntos: [{nombre: 'Entrega', horario: '2030-01-01', latitud: -1.6}]}]}});
-  assert.equal((await handler(request({...payload, zone: {lat: -1.67451, lon: -78.65742}, owner: 'attacker'}))).status, 200);
+  assert.equal((await handler(request({...payload, question: 'Busco papas', zone: {lat: -1.67451, lon: -78.65742}, owner: 'attacker'}))).status, 200);
   const gemini = calls.find(c => c.url.includes('googleapis.com'));
   const body = JSON.parse(gemini.body);
   const context = JSON.parse(body.input).context;
@@ -33,7 +33,7 @@ test('comprador envía solo contexto autorizado y zona aproximada, sin ubicació
   assert.equal(body.generation_config.max_output_tokens, 600);
   assert.ok(!body.input.includes('private-id') && !body.input.includes('ubicacion') && !body.input.includes(owner));
   assert.ok(!calls.some(c => c.url.includes('recorridos?')));
-  assert.ok(calls.filter(c => c.url.includes('productos?')).every(c => c.url.includes('estado_publicacion=eq.true') && !c.url.includes('cantidad_disponible')));
+  assert.ok(calls.filter(c => c.url.includes('productos?')).every(c => new URL(c.url).searchParams.get('estado_publicacion') === 'eq.true' && !c.url.includes('cantidad_disponible')));
 });
 
 test('lista compartida vacía se distingue de fuente inaccesible', async () => {
@@ -71,7 +71,7 @@ test('validación rechaza exceso, historial con sistema y coordenadas inválidas
 });
 test('productor usa exclusivamente filtros de su cuenta y reserva una llamada', async () => {
   const {handler, calls} = fixture({role: 'producer'});
-  assert.equal((await handler(request({...payload, role: 'producer'}))).status, 200);
+  assert.equal((await handler(request({...payload, question: 'Mis productos registrados', role: 'producer'}))).status, 200);
   const data = calls.filter(c => c.url.includes('productos?') || c.url.includes('recorridos?'));
   assert.equal(data.length, 2);
   assert.ok(data.every(c => c.url.includes('id_productor=eq.' + owner) && c.method === 'GET'));
