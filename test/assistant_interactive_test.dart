@@ -22,6 +22,7 @@ Map<String, dynamic> card({
   'producerId': producer,
   'published': published,
   'name': 'Aguacate local',
+  'distanceKm': 1.1,
   'price': 2.75,
   'unit': 'kg',
   'category': 'Frutas',
@@ -240,6 +241,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Aguacate local'), findsOneWidget);
+      expect(find.textContaining('Aprox. 1,1 km'), findsWidgets);
       expect(find.textContaining(productId), findsNothing);
       expect(find.textContaining('https://'), findsNothing);
     },
@@ -302,7 +304,7 @@ void main() {
       await tester.tap(find.byTooltip('Enviar consulta'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Ver producto'));
-    await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Ver producto'));
       await tester.tap(find.text('Ver producto'));
       await tester.pump();
@@ -319,14 +321,14 @@ void main() {
       router.pop();
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Ver productor'));
-    await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Ver productor'));
       await tester.pumpAndSettle();
       expect(find.text('Perfil validado'), findsOneWidget);
       router.pop();
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Ver este producto en el catálogo'));
-    await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Ver este producto en el catálogo'));
       await tester.pumpAndSettle();
       expect(find.text('Resultados $productId'), findsOneWidget);

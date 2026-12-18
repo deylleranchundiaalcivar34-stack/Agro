@@ -66,6 +66,15 @@ class AssistantResultCards extends StatelessWidget {
                         ?.copyWith(color: AppColors.textSecondary),
                   ),
               ],
+              if (product.distanceKm != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Aprox. ${product.distanceKm!.toStringAsFixed(1).replaceAll('.', ',')} km · en línea recta',
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.textSecondary),
+                  ),
+                ),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,

@@ -75,7 +75,7 @@ export function createAssistantHandler(env: Env, fetcher: typeof fetch = fetch) 
       let navigation: object = {own: false, products: []};
       if (search) {
         try {
-          const {navigation: destinations, ...catalogue} = await searchCommercialCatalogue(search, (path, body) => read(path, body), user.id);
+          const {navigation: destinations, ...catalogue} = await searchCommercialCatalogue(search, (path, body) => read(path, body), user.id, zone);
           context.catalogue = catalogue;
           navigation = destinations;
         }

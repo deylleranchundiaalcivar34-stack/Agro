@@ -58,10 +58,12 @@ class AssistantProductResult {
     this.phase,
     this.producerName,
     this.place,
+    this.distanceKm,
   });
   final String id, producerId, name;
   final bool published;
   final double? price;
+  final double? distanceKm;
   final String? unit, category, phase, producerName, place;
   AssistantTarget get productTarget => AssistantTarget.product(id);
   AssistantTarget? get producerTarget =>
@@ -97,6 +99,13 @@ class AssistantProductResult {
       producerId: value['producerId'] as String,
       name: name,
       published: value['published'] == true,
+      distanceKm:
+          value['distanceKm'] is num &&
+              (value['distanceKm'] as num).isFinite &&
+              (value['distanceKm'] as num) >= 0 &&
+              (value['distanceKm'] as num) <= 25
+          ? (value['distanceKm'] as num).toDouble()
+          : null,
       price: price is num && price.isFinite && price >= 0
           ? price.toDouble()
           : null,
