@@ -4,6 +4,23 @@ const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(
 // El historial devuelve importes como texto decimal para conservar su precisión.
 const money = (value: unknown) => typeof value === 'string' && /^\d{1,16}(?:\.\d{1,2})?$/.test(value) ? value : amount(value);
 const uuid = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
+// Mismas reglas de rec03_proxima: Ecuador continental, sin materializar ejecuciones.
+export function nextScheduledDeparture(row: any, now = Date.now()): string | null {
+  if (row.estado !== 'activa' || !['unico', 'semanal'].includes(row.tipo) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(row.fecha_inicio ?? '') ||
+      !/^\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(row.hora_salida ?? '')) return null;
+  const today = new Date(now - 5 * 3600000).toISOString().slice(0, 10);
+  const start = Date.parse((row.fecha_inicio > today ? row.fecha_inicio : today) + 'T00:00:00Z');
+  for (let day = 0; day <= 7; day++) {
+    const date = new Date(start + day * 86400000);
+    const local = date.toISOString().slice(0, 10);
+    if (row.tipo === 'unico' ? local !== row.fecha_inicio :
+        (row.fecha_fin && local > row.fecha_fin) || !row.dias?.includes(date.getUTCDay() || 7)) continue;
+    const instant = Date.parse(local + 'T' + row.hora_salida + '-05:00');
+    if (Number.isFinite(instant) && instant >= now) return new Date(instant).toISOString();
+  }
+  return null;
+}
 export async function accountQueries(question: string, role: string, owner: string, read: Read) {
   const context: Record<string, unknown> = {};
   const sections: string[] = [];
@@ -24,11 +41,14 @@ export async function accountQueries(question: string, role: string, owner: stri
   if (/recorrido|salida/.test(q) && role === 'producer') {
     sections.push('journeys');
     try {
-      const schedules = await read('rpc/rec03_listar_programaciones', {});
-      context.scheduledDepartures = schedules.filter((row: any) => row.estado === 'activa' &&
-        Number.isFinite(Date.parse(row.proxima_salida)) && Date.parse(row.proxima_salida) >= Date.now())
+      const schedules = await read('recorrido_programaciones?' + new URLSearchParams({
+        select: 'tipo,fecha_inicio,fecha_fin,dias,hora_salida,estado,plan:plan->titulo',
+        id_productor: 'eq.' + owner, estado: 'eq.activa', order: 'fecha_inicio.asc', limit: '100',
+      }));
+      context.scheduledDepartures = schedules.map((row: any) => ({...row, proxima_salida: nextScheduledDeparture(row)}))
+        .filter((row: any) => row.proxima_salida != null)
         .sort((a: any, b: any) => Date.parse(a.proxima_salida) - Date.parse(b.proxima_salida)).slice(0, 5)
-        .map((row: any) => ({title: text(row.plan?.titulo), departure: text(row.proxima_salida), state: text(row.estado)}));
+        .map((row: any) => ({title: text(row.plan), departure: text(row.proxima_salida), state: text(row.estado)}));
     } catch { context.scheduledDepartures = 'No disponible'; }
     try {
       const rows = await read('recorridos?' + new URLSearchParams({select: 'titulo,estado,salida_at', id_productor: 'eq.' + owner,

@@ -19,6 +19,11 @@ async function search(question, {role = 'buyer', history = [], rows = [row]} = {
   return {plan, result, paths, query: path ? new URL('https://local/' + path).searchParams : null};
 }
 
+test('pedir recomendaciones con precios reales no filtra por palabras de la petición', async () => {
+  const {query} = await search('Recomiéndame productos disponibles del catálogo con sus precios reales.');
+  assert.equal(query.get('or'), null);
+});
+
 test('busca fuera de la antigua muestra y aplica sinónimos antes de limitar', async () => {
   const corpus = [...Array.from({length: 20}, (_, i) => ({...row, nombre_producto: 'Otro producto ' + i})), row];
   const plan = commercialSearchPlan('Busco paltas', 'buyer');

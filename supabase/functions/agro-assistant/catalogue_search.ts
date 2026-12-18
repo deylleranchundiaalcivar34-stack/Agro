@@ -47,7 +47,7 @@ function parse(question: string, role: Role): Plan | null {
   const perUnit = money ? text.slice(money.index! + money[0].length).match(/^\s*(?:dolares|usd)?\s*(?:por|\/|el|la)\s*(?:cada\s+)?(kg|kilos?|kilogramos?|lb|libras?|unidades?)\b/) : null;
   let maxUnitPrice = budget != null && Number.isFinite(budget) && budget >= 0
     ? perUnit ? budget : quantity && quantity > 0 ? budget / quantity : undefined : undefined;
-  let cleaned = text.replace(/aprovechamiento organico|pre\s?venta|venta directa|canales alternativos/g, ' ');
+  let cleaned = text.replace(/aprovechamiento organico|pre\s?venta|venta directa|canales alternativos/g, ' ').replace(/\b(reales?|recomendaciones?|sus|su)\b/g, ' ');
   if (own) cleaned = cleaned.replace(/\b(fisico|fisica|reservado|reservada|reservados|reservadas|vendible|vendibles|cantidad|cantidades|saldo|saldos|libre|exacto|exactas|exactos)\b/g, ' ');
   if (money) cleaned = cleaned.replace(money[0], ' ');
   if (quantityMatch) cleaned = cleaned.replace(quantityMatch[0], ' ');
