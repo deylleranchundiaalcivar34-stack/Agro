@@ -40,6 +40,15 @@ Map<String, dynamic> response({bool own = false, List<Object?>? rows}) => {
 };
 
 void main() {
+  test('accesos a apartados usan lista cerrada y restringen recorridos y ventas al productor', () async {
+    final reply = AssistantReply.fromMap({'answer': 'Resumen', 'navigation': {'sections': ['orders', 'visits', 'journeys', 'inventory', '/admin']}}, owner: owner, role: 'buyer');
+    expect(reply.sections, ['orders', 'visits']);
+    final service = AssistantService(account: () => owner, navigationRead: (_, _) async => throw StateError('No debe consultar datos para un apartado'));
+    expect(await service.destination(const AssistantTarget.section('orders'), owner: owner, role: 'buyer'), '/profile/orders');
+    await expectLater(service.destination(const AssistantTarget.section('journeys'), owner: owner, role: 'buyer'), throwsStateError);
+    await expectLater(service.destination(const AssistantTarget.section('/admin'), owner: owner, role: 'producer'), throwsStateError);
+    expect(await service.destination(const AssistantTarget.section('journeys'), owner: owner, role: 'producer'), '/profile/recorridos');
+  });
   test('parsea datos reales y descarta URLs, IDs inválidos y registros privados ajenos', () {
     final reply = AssistantReply.fromMap(
       response(

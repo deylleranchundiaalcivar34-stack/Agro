@@ -19,6 +19,14 @@ class AssistantResultCards extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      for (final section in reply.sections)
+        TextButton.icon(
+          onPressed: onOpen == null
+              ? null
+              : () => onOpen!(AssistantTarget.section(section)),
+          icon: const Icon(Icons.chevron_right),
+          label: Text(AssistantTarget.sections[section]!.$1),
+        ),
       for (final product in reply.products.take(3)) ...[
         const SizedBox(height: 12),
         AgroPanel(

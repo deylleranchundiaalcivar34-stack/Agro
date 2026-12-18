@@ -49,6 +49,13 @@ class AssistantService {
   }) async {
     if (_account() != owner || !['producer', 'buyer'].contains(role))
       throw StateError('La sesión cambió.');
+    if (target.kind == AssistantTargetKind.section) {
+      if (!AssistantTarget.sections.containsKey(target.recordId) ||
+          (['journeys', 'inventory'].contains(target.recordId) &&
+              role != 'producer'))
+        throw StateError('Acceso no autorizado.');
+      return target.location(const []);
+    }
     final ids = target.kind == AssistantTargetKind.catalogue
         ? target.ids
         : [target.recordId ?? ''];

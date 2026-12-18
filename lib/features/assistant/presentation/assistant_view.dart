@@ -411,8 +411,9 @@ class _AssistantConversationState extends State<AssistantConversation>
                                   ),
                                   const SizedBox(height: 8),
                                   SelectableText(message.text),
-                                  if (message.reply?.products.isNotEmpty ==
-                                      true)
+                                  if (message.reply != null &&
+                                      (message.reply!.products.isNotEmpty ||
+                                          message.reply!.sections.isNotEmpty))
                                     AssistantResultCards(
                                       reply: message.reply!,
                                       opening: opening,

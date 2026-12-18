@@ -5,9 +5,20 @@ bool isAssistantRecordId(Object? value) =>
     RegExp(r'^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$')
         .hasMatch(value);
 
-enum AssistantTargetKind { product, producer, catalogue }
+enum AssistantTargetKind { product, producer, catalogue, section }
 
 class AssistantTarget {
+  const AssistantTarget.section(String section)
+    : kind = AssistantTargetKind.section,
+      ids = const [],
+      recordId = section,
+      own = false;
+  static const sections = {
+    'orders': ('Mis pedidos', AppRoutes.profileOrders),
+    'visits': ('Solicitudes de visita', AppRoutes.visitRequests),
+    'journeys': ('Mis recorridos', AppRoutes.producerRoutes),
+    'inventory': ('Ventas externas · Mis publicaciones', '/products?mine=true'),
+  };
   const AssistantTarget.product(String id)
     : kind = AssistantTargetKind.product,
       ids = const [],
@@ -27,6 +38,7 @@ class AssistantTarget {
   final bool own;
 
   String location(List<String> allowedIds) => switch (kind) {
+    AssistantTargetKind.section => sections[recordId]!.$2,
     AssistantTargetKind.product => AppRoutes.productDetail.replaceFirst(
       ':id',
       allowedIds.single,
@@ -121,7 +133,13 @@ class AssistantProductResult {
 }
 
 class AssistantReply {
-  const AssistantReply(this.text, {this.products = const [], this.own = false});
+  const AssistantReply(
+    this.text, {
+    this.products = const [],
+    this.own = false,
+    this.sections = const [],
+  });
+  final List<String> sections;
   final String text;
   final List<AssistantProductResult> products;
   final bool own;
@@ -154,6 +172,20 @@ class AssistantReply {
       }
     return AssistantReply(
       answer.trim(),
+      sections: navigation is Map && navigation['sections'] is List
+          ? List<String>.unmodifiable(
+              (navigation['sections'] as List)
+                  .whereType<String>()
+                  .where(
+                    (key) =>
+                        AssistantTarget.sections.containsKey(key) &&
+                        (role == 'producer' ||
+                            !['journeys', 'inventory'].contains(key)),
+                  )
+                  .take(4)
+                  .toSet(),
+            )
+          : const [],
       products: List.unmodifiable(products.values),
       own: own,
     );
