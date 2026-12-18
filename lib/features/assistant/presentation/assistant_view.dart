@@ -115,14 +115,71 @@ class _AssistantConversationState extends State<AssistantConversation>
     });
   }
 
-  Future<void> send([String? suggestion]) async {
-    if (model.busy || sending || locating) return;
+  Future<void> enableHandsFree() async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Conversar con manos libres'),
+        content: const Text(
+          'Al terminar de hablar, tu consulta se enviará automáticamente a Gemini. El micrófono se pausa mientras escuchas la respuesta. Puedes detenerlo en cualquier momento; se desactiva al salir.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Activar'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true ||
+        !mounted ||
+        ModalRoute.isCurrentOf(context) == false ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    var prefix = input.text.trimRight();
+    await voice.startHandsFree(
+      onTranscript: (words) {
+        if (!mounted) return;
+        final text = [prefix, words].where((part) => part.isNotEmpty).join(' ');
+        input.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      },
+      onQuestion: (question, active) async {
+        final text = [
+          prefix,
+          question,
+        ].where((part) => part.isNotEmpty).join(' ');
+        final answer = await send(text, active);
+        if (answer != null) prefix = '';
+        return answer;
+      },
+    );
+  }
+
+  Future<String?> send([
+    String? suggestion,
+    bool Function()? turnActive,
+  ]) async {
+    if (model.busy ||
+        sending ||
+        locating ||
+        (turnActive != null && !turnActive())) {
+      return null;
+    }
     final question = suggestion ?? input.text;
-    if (question.trim().isEmpty) return;
+    if (question.trim().isEmpty) return null;
     setState(() => sending = true);
     try {
-      await voice.interrupt();
-      if (!mounted) return;
+      if (turnActive == null) await voice.interrupt();
+      if (!mounted) return null;
       Map<String, double>? position;
       if (zone) {
         setState(() {
@@ -148,7 +205,7 @@ class _AssistantConversationState extends State<AssistantConversation>
         } catch (_) {
           /* La consulta puede continuar sin GPS. */
         }
-        if (!mounted) return;
+        if (!mounted) return null;
         setState(() {
           locating = false;
           locationNote = position == null
@@ -156,9 +213,19 @@ class _AssistantConversationState extends State<AssistantConversation>
               : 'Zona aproximada compartida solo para esta consulta.';
         });
       }
-      if (!mounted) return;
+      if (turnActive != null && model.waitBeforeNextQuery > Duration.zero) {
+        await Future<void>.delayed(model.waitBeforeNextQuery);
+      }
+      if (!mounted || (turnActive != null && !turnActive())) return null;
       await model.send(question, zone: position);
       if (mounted && model.error == null) input.clear();
+      if (!mounted ||
+          model.error != null ||
+          model.messages.isEmpty ||
+          model.messages.last.user) {
+        return null;
+      }
+      return model.messages.last.text;
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -218,12 +285,38 @@ class _AssistantConversationState extends State<AssistantConversation>
         body: SafeArea(
           child: Column(
             children: [
-              if (!keyboardVisible)
+              if (!keyboardVisible || voice.handsFree)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Text(
-                    '${widget.role == 'producer' ? 'Productor' : 'Comprador'} · Conversación temporal\nSolo lectura de datos autorizados.',
-                    style: Theme.of(context).textTheme.bodySmall,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          voice.handsFree
+                              ? 'Manos libres activo\nDetén el modo para continuar por texto.'
+                              : '${widget.role == 'producer' ? 'Productor' : 'Comprador'} · Conversación temporal\nSolo lectura de datos autorizados.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: voice.handsFree
+                            ? 'Detener manos libres'
+                            : 'Activar manos libres',
+                        onPressed: voice.handsFree
+                            ? () => voice.interrupt()
+                            : busy
+                            ? null
+                            : enableHandsFree,
+                        color: voice.handsFree
+                            ? AppColors.error
+                            : AppColors.primary,
+                        icon: Icon(
+                          voice.handsFree
+                              ? Icons.stop_circle_outlined
+                              : Icons.headset_mic_outlined,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               Expanded(
@@ -257,7 +350,9 @@ class _AssistantConversationState extends State<AssistantConversation>
                                 ),
                                 title: Text(suggestion),
                                 trailing: const Icon(Icons.chevron_right),
-                                onTap: busy ? null : () => send(suggestion),
+                                onTap: busy || voice.handsFree
+                                    ? null
+                                    : () => send(suggestion),
                               ),
                           ],
                         ),
@@ -290,7 +385,7 @@ class _AssistantConversationState extends State<AssistantConversation>
                                     Align(
                                       alignment: Alignment.centerLeft,
                                       child: TextButton.icon(
-                                        onPressed: busy
+                                        onPressed: busy || voice.handsFree
                                             ? null
                                             : () => voice.read(message.text),
                                         icon: Icon(
@@ -328,13 +423,16 @@ class _AssistantConversationState extends State<AssistantConversation>
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
-              if (voice.note != null)
+              if (voice.note != null ||
+                  (voice.handsFree && voice.speakingText != null))
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Semantics(
                     liveRegion: true,
                     child: Text(
-                      voice.note!,
+                      voice.handsFree && voice.speakingText != null
+                          ? 'Manos libres · Respondiendo…'
+                          : voice.note!,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
@@ -361,7 +459,7 @@ class _AssistantConversationState extends State<AssistantConversation>
                   icon: const Icon(Icons.settings_outlined),
                   label: const Text('Abrir ajustes'),
                 ),
-              if (!keyboardVisible)
+              if (!keyboardVisible && !voice.handsFree)
                 SwitchListTile.adaptive(
                   dense: true,
                   title: const Text('Usar mi zona aproximada'),
@@ -374,7 +472,7 @@ class _AssistantConversationState extends State<AssistantConversation>
                           locationNote = null;
                         }),
                 ),
-              if (busy)
+              if (busy && !voice.handsFree)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
@@ -389,7 +487,11 @@ class _AssistantConversationState extends State<AssistantConversation>
                     Expanded(
                       child: TextField(
                         controller: input,
-                        enabled: !busy && !voice.listening && !voice.preparing,
+                        enabled:
+                            !busy &&
+                            !voice.listening &&
+                            !voice.preparing &&
+                            !voice.handsFree,
                         onChanged: (_) => voice.textEdited(),
                         minLines: 1,
                         maxLines: 3,
@@ -409,7 +511,7 @@ class _AssistantConversationState extends State<AssistantConversation>
                           : voice.listening
                           ? 'Detener dictado'
                           : 'Dictar en español',
-                      onPressed: busy
+                      onPressed: busy || voice.handsFree
                           ? null
                           : voice.preparing
                           ? () => voice.interrupt()
@@ -425,7 +527,11 @@ class _AssistantConversationState extends State<AssistantConversation>
                     ),
                     IconButton.filled(
                       tooltip: 'Enviar consulta',
-                      onPressed: busy || voice.listening || voice.preparing
+                      onPressed:
+                          busy ||
+                              voice.listening ||
+                              voice.preparing ||
+                              voice.handsFree
                           ? null
                           : send,
                       icon: const Icon(Icons.arrow_upward),

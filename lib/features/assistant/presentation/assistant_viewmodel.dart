@@ -24,6 +24,12 @@ class AssistantViewModel extends ChangeNotifier {
   String? error;
   DateTime? _last;
   int _version = 0;
+  Duration get waitBeforeNextQuery {
+    if (_last == null) return Duration.zero;
+    final remaining = const Duration(seconds: 5) - _clock().difference(_last!);
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
   void clear() {
     _version++;
     _messages.clear();
