@@ -38,3 +38,14 @@ test('próximas salidas solo incluyen programaciones activas futuras y errores n
   const unavailable = await accountQueries('Mis pedidos', 'buyer', owner, async () => {throw Error('RLS');});
   assert.equal(unavailable.context.orders, 'No disponible');
 });
+
+test('conserva importes decimales del contrato real y limita la lectura en origen', async () => {
+  const result = await accountQueries('Mis ventas externas', 'producer', owner, async (path, body) => {
+    if (path.startsWith('productos?')) return [{id_producto: product, nombre_producto: 'Tomates'}];
+    assert.equal(body.p_limite, 5);
+    return {movimientos: [{tipo: 'venta_externa', cantidad: 2, importe: '12345678.90'},
+      {tipo: 'correccion_venta_externa', cantidad: 1, importe: '0.00'},
+      {tipo: 'venta_externa', cantidad: 1, importe: 'dato inválido'}]};
+  });
+  assert.deepEqual(result.context.externalSales[0].movements.map(row => row.amount), ['12345678.90', '0.00', null]);
+});

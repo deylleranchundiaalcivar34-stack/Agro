@@ -1,6 +1,8 @@
 type Read = (path: string, body?: object) => Promise<any>;
 const text = (value: unknown) => typeof value === 'string' ? value.slice(0, 120) : null;
 const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+// El historial devuelve importes como texto decimal para conservar su precisión.
+const money = (value: unknown) => typeof value === 'string' && /^\d{1,16}(?:\.\d{1,2})?$/.test(value) ? value : amount(value);
 const uuid = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 export async function accountQueries(question: string, role: string, owner: string, read: Read) {
   const context: Record<string, unknown> = {};
@@ -42,9 +44,9 @@ export async function accountQueries(question: string, role: string, owner: stri
       context.externalSales = await Promise.all(products.filter((p: any) => uuid(p.id_producto)).map(async (product: any) => {
         try {
           const page = await read('rpc/agro_listar_movimientos_inventario_v2', {p_producto: product.id_producto,
-            p_tipos: ['venta_externa', 'correccion_venta_externa']});
+            p_tipos: ['venta_externa', 'correccion_venta_externa'], p_limite: 5});
           return {product: text(product.nombre_producto), partial: true, movements: page.movimientos.slice(0, 5).map((m: any) => ({
-            type: text(m.tipo), quantity: amount(m.cantidad), unit: text(m.unidad_medida), date: text(m.fecha_efectiva ?? m.registrado_en), amount: amount(m.importe),
+            type: text(m.tipo), quantity: amount(m.cantidad), unit: text(m.unidad_medida), date: text(m.fecha_efectiva ?? m.registrado_en), amount: money(m.importe),
           }))};
         } catch { return {product: text(product.nombre_producto), unavailable: true}; }
       }));

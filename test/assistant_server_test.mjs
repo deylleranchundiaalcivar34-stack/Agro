@@ -43,7 +43,8 @@ test('lista compartida vacía se distingue de fuente inaccesible', async () => {
     const body = JSON.parse(calls.find(c => c.url.includes('googleapis.com')).body);
     assert.deepEqual(JSON.parse(body.input).context.sharedVisits, expected);
     assert.ok(body.system_instruction.includes('Una lista vacía significa que no hay registros'));
-    assert.ok(body.system_instruction.includes('paradas hasta 12. No infieras cantidades totales'));
+    assert.ok(body.system_instruction.includes('paradas hasta 12.'));
+    assert.ok(body.system_instruction.includes('No infieras cantidades totales'));
   }
 });
 test('rol real impide suplantar productor y bloquea administrador', async () => {
