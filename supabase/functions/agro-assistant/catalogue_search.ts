@@ -1,4 +1,4 @@
-type Read = (path: string) => Promise<unknown>;
+type Read = (path: string, body?: object) => Promise<unknown>;
 type Role = 'producer' | 'buyer';
 type Plan = {
   scope: 'own' | 'public'; terms: string[][]; unit?: string; phase?: string;
@@ -46,6 +46,7 @@ function parse(question: string, role: Role): Plan | null {
   let maxUnitPrice = budget != null && Number.isFinite(budget) && budget >= 0
     ? perUnit ? budget : quantity && quantity > 0 ? budget / quantity : undefined : undefined;
   let cleaned = text.replace(/aprovechamiento organico|pre\s?venta|venta directa|canales alternativos/g, ' ');
+  if (own) cleaned = cleaned.replace(/\b(fisico|fisica|reservado|reservada|reservados|reservadas|vendible|vendibles|cantidad|cantidades|saldo|saldos|libre|exacto|exactas|exactos)\b/g, ' ');
   if (money) cleaned = cleaned.replace(money[0], ' ');
   if (quantityMatch) cleaned = cleaned.replace(quantityMatch[0], ' ');
   const terms = cleaned.split(/\s+[yo]\s+|[,;](?!\d)/).map(group =>
@@ -116,7 +117,7 @@ export async function searchCommercialCatalogue(plan: Plan, read: Read, owner: s
     return {...metadata, products: [], navigation: {own: plan.scope === 'own', products: []}, needsClarification: 'Indica el producto o categoría y sus filtros de compra de forma más breve.'};
   }
   const query = new URLSearchParams({
-    select: 'id_producto,id_productor,estado_publicacion,nombre_producto,precio_unitario,unidad_medida,categoria:categorias_agricolas(nombre_categoria),fase:fases_comercializacion!inner(nombre_fase)' +
+    select: 'id_producto,id_productor,id_fase_actual,estado_publicacion,nombre_producto,precio_unitario,unidad_medida,categoria:categorias_agricolas(nombre_categoria),fase:fases_comercializacion!inner(nombre_fase)' +
       (plan.scope === 'own' ? ',cantidad_disponible' : ''),
     order: plan.cheapest && plan.unit ? 'precio_unitario.asc,created_at.desc,id_producto.asc' : 'created_at.desc,id_producto.asc',
     limit: String(limit + 1),
@@ -163,8 +164,26 @@ export async function searchCommercialCatalogue(plan: Plan, read: Read, owner: s
     name: text(row.nombre_producto), price: typeof row.precio_unitario === 'number' && Number.isFinite(row.precio_unitario) && row.precio_unitario >= 0 ? row.precio_unitario : null,
     unit: ['kg', 'lb', 'unidad'].includes(row.unidad_medida) ? row.unidad_medida : null,
     category: text(row.categoria?.nombre_categoria), phase: text(row.fase?.nombre_fase),
-    ...(plan.scope === 'own' ? {physicalQuantity: typeof row.cantidad_disponible === 'number' && Number.isFinite(row.cantidad_disponible) ? row.cantidad_disponible : null, publication: row.estado_publicacion === true} : {}),
+    ...(plan.scope === 'own' ? {announcedQuantity: typeof row.cantidad_disponible === 'number' && Number.isFinite(row.cantidad_disponible) ? row.cantidad_disponible : null, publication: row.estado_publicacion === true} : {}),
   }));
+  if (plan.scope === 'own' && candidates.length) {
+    try {
+      const summaries = await read('rpc/agro_resumir_mis_publicaciones', {p_productos: candidates.map(row => row.id_producto)});
+      if (Array.isArray(summaries)) for (const summary of summaries) {
+        const index = rows.slice(0, limit).findIndex(row => row.id_producto === summary?.id_producto &&
+          row.id_productor === owner && summary.id_productor === owner && Number.isSafeInteger(row.id_fase_actual) && row.id_fase_actual === summary.id_fase_actual && row.unidad_medida === summary.unidad_medida);
+        if (index < 0) continue;
+        const valid = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 99999999.99;
+        const free = summary.disponible, reserved = summary.reservado;
+        Object.assign(products[index], {stock: {
+          sellable: valid(free) ? free : null,
+          reserved: valid(reserved) ? reserved : null,
+          physical: valid(free) && valid(reserved) && free + reserved <= 99999999.99 ? Math.round((free + reserved) * 100) / 100 : null,
+          unit: summary.unidad_medida,
+        }});
+      }
+    } catch { /* Nunca sustituye un saldo no verificado por cantidad_disponible. */ }
+  }
   const navigation = {own: plan.scope === 'own', products: candidates.map(row => {
     const product = products[rows.slice(0, limit).indexOf(row)];
     return {id: row.id_producto, producerId: row.id_productor, published: row.estado_publicacion === true,
