@@ -30,6 +30,7 @@ import '../models/product_name_suggestion.dart';
 import '../models/product_quantity.dart';
 import '../models/product_unit.dart';
 import '../models/publication_summary.dart';
+import '../models/product_result_filter.dart';
 
 import 'package:image_picker/image_picker.dart';
 
@@ -99,10 +100,9 @@ class ProductsRepository {
       return stock;
     }
     try {
-      final summaries = await getMyPublicationSummaries(
-        account,
-        [product],
-      ).timeout(const Duration(seconds: 5));
+      final summaries = await getMyPublicationSummaries(account, [
+        product,
+      ]).timeout(const Duration(seconds: 5));
       final summary = summaries[product.id];
       if (summary != null &&
           summary.unit == stock.unit &&
@@ -313,9 +313,7 @@ class ProductsRepository {
         .count(CountOption.exact);
     if (response.count != response.data.length) return const {};
 
-    final active = {
-      for (final id in commercial.keys) id: <String, double?>{},
-    };
+    final active = {for (final id in commercial.keys) id: <String, double?>{}};
     for (final row in response.data) {
       final product = commercial[row['id_producto']];
       final order = row['pedidos'];
@@ -572,8 +570,11 @@ class ProductsRepository {
     String query = '',
     String? category,
     String? excludedProducer,
+    List<String>? productIds,
   }) async {
     if (offset < 0) throw ArgumentError.value(offset, 'offset');
+    if (productIds != null && !ProductResultFilter.valid(productIds))
+      return const [];
     final text = query.trim();
     final matchingCategories = text.isEmpty
         ? const <int>[]
@@ -592,6 +593,8 @@ class ProductsRepository {
       if (excludedProducer != null) {
         request = request.neq('id_productor', excludedProducer);
       }
+      if (productIds != null)
+        request = request.inFilter('id_producto', productIds);
       if (category != null) {
         request = request.eq('categoria.nombre_categoria', category);
       }

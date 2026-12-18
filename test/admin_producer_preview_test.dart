@@ -115,6 +115,7 @@ class _Products extends ProductsRepository {
     String query = '',
     String? category,
     String? excludedProducer,
+    List<String>? productIds,
   }) async => [];
 
   @override

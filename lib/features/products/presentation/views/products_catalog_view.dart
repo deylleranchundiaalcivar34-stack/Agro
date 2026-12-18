@@ -32,12 +32,14 @@ class ProductsCatalogView extends StatefulWidget {
     this.initialQuery = '',
     this.initialCategory,
     this.initialMine = false,
+    this.initialProductIds,
     this.preview = false,
   });
 
   final String initialQuery;
   final String? initialCategory;
   final bool initialMine;
+  final List<String>? initialProductIds;
   final bool preview;
 
   @override
@@ -50,6 +52,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   // El catalogo pagina en el servidor; las publicaciones privadas conservan sus filtros locales.
   late String _query = widget.initialQuery;
   late String? _category = widget.initialCategory;
+  late List<String>? _resultIds = widget.initialProductIds;
   final _searchController = TextEditingController();
   Timer? _analyticsSearchTimer, _queryTimer, _freshnessTimer;
   CataloguePagingViewModel? _paging;
@@ -80,7 +83,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     }
     final vm = context.read<ProductsViewModel>();
     if (_paging == null) {
-      _paging = vm.createCataloguePager();
+      _paging = vm.createCataloguePager(productIds: _resultIds);
       _paging!.addListener(_pageChanged);
       _pageChanged();
     }
@@ -113,7 +116,13 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialQuery != widget.initialQuery ||
         oldWidget.initialCategory != widget.initialCategory ||
-        oldWidget.initialMine != widget.initialMine) {
+        oldWidget.initialMine != widget.initialMine ||
+        oldWidget.initialProductIds?.join(',') !=
+            widget.initialProductIds?.join(',')) {
+      _paging?.removeListener(_pageChanged);
+      _paging?.dispose();
+      _paging = null;
+      _resultIds = widget.initialProductIds;
       _query = widget.initialQuery;
       _category = widget.initialCategory;
       _mine = widget.initialMine && !widget.preview;
@@ -336,7 +345,11 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
               : ProductsStatus.ready;
           final loading =
               status == ProductsStatus.loading || status == ProductsStatus.idle;
-          final heading = mine ? 'Tus productos' : 'Productos disponibles';
+          final heading = _resultIds != null
+              ? 'Resultados del asistente'
+              : mine
+              ? 'Tus productos'
+              : 'Productos disponibles';
           final source = mine
               ? vm.myProducts
               : (_paging?.items ?? const <AgriculturalProduct>[]);
@@ -345,6 +358,10 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
             _cardHeights.clear();
           }
           final products = source
+              .where(
+                (product) =>
+                    _resultIds == null || _resultIds!.contains(product.id),
+              )
               .where(
                 (product) => mine
                     ? product.producerId == ownerId
@@ -369,6 +386,26 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  if (_resultIds != null)
+                    SliverToBoxAdapter(
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const AgroTag('Resultados del asistente'),
+                          TextButton(
+                            onPressed: () {
+                              setState(() => _resultIds = null);
+                              _paging?.removeListener(_pageChanged);
+                              _paging?.dispose();
+                              _paging = null;
+                              unawaited(_loadPage());
+                            },
+                            child: const Text('Ver todo'),
+                          ),
+                        ],
+                      ),
+                    ),
                   if (producer)
                     SliverToBoxAdapter(
                       child: Padding(

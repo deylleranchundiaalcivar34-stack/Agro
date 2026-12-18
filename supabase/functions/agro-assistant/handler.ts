@@ -72,8 +72,13 @@ export function createAssistantHandler(env: Env, fetcher: typeof fetch = fetch) 
         } catch { context.sharedVisits = 'No disponible'; }
       }
       const search = commercialSearchPlan(input.question, role, history);
+      let navigation: object = {own: false, products: []};
       if (search) {
-        try { context.catalogue = await searchCommercialCatalogue(search, path => read(path), user.id); }
+        try {
+          const {navigation: destinations, ...catalogue} = await searchCommercialCatalogue(search, path => read(path), user.id);
+          context.catalogue = catalogue;
+          navigation = destinations;
+        }
         catch { context.catalogue = 'No disponible'; }
       }
       const budget = await call(url + '/rest/v1/rpc/agro_reservar_llamada_gemini', {method: 'POST', headers: {apikey: budgetKey, Authorization: 'Bearer ' + budgetKey, 'Content-Type': 'application/json'}, body: '{}', signal: AbortSignal.timeout(5000)});
@@ -86,7 +91,7 @@ export function createAssistantHandler(env: Env, fetcher: typeof fetch = fetch) 
       const output = await response.json();
       const answer = typeof output.output_text === 'string' ? output.output_text : (output.steps ?? []).filter((s: {type: string}) => s.type === 'model_output').flatMap((s: {content: {type: string, text?: string}[]}) => s.content ?? []).filter((p: {type: string}) => p.type === 'text').map((p: {text: string}) => p.text).join('\n');
       if (!answer?.trim()) return reply(503, {error: 'No se obtuvo una respuesta. Puedes reintentar.'});
-      return reply(200, {answer: answer.trim().slice(0, 6000)});
+      return reply(200, {answer: answer.trim().slice(0, 6000), navigation});
     } catch { return reply(503, {error: 'No se pudo consultar el asistente. Intenta de nuevo.'}); }
   };
 }

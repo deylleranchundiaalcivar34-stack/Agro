@@ -14,6 +14,9 @@ import '../data/assistant_service.dart';
 import '../data/assistant_audio.dart';
 import 'assistant_viewmodel.dart';
 import 'assistant_voice_controller.dart';
+import '../data/assistant_reply.dart';
+import 'assistant_result_cards.dart';
+import '../../../core/router/navigation.dart';
 
 class AssistantView extends StatelessWidget {
   const AssistantView({super.key});
@@ -68,7 +71,34 @@ class _AssistantConversationState extends State<AssistantConversation>
     widget.audio ?? DeviceAssistantAudio(),
   );
   bool zone = false, locating = false, sending = false;
+  bool opening = false;
   String? locationNote;
+
+  Future<void> openResult(AssistantTarget target) async {
+    if (opening) return;
+    setState(() => opening = true);
+    try {
+      await voice.interrupt();
+      final destination = await model.service.destination(
+        target,
+        owner: widget.owner,
+        role: widget.role,
+      );
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      await context.pushOnce<void>(destination);
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is StateError ? error.message.toString() : 'No se pudo verificar el acceso. Revisa la conexión e intenta nuevamente.',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => opening = false);
+    }
+  }
 
   @override
   void initState() {
@@ -381,6 +411,15 @@ class _AssistantConversationState extends State<AssistantConversation>
                                   ),
                                   const SizedBox(height: 8),
                                   SelectableText(message.text),
+                                  if (message.reply?.products.isNotEmpty ==
+                                      true)
+                                    AssistantResultCards(
+                                      reply: message.reply!,
+                                      opening: opening,
+                                      onOpen: busy || opening
+                                          ? null
+                                          : openResult,
+                                    ),
                                   if (!message.user)
                                     Align(
                                       alignment: Alignment.centerLeft,

@@ -212,18 +212,20 @@ class ProductsViewModel extends ChangeNotifier {
   int _catalogueRevision = MarketplaceRevision.value;
   bool _disposed = false;
 
-  CataloguePagingViewModel createCataloguePager() => CataloguePagingViewModel(
-    _productsRepository,
-    seed:
-        _catalogueStatus == ProductsStatus.ready &&
-            _catalogueOwner == _productsRepository.currentUserId &&
-            _catalogueRevision == MarketplaceRevision.value &&
-            _catalogueAt != null &&
-            DateTime.now().difference(_catalogueAt!) <
-                const Duration(seconds: 30)
-        ? _products
-        : null,
-  );
+  CataloguePagingViewModel createCataloguePager({List<String>? productIds}) =>
+      CataloguePagingViewModel(
+        _productsRepository,
+        productIds: productIds,
+        seed:
+            _catalogueStatus == ProductsStatus.ready &&
+                _catalogueOwner == _productsRepository.currentUserId &&
+                _catalogueRevision == MarketplaceRevision.value &&
+                _catalogueAt != null &&
+                DateTime.now().difference(_catalogueAt!) <
+                    const Duration(seconds: 30)
+            ? _products
+            : null,
+      );
 
   Future<void> loadCategories({bool force = false}) {
     if (_categoryLoad != null) return _categoryLoad!;

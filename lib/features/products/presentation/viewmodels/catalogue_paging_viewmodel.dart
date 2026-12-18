@@ -10,8 +10,9 @@ class CataloguePagingViewModel extends ChangeNotifier {
     this.repository, {
     List<AgriculturalProduct>? seed,
     DateTime Function()? clock,
+    this.productIds,
   }) : _now = clock ?? DateTime.now {
-    if (seed != null) {
+    if (seed != null && productIds == null) {
       _accept(seed, false);
       _loadedAt = _now();
       excludedProducer = repository.currentUserId;
@@ -19,6 +20,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
     _owner = repository.currentUserId;
   }
   final ProductsRepository repository;
+  final List<String>? productIds;
   final DateTime Function() _now;
   List<AgriculturalProduct> _items = const [];
   List<AgriculturalProduct> get items =>
@@ -127,6 +129,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
             query: query,
             category: category,
             excludedProducer: excludedProducer,
+            productIds: productIds,
           )
           .timeout(const Duration(seconds: 12));
       if (_disposed ||

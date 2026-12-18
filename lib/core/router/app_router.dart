@@ -1,5 +1,6 @@
 import 'auth_transition.dart';
 import 'navigation.dart';
+import '../../features/products/data/models/product_result_filter.dart';
 import '../../features/producer_routes/presentation/views/journey_planner_view.dart';
 
 import 'package:latlong2/latlong.dart';
@@ -440,6 +441,9 @@ class AppRouter {
                   initialQuery: state.uri.queryParameters['q'] ?? '',
                   initialCategory: state.uri.queryParameters['category'],
                   initialMine: state.uri.queryParameters['mine'] == 'true',
+                  initialProductIds: ProductResultFilter.parse(
+                    state.uri.queryParameters['results'],
+                  ),
                 ),
                 routes: [
                   GoRoute(

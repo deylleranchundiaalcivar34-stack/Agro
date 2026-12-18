@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/assistant_service.dart';
+import '../data/assistant_reply.dart';
 
 class AssistantMessage {
-  const AssistantMessage(this.text, {required this.user});
+  const AssistantMessage(this.text, {required this.user, this.reply});
   final String text;
   final bool user;
+  final AssistantReply? reply;
 }
 
 class AssistantViewModel extends ChangeNotifier {
@@ -66,7 +68,7 @@ class AssistantViewModel extends ChangeNotifier {
     _messages.add(AssistantMessage(question.trim(), user: true));
     notifyListeners();
     try {
-      final answer = await service.ask(
+      final answer = await service.query(
         owner: owner,
         role: role,
         question: question,
@@ -74,7 +76,9 @@ class AssistantViewModel extends ChangeNotifier {
         zone: zone,
       );
       if (!_disposed && version == _version)
-        _messages.add(AssistantMessage(answer, user: false));
+        _messages.add(
+          AssistantMessage(answer.text, user: false, reply: answer),
+        );
     } catch (e) {
       if (!_disposed && version == _version) {
         _messages.removeLast();

@@ -5,6 +5,7 @@ type Plan = {
   budget?: number; budgetUnit?: string; exclusiveBudget: boolean; quantity?: number; quantityUnit?: string; maxUnitPrice?: number; cheapest: boolean;
 };
 const limit = 8;
+const uuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const singular = (word: string) => word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
 // Equivalencias regionales explícitas; no se equiparan productos o fases diferentes.
@@ -96,7 +97,7 @@ export async function searchCommercialCatalogue(plan: Plan, read: Read, owner: s
     budgetUnit: plan.budgetUnit ?? null, requestedPhase: plan.phase ?? null,
     maxUnitPrice: plan.maxUnitPrice ?? null, availability: 'No verificada; una publicación o cantidad física no confirma saldo vendible.'};
   if (plan.scope === 'public' && plan.phase === 'Aprovechamiento orgánico') {
-    return {...metadata, products: [], needsClarification: 'Aprovechamiento orgánico no es una fase de compra.'};
+    return {...metadata, products: [], navigation: {own: plan.scope === 'own', products: []}, needsClarification: 'Aprovechamiento orgánico no es una fase de compra.'};
   }
   const categories = await read('categorias_agricolas?select=id_categoria,nombre_categoria&order=nombre_categoria.asc&limit=200');
   if (!Array.isArray(categories)) throw new Error('Referencia no disponible');
@@ -112,11 +113,11 @@ export async function searchCommercialCatalogue(plan: Plan, read: Read, owner: s
   }
   const groups = plan.terms.map(group => group.filter(word => !categoryWords.has(singular(word)))).filter(group => group.length);
   if (new Set(groups.flat()).size > 6) {
-    return {...metadata, products: [], needsClarification: 'Indica el producto o categoría y sus filtros de compra de forma más breve.'};
+    return {...metadata, products: [], navigation: {own: plan.scope === 'own', products: []}, needsClarification: 'Indica el producto o categoría y sus filtros de compra de forma más breve.'};
   }
   const query = new URLSearchParams({
-    select: 'nombre_producto,precio_unitario,unidad_medida,categoria:categorias_agricolas(nombre_categoria),fase:fases_comercializacion!inner(nombre_fase)' +
-      (plan.scope === 'own' ? ',cantidad_disponible,estado_publicacion' : ''),
+    select: 'id_producto,id_productor,estado_publicacion,nombre_producto,precio_unitario,unidad_medida,categoria:categorias_agricolas(nombre_categoria),fase:fases_comercializacion!inner(nombre_fase)' +
+      (plan.scope === 'own' ? ',cantidad_disponible' : ''),
     order: plan.cheapest && plan.unit ? 'precio_unitario.asc,created_at.desc,id_producto.asc' : 'created_at.desc,id_producto.asc',
     limit: String(limit + 1),
   });
@@ -138,15 +139,37 @@ export async function searchCommercialCatalogue(plan: Plan, read: Read, owner: s
   const rows = await read('productos?' + query);
   if (!Array.isArray(rows)) throw new Error('Catálogo no disponible');
   const text = (value: unknown) => typeof value === 'string' ? value.slice(0, 120) : null;
+  const candidates = rows.slice(0, limit).filter(row => uuid(row.id_producto) && uuid(row.id_productor) &&
+    (plan.scope === 'own' ? row.id_productor === owner : row.estado_publicacion === true));
+  const producers = new Map<string, {id: string; name: string | null; place: string | null}>();
+  if (candidates.length) {
+    try {
+      const ids = [...new Set(candidates.map(row => row.id_productor))];
+      const locations = await read('ubicaciones_productores_publicas?' + new URLSearchParams({
+        select: 'id_productor,alias_publico,nombre_lugar', id_productor: 'in.(' + ids.join(',') + ')', limit: String(limit),
+      }));
+      if (Array.isArray(locations)) for (const location of locations) {
+        if (location && ids.includes(location.id_productor) && typeof location.alias_publico === 'string')
+          producers.set(location.id_productor, {id: location.id_productor, name: text(location.alias_publico), place: text(location.nombre_lugar)});
+      }
+    } catch { /* No habilita perfiles sin confirmar su publicación pública. */ }
+  }
   const clarification = plan.quantityUnit && plan.unit && plan.quantityUnit !== plan.unit
     ? 'La cantidad y el precio usan unidades distintas; no se ha calculado un total ni convertido unidades.'
     : plan.budget != null && plan.maxUnitPrice == null
     ? 'Falta una cantidad y unidad inequívocas para aplicar ese presupuesto; no se ha filtrado por precio ni confirmado que alcance.'
     : plan.cheapest && !plan.unit ? 'Indica la unidad para comparar precios; estos resultados no son un ranking global de los más baratos.' : null;
-  return {...metadata, hasMore: rows.length > limit, products: rows.slice(0, limit).map(row => ({
+  const products = rows.slice(0, limit).map(row => ({
     name: text(row.nombre_producto), price: typeof row.precio_unitario === 'number' && Number.isFinite(row.precio_unitario) && row.precio_unitario >= 0 ? row.precio_unitario : null,
     unit: ['kg', 'lb', 'unidad'].includes(row.unidad_medida) ? row.unidad_medida : null,
     category: text(row.categoria?.nombre_categoria), phase: text(row.fase?.nombre_fase),
     ...(plan.scope === 'own' ? {physicalQuantity: typeof row.cantidad_disponible === 'number' && Number.isFinite(row.cantidad_disponible) ? row.cantidad_disponible : null, publication: row.estado_publicacion === true} : {}),
-  })), ...(clarification ? {needsClarification: clarification} : {})};
+  }));
+  const navigation = {own: plan.scope === 'own', products: candidates.map(row => {
+    const product = products[rows.slice(0, limit).indexOf(row)];
+    return {id: row.id_producto, producerId: row.id_productor, published: row.estado_publicacion === true,
+      name: product.name, price: product.price, unit: product.unit, category: product.category, phase: product.phase,
+      producer: producers.get(row.id_productor) ?? null};
+  })};
+  return {...metadata, hasMore: rows.length > limit, products, navigation, ...(clarification ? {needsClarification: clarification} : {})};
 }
