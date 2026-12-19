@@ -1619,7 +1619,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
             child: const MapAttribution(),
           ),
         ),
-        if (!widget.preview && MediaQuery.viewInsetsOf(context).bottom == 0)
+        if (!widget.preview && View.of(context).viewInsets.bottom == 0)
           AgroPanelControls(
             animation: _mapPanel,
             builder: (context, _) => Positioned(
@@ -1630,19 +1630,35 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                       (_mapPanel.isAttached
                           ? _mapPanel.size
                           : AgroMapPanel.minimum(height)),
-              child: IconButton.filled(
-                tooltip: _locationAllowed
-                    ? 'Centrar mi ubicación'
-                    : 'Buscar cerca de mí',
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  backgroundColor: AppColors.surface,
-                  foregroundColor: _locationAllowed
-                      ? AppColors.info
-                      : AppColors.primary,
-                ),
-                onPressed: () => _refreshNearby(userRequested: true),
-                icon: const Icon(Icons.my_location_rounded),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton.filled(
+                    tooltip: 'Abrir asistente AGRO+',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.surface,
+                    ),
+                    onPressed: () => context.pushOnce(AppRoutes.assistant),
+                    icon: const Icon(Icons.auto_awesome_rounded, size: 22),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    tooltip: _locationAllowed
+                        ? 'Centrar mi ubicación'
+                        : 'Buscar cerca de mí',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      backgroundColor: AppColors.surface,
+                      foregroundColor: _locationAllowed
+                          ? AppColors.info
+                          : AppColors.primary,
+                    ),
+                    onPressed: () => _refreshNearby(userRequested: true),
+                    icon: const Icon(Icons.my_location_rounded),
+                  ),
+                ],
               ),
             ),
           ),
