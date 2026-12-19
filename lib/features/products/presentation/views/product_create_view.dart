@@ -3,7 +3,6 @@
 import 'dart:async';
 
 import '../../../../core/services/agro_vision_service.dart';
-import '../../data/models/product_name_suggestion.dart';
 import '../../data/services/product_storage_service.dart';
 import '../../data/models/product_initial_phase.dart';
 
@@ -61,9 +60,9 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   bool _checkingConnection = false;
   bool _categoryFromCatalogue = false;
   bool _identityLocked = false;
-  bool _identityFromImage = false;
+
   int _nameGeneration = 0;
-  String? _imageDescription;
+  bool _recognitionResolved = false;
   XFile? _selectedImage;
   bool _isSelectingImage = false;
   late final ProductRecognitionViewModel _recognition;
@@ -111,45 +110,8 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     super.dispose();
   }
 
-  Future<void> _confirmRecognition(
-    String name,
-    int? categoryId,
-    String? description,
-  ) async {
+  void _confirmRecognition(String name, int? categoryId, String? description) {
     if (categoryId == null || _recognition.rejected) return;
-    final imagePath = _selectedImage?.path;
-    final changesExisting =
-        (_name.text.trim().isNotEmpty &&
-            ProductNameSuggestion.normalizeQuery(_name.text) !=
-                ProductNameSuggestion.normalizeQuery(name)) ||
-        (_category != null && _category != categoryId) ||
-        (description != null &&
-            description.isNotEmpty &&
-            _description.text.trim().isNotEmpty &&
-            _description.text.trim() != description);
-    if (changesExisting) {
-      final replace = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Confirmar sugerencia'),
-          content: const Text(
-            'Esta sugerencia reemplazará datos que ya escribiste. Puedes corregirlos después.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Conservar mis datos'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Usar sugerencia'),
-            ),
-          ],
-        ),
-      );
-      if (replace != true) return;
-    }
-    if (!mounted || imagePath != _selectedImage?.path) return;
     setState(() {
       _name.value = TextEditingValue(
         text: name,
@@ -158,27 +120,17 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       _category = categoryId;
       _categoryFromCatalogue = true;
       _identityLocked = true;
-      _identityFromImage = true;
+
+      _recognitionResolved = true;
       _nameGeneration++;
       _searchingProduct = false;
-      if (description != null && description.isNotEmpty) {
-        _description.text = description;
-        _imageDescription = description;
-      }
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Sugerencia aplicada. Revisa los datos antes de publicar.',
-        ),
-      ),
-    );
   }
 
   void _correctIdentity() {
     setState(() {
       _identityLocked = false;
-      _identityFromImage = false;
+
       _category = null;
       _categoryFromCatalogue = false;
       _nameGeneration++;
@@ -255,7 +207,6 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       _category = category;
       _categoryFromCatalogue = false;
       _identityLocked = true;
-      _identityFromImage = false;
     });
   }
 
@@ -281,11 +232,11 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         _searchingProduct) {
       return;
     }
-    if (_recognition.hasPhoto && !_recognition.photoValidated) {
+    if (_recognition.hasPhoto && _recognition.rejected) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'La foto no está validada. Reintenta el análisis, cámbiala o elimínala para continuar.',
+            'La foto fue rechazada. Cámbiala o elimínala para continuar.',
           ),
         ),
       );
@@ -307,7 +258,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       return;
     }
     // La foto puede cambiar mientras se comprueba la conexión.
-    if (_recognition.hasPhoto && !_recognition.photoValidated) return;
+    if (_recognition.hasPhoto && _recognition.rejected) return;
     // Valida el formulario y delega la publicacion en el ViewModel.
     if (!_key.currentState!.validate() ||
         _category == null ||
@@ -431,19 +382,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                       onChanged: (image) {
                         setState(() {
                           if (_selectedImage?.path == image?.path) return;
-                          if (_identityFromImage) {
-                            _name.clear();
-                            _category = null;
-                            _categoryFromCatalogue = false;
-                            _identityLocked = false;
-                            _identityFromImage = false;
-                            _nameGeneration++;
-                          }
-                          if (_imageDescription != null &&
-                              _description.text == _imageDescription) {
-                            _description.clear();
-                          }
-                          _imageDescription = null;
+                          _recognitionResolved = false;
                           _selectedImage = image;
                         });
                         _recognition.selectImage(image);
@@ -453,18 +392,21 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                       listenable: _recognition,
                       builder: (context, _) {
                         final detected = _recognition.detected;
-                        if (!_recognition.analyzing &&
-                            detected == null &&
-                            !_recognition.noProduct &&
-                            _recognition.errorMessage == null) {
+                        if (_recognitionResolved ||
+                            (!_recognition.analyzing &&
+                                detected == null &&
+                                !_recognition.noProduct &&
+                                _recognition.errorMessage == null)) {
                           return const SizedBox.shrink();
                         }
                         return ProductRecognitionCard(
                           recognition: _recognition,
                           enabled: !vm.isSubmitting,
-                          onApply: (name, category, description) => unawaited(
-                            _confirmRecognition(name, category, description),
-                          ),
+                          onApply: _confirmRecognition,
+                          currentName: _name.text,
+                          currentCategory: _category,
+                          onKeep: () =>
+                              setState(() => _recognitionResolved = true),
                         );
                       },
                     ),
@@ -518,7 +460,6 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                       onSuggestionSelected: () {
                         setState(() {
                           _identityLocked = true;
-                          _identityFromImage = false;
                         });
                         context.read<UsageAnalytics?>()?.record(
                           UsageEvent.autocompleteSelected,

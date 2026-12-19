@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../data/models/product_name_suggestion.dart';
 import '../viewmodels/product_recognition_viewmodel.dart';
 
 /// Presenta las sugerencias antes de que el productor decida aplicarlas.
@@ -10,10 +11,16 @@ class ProductRecognitionCard extends StatelessWidget {
     required this.recognition,
     required this.enabled,
     required this.onApply,
+    this.currentName = "",
+    this.currentCategory,
+    this.onKeep,
   });
 
   final ProductRecognitionViewModel recognition;
   final bool enabled;
+  final String currentName;
+  final int? currentCategory;
+  final VoidCallback? onKeep;
   final void Function(String, int?, String?) onApply;
 
   @override
@@ -22,6 +29,13 @@ class ProductRecognitionCard extends StatelessWidget {
     final loading = recognition.analyzing;
     final error = recognition.errorMessage;
     final text = Theme.of(context).textTheme;
+    final match = recognition.matches.firstOrNull;
+    final differs =
+        match != null &&
+        currentName.trim().isNotEmpty &&
+        (ProductNameSuggestion.normalizeQuery(currentName) !=
+                ProductNameSuggestion.normalizeQuery(match.name) ||
+            (currentCategory != null && currentCategory != match.category.id));
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Semantics(
@@ -52,7 +66,7 @@ class ProductRecognitionCard extends StatelessWidget {
                       loading
                           ? 'Analizando tu foto'
                           : recognition.offline
-                          ? 'Sin conexión · foto pendiente'
+                          ? 'Reconocimiento sin conexión'
                           : recognition.rejected
                           ? 'Fotografía no admitida'
                           : result != null
@@ -76,61 +90,50 @@ class ProductRecognitionCard extends StatelessWidget {
                   semanticsLabel: 'Reconocimiento en curso',
                 ),
               ] else if (result != null) ...[
-                if (!result.serverValidated)
-                  Text(
-                    'Identificación provisional. La foto aún está pendiente de validar.',
-                    style: text.bodyMedium,
-                  ),
-                Text(result.nombreEspanol, style: text.titleLarge),
-                if (result.descripcion case final description?) ...[
-                  const SizedBox(height: 8),
-                  Text(description, style: text.bodyMedium),
-                ],
-                const SizedBox(height: 16),
-                if (recognition.matches.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Confirma el producto del catálogo',
-                    style: text.titleSmall,
-                  ),
-                  for (final match in recognition.matches.take(3))
-                    Material(
-                      color: AppColors.surfaceVariant,
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(match.name),
-                        subtitle: Text(match.category.name),
-                        trailing: const Icon(Icons.chevron_right),
-                        enabled: enabled,
-                        onTap: enabled
-                            ? () => onApply(
-                                match.name,
-                                match.category.id,
-                                result.descripcion,
-                              )
-                            : null,
-                      ),
-                    ),
-                ],
-                if (recognition.matches.isEmpty)
-                  Text(
-                    'Sin coincidencias en el catálogo. Busca el nombre arriba o usa el registro manual.',
-                    style: text.bodyMedium,
-                  ),
-                const SizedBox(height: 8),
                 Text(
-                  'La imagen puede dar resultados imprecisos. Revisa los datos; también puedes escribirlos manualmente.',
-                  style: text.bodyMedium,
+                  match?.name ?? result.nombreEspanol,
+                  style: text.titleMedium,
                 ),
+                if (match != null) ...[
+                  Text(match.category.name, style: text.bodyMedium),
+                  if (differs) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'La foto sugiere otro producto. Tu selección “$currentName” se conserva hasta que decidas cambiarla.',
+                      style: text.bodyMedium,
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  FilledButton.tonal(
+                    onPressed: enabled
+                        ? () => onApply(match.name, match.category.id, null)
+                        : null,
+                    child: const Text('Usar sugerencia'),
+                  ),
+                  if (differs && onKeep != null)
+                    TextButton(
+                      onPressed: enabled ? onKeep : null,
+                      child: const Text('Conservar selección'),
+                    ),
+                ] else
+                  Text(
+                    'Sin coincidencias en el catálogo. Busca por nombre o confirma el producto manualmente.',
+                    style: text.bodyMedium,
+                  ),
               ] else ...[
                 Text(
                   (recognition.rejected
                           ? 'Cambia o elimina la foto. El registro manual no valida una imagen rechazada.'
                           : error) ??
-                      'No identificamos un producto con suficiente seguridad. Prueba una foto más clara o escribe los datos manualmente.',
+                      'No identificamos el producto. Usa buena luz, enfoca el producto completo o confirma sus datos manualmente.',
                   style: text.bodyMedium,
                 ),
                 const SizedBox(height: 8),
+                if (!recognition.rejected)
+                  Text(
+                    'Puedes confirmar el producto manualmente. Para reintentar, usa buena luz y enfoca un solo producto.',
+                    style: text.bodyMedium,
+                  ),
                 TextButton.icon(
                   onPressed: enabled ? recognition.retry : null,
                   icon: const Icon(Icons.refresh),
