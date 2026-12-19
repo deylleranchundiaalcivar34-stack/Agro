@@ -1,7 +1,6 @@
 import '../widgets/journey_inline_weather.dart';
 import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
-import '../widgets/journey_feedback.dart';
 import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../widgets/journey_design.dart';
 
@@ -761,6 +760,45 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
         ),
       );
     }
+    if (_choosing) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _editingLocation == null
+                  ? 'Toca una vía junto al acceso del lugar.'
+                  : 'Elige la nueva ubicación de la parada.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            TextButton.icon(
+              onPressed: () => setState(() {
+                _choosing = false;
+                _editingLocation = null;
+              }),
+              icon: const Icon(Icons.close),
+              label: const Text('Cancelar selección'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_model.stops.isEmpty && _model.title.trim().isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _model.saving || _model.calculating || _reading
+                ? null
+                : _addStop,
+            icon: const Icon(Icons.add_location_alt_outlined),
+            label: const Text('Elegir origen'),
+          ),
+        ),
+      );
+    }
     final calculate = _model.stops.length >= 2 && _model.calculation == null;
     final busy = _model.saving || _model.calculating || _reading;
     return Padding(
@@ -1044,52 +1082,13 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                       ].join(' → '),
 
                 slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: _planSummary(),
-                    ),
-                  ),
-                  if (_choosing)
+                  if (_model.stops.isNotEmpty ||
+                      _model.title.trim().isNotEmpty ||
+                      _model.departure != null)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.lock_outline,
-                              size: 16,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            const Expanded(
-                              child: Text(
-                                'Toca una vía junto al acceso del lugar.',
-                              ),
-                            ),
-                            if (_choosing)
-                              IconButton(
-                                tooltip: 'Cancelar selección',
-                                onPressed: () =>
-                                    setState(() => _choosing = false),
-                                icon: const Icon(Icons.close),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  if (_model.stops.isEmpty)
-                    const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16),
-                        child: JourneyFeedback(
-                          'Añade tu origen para empezar.',
-                          icon: Icons.add_location_alt_outlined,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: _planSummary(),
                       ),
                     ),
                   SliverReorderableList(
