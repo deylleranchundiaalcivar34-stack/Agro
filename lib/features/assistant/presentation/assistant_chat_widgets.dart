@@ -88,10 +88,10 @@ class AssistantWelcome extends StatelessWidget {
               child: Icon(Icons.auto_awesome_outlined),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Text(
             '¿En qué puedo ayudarte?',
-            style: Theme.of(context).textTheme.headlineSmall
+            style: Theme.of(context).textTheme.titleLarge
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
@@ -100,13 +100,18 @@ class AssistantWelcome extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(color: AppColors.textSecondary),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           for (final suggestion in suggestions)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: AgroPanel(
                 padding: EdgeInsets.zero,
                 child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 0,
+                  ),
+                  minVerticalPadding: 4,
                   leading: Icon(suggestion.$1, color: AppColors.primary),
                   title: Text(
                     suggestion.$2,
@@ -142,6 +147,7 @@ class AssistantMessageBubble extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(left: message.user ? 32 : 0, bottom: 16),
     child: AgroPanel(
+      padding: const EdgeInsets.all(12),
       color: message.user ? AppColors.primarySurface : AppColors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -177,6 +183,11 @@ class AssistantMessageBubble extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  textStyle: Theme.of(context).textTheme.bodyMedium,
+                ),
                 onPressed: onRead,
                 icon: Icon(
                   reading ? Icons.stop_rounded : Icons.volume_up_outlined,

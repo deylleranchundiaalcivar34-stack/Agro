@@ -471,6 +471,12 @@ class _AssistantConversationState extends State<AssistantConversation>
                                         size: 18,
                                       ),
                                       label: const Text('Zona aproximada'),
+                                      labelStyle: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                      ),
                                       tooltip: 'Usar mi zona aproximada · Opcional, solo al enviar',
                                       selected: zone,
                                       onSelected: busy
@@ -486,6 +492,14 @@ class _AssistantConversationState extends State<AssistantConversation>
                                         : 'Activar manos libres',
                                     child: TextButton.icon(
                                       style: TextButton.styleFrom(
+                                        minimumSize: const Size(48, 48),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        textStyle: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium,
                                         foregroundColor: voice.handsFree
                                             ? AppColors.error
                                             : AppColors.primary,

@@ -270,6 +270,13 @@ void main() {
               'id': producerId,
               'name': 'Nombre público de producto bastante largo y legible',
             },
+            {
+              ...card(),
+              'id': owner,
+              'producerId': productId,
+              'producer': null,
+              'name': 'Producto sin perfil público',
+            },
           ],
         ),
         owner: owner,
@@ -293,6 +300,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Aguacate local'), findsOneWidget);
+      expect(find.text('Finca pública'), findsOneWidget);
+      expect(find.text('Ver productor'), findsOneWidget);
+      expect(find.text('Ver producto'), findsNWidgets(3));
+      expect(find.text('Producto sin perfil público'), findsOneWidget);
       expect(find.textContaining('Aprox. 1,1 km'), findsWidgets);
       expect(find.textContaining(productId), findsNothing);
       expect(find.textContaining('https://'), findsNothing);
