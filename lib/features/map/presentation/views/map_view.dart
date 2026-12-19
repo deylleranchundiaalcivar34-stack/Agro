@@ -1060,18 +1060,60 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   }) {
     final route = _activeRoute;
     final routesTab = canPlan && _routesTab;
+    final empty =
+        !routesTab &&
+        route == null &&
+        !_routeLoading &&
+        !_loading &&
+        _error == null &&
+        visible.isEmpty;
+    final constrainedSearch =
+        _query.isNotEmpty || _filters != defaultMapFilters;
     return AgroMapPanel(
       controller: _mapPanel,
       title: _routeLoading
           ? 'Calculando ruta…'
           : route != null
           ? 'Detalles de la ruta'
+          : routesTab
+          ? 'Recorridos'
+          : empty
+          ? 'Sin resultados'
           : 'Productores · ${visible.length}',
       subtitle: route != null
           ? _routeDestination
           : routesTab
           ? 'Organiza tus salidas y visitas'
+          : empty
+          ? 'Revisa los filtros o amplía la búsqueda'
           : 'Explora el mapa o busca productos',
+      persistentFooter: empty
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: OutlinedButton.icon(
+                onPressed: constrainedSearch
+                    ? () {
+                        FocusScope.of(context).unfocus();
+                        setState(() {
+                          _query = '';
+                          _searchController.clear();
+                          _filters = defaultMapFilters;
+                        });
+                      }
+                    : _showFilters,
+                icon: Icon(
+                  constrainedSearch
+                      ? Icons.filter_alt_off_outlined
+                      : Icons.tune_rounded,
+                ),
+                label: Text(
+                  constrainedSearch
+                      ? 'Quitar búsqueda y filtros'
+                      : 'Revisar filtros',
+                ),
+              ),
+            )
+          : null,
       slivers: [
         if (route != null)
           SliverToBoxAdapter(
@@ -1177,30 +1219,6 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                           SharedJourneysView(showTiles: widget.showTiles),
                     ),
                     rootNavigator: true,
-                  ),
-                ),
-              ),
-            if (visible.isEmpty && !_loading)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
-                      Text(
-                        _entries.isEmpty
-                            ? 'Aún no hay productores disponibles.'
-                            : 'Sin resultados. Prueba otros filtros.',
-                      ),
-                      if (_query.isNotEmpty || _filters != defaultMapFilters)
-                        TextButton(
-                          onPressed: () => setState(() {
-                            _query = '';
-                            _searchController.clear();
-                            _filters = defaultMapFilters;
-                          }),
-                          child: const Text('Quitar búsqueda y filtros'),
-                        ),
-                    ],
                   ),
                 ),
               ),
@@ -1315,8 +1333,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
               style: Theme.of(context).textTheme.bodyMedium,
               onChanged: (v) => setState(() => _query = v),
               textInputAction: TextInputAction.search,
+              onSubmitted: (_) => FocusScope.of(context).unfocus(),
               decoration: InputDecoration(
-                hintText: 'Buscar productores o productos',
+                hintText: 'Productor o producto',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _query.isEmpty
                     ? null
@@ -1600,7 +1619,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
             child: const MapAttribution(),
           ),
         ),
-        if (!widget.preview)
+        if (!widget.preview && MediaQuery.viewInsetsOf(context).bottom == 0)
           AgroPanelControls(
             animation: _mapPanel,
             builder: (context, _) => Positioned(

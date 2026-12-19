@@ -477,11 +477,66 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await revealPanel(tester, find.text('Aún no hay productores disponibles.'));
-    await revealPanel(tester, find.text('Aún no hay productores disponibles.'));
-    expect(find.text('Aún no hay productores disponibles.'), findsOneWidget);
+    expect(find.text('Sin resultados'), findsOneWidget);
+    expect(find.text('Revisar filtros').hitTestable(), findsOneWidget);
+    await revealPanel(tester, find.text('Revisar filtros'));
+    expect(find.text('Sin resultados'), findsOneWidget);
+    expect(find.text('Revisar filtros'), findsOneWidget);
     expect(find.byIcon(Icons.agriculture), findsNothing);
   });
+
+  testWidgets(
+    'vacío con teclado mantiene una acción visible y limpiar no cambia cámara',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: MapView(
+            showTiles: false,
+            locationRepository: _EmptyLocations(),
+            productsRepository: _TestProducts(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final surface = tester.widget<FlutterMap>(find.byType(FlutterMap));
+      final camera = surface.mapController!;
+      final mapState = tester.state(find.byType(FlutterMap));
+      camera.move(const LatLng(-2, -79), 10);
+      await tester.enterText(find.byType(TextField).first, 'Sin coincidencias');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      expect(find.text('Sin resultados'), findsOneWidget);
+      expect(
+        find.text('Quitar búsqueda y filtros').hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byTooltip('Filtrar productores').hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.byType(TextField).first).bottom,
+        lessThan(tester.getRect(find.text('Sin resultados')).top),
+      );
+      await tester.tap(find.text('Quitar búsqueda y filtros'));
+      await tester.pumpAndSettle();
+      expect(find.text('Revisar filtros').hitTestable(), findsOneWidget);
+      expect(camera.camera.center.latitude, closeTo(-2, .001));
+      expect(camera.camera.zoom, 10);
+      expect(tester.state(find.byType(FlutterMap)), same(mapState));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('la marca compacta acompaña los datos sin ocultar el mapa', (
     tester,
@@ -506,8 +561,8 @@ void main() {
     locations.complete([]);
     await tester.pump();
     expect(find.byType(AgroBrandLoading), findsNothing);
-    await revealPanel(tester, find.text('Aún no hay productores disponibles.'));
-    expect(find.text('Aún no hay productores disponibles.'), findsOneWidget);
+    await revealPanel(tester, find.text('Revisar filtros'));
+    expect(find.text('Sin resultados'), findsOneWidget);
   });
 
   testWidgets(
