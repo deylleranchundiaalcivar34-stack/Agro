@@ -1,3 +1,4 @@
+import '../widgets/home_role_shortcuts.dart';
 import '../../../../core/router/navigation.dart';
 
 import 'dart:async';
@@ -191,10 +192,11 @@ class _HomeViewContentState extends State<_HomeViewContent> {
             children: [
               _buildHeader(context, auth.name, isProducer: isProducer),
               const SizedBox(height: 20),
-              _buildMarketplaceHero(context, isProducer: isProducer),
+              _buildSearchField(),
               if (!auth.isAdminProducerMode && auth.role != UserRole.admin) ...[
                 const SizedBox(height: 16),
                 AgroPanel(
+                  color: AppColors.primarySurface,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 4,
@@ -207,7 +209,9 @@ class _HomeViewContentState extends State<_HomeViewContent> {
                       color: AppColors.primary,
                     ),
                     title: Text('Asistente AGRO+'),
-                    subtitle: Text('Consultas agrícolas por texto'),
+                    subtitle: Text(
+                      'Productos, pedidos y visitas · Texto, voz y manos libres',
+                    ),
                     trailing: Icon(Icons.chevron_right),
                   ),
                 ),
@@ -220,22 +224,15 @@ class _HomeViewContentState extends State<_HomeViewContent> {
                     'Modo productor · Consulta. Las acciones comerciales se habilitarán en una próxima etapa.',
                   ),
                 ),
-              if (isProducer) ...[
-                const SizedBox(height: 16),
-                const WeatherSummaryCard(),
-              ],
-              const SizedBox(height: 20),
-              _buildSearchField(),
+              const SizedBox(height: 16),
+              HomeRoleShortcuts(
+                producer: isProducer,
+                canManage:
+                    !auth.isAdminProducerMode && auth.role != UserRole.admin,
+              ),
               ...[
                 const SizedBox(height: 24),
-                _buildSectionHeading(
-                  context,
-                  title: 'Explora por categoria',
-                  action: TextButton(
-                    onPressed: () => _openCatalog(),
-                    child: const Text('Ver todas'),
-                  ),
-                ),
+                _buildSectionHeading(context, title: 'Explora por categoría'),
                 const SizedBox(height: 10),
                 if (catalogue.$4 && availableCategories.isEmpty)
                   const SizedBox(
@@ -301,6 +298,10 @@ class _HomeViewContentState extends State<_HomeViewContent> {
                 _buildProductShelf(context, products, recentProducts),
               ],
               const SizedBox(height: 24),
+              if (isProducer) ...[
+                const WeatherSummaryCard(),
+                const SizedBox(height: 16),
+              ],
               _buildMapCard(context),
               if (!isProducer) ...[
                 const SizedBox(height: 24),
@@ -353,58 +354,6 @@ class _HomeViewContentState extends State<_HomeViewContent> {
     );
   }
 
-  Widget _buildMarketplaceHero(
-    BuildContext context, {
-    required bool isProducer,
-  }) {
-    final theme = Theme.of(context);
-    return AgroPanel(
-      color: AppColors.primarySurface,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isProducer
-                      ? 'Tu cosecha tambien encuentra mercado'
-                      : 'Del campo a tu mano',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: AppColors.primaryDark,
-                    fontWeight: FontWeight.w800,
-                    height: 1.15,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  isProducer
-                      ? 'Administra tus lotes y descubre productos de otras personas.'
-                      : 'Encuentra cosechas y conecta directamente con productores.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () => _openCatalog(),
-                  icon: const Icon(Icons.storefront_outlined),
-                  label: const Text('Explorar productos'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Icon(
-            Icons.agriculture_rounded,
-            size: 32,
-            color: AppColors.primaryDark,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildSearchField() {
     return TextField(
       controller: _searchController,
@@ -448,10 +397,13 @@ class _HomeViewContentState extends State<_HomeViewContent> {
     if ((viewModel.catalogueStatus == ProductsStatus.idle ||
             viewModel.catalogueStatus == ProductsStatus.loading) &&
         recentProducts.isEmpty) {
-      return SizedBox(
-        height: 136 + MediaQuery.textScalerOf(context).scale(240),
-        child: const AgroPanel(
-          child: Center(child: Text('Preparando publicaciones…')),
+      return const AgroPanel(
+        child: Row(
+          children: [
+            Icon(Icons.eco_outlined, color: AppColors.primary),
+            SizedBox(width: 12),
+            Expanded(child: Text('Preparando publicaciones…')),
+          ],
         ),
       );
     }

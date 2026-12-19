@@ -363,6 +363,16 @@ void main() {
       await tester.tap(producerChip);
       await renderNavigation();
       expect(find.byType(HomeView), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byType(WeatherSummaryCard),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(HomeView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.byType(WeatherSummaryCard), findsOneWidget);
       expect(find.byType(AccountNavigationDrawer).hitTestable(), findsNothing);
       expect(find.text('Comprar'), findsWidgets);
