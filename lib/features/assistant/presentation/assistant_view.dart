@@ -72,6 +72,7 @@ class _AssistantConversationState extends State<AssistantConversation>
   );
   bool zone = false, locating = false, sending = false;
   bool opening = false;
+  bool handsFreePrompt = false;
   String? locationNote;
 
   Future<void> openResult(AssistantTarget target) async {
@@ -147,25 +148,38 @@ class _AssistantConversationState extends State<AssistantConversation>
   }
 
   Future<void> enableHandsFree() async {
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Conversar con manos libres'),
-        content: const Text(
-          'Al terminar de hablar, tu consulta se enviará automáticamente a Gemini. El micrófono se pausa mientras escuchas la respuesta. Puedes detenerlo en cualquier momento; se desactiva al salir.',
+    if (handsFreePrompt ||
+        voice.handsFree ||
+        model.busy ||
+        sending ||
+        locating) {
+      return;
+    }
+    setState(() => handsFreePrompt = true);
+    bool? accepted;
+    try {
+      accepted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Conversar con manos libres'),
+          content: const Text(
+            'Al terminar de hablar, tu consulta se enviará automáticamente a Gemini. El micrófono se pausa mientras escuchas la respuesta. Puedes detenerlo en cualquier momento; se desactiva al salir.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Activar'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Activar'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      if (mounted) setState(() => handsFreePrompt = false);
+    }
     if (accepted != true ||
         !mounted ||
         ModalRoute.isCurrentOf(context) == false ||
@@ -478,7 +492,7 @@ class _AssistantConversationState extends State<AssistantConversation>
                                       ),
                                       onPressed: voice.handsFree
                                           ? () => voice.interrupt()
-                                          : busy
+                                          : busy || handsFreePrompt
                                           ? null
                                           : enableHandsFree,
                                       icon: Icon(

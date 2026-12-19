@@ -39,6 +39,44 @@ const pause = Duration(milliseconds: 500);
 
 void main() {
   testWidgets(
+    'doble pulsación abre un solo consentimiento y cancelar no activa audio',
+    (tester) async {
+      final audio = HandsFreeAudio();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AssistantConversation(
+            owner: 'one',
+            role: 'buyer',
+            audio: audio,
+            service: AssistantService(
+              account: () => 'one',
+              transport: (_) async => {'answer': 'Respuesta'},
+            ),
+          ),
+        ),
+      );
+      final activate = find.byTooltip('Activar manos libres');
+      final open = tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Manos libres'))
+          .onPressed!;
+      open();
+      open();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(audio.dictations, 0);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(audio.microphone, isFalse);
+      await tester.tap(activate);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
     'alterna turnos sin eco y agrupa los resultados finales duplicados',
     (tester) async {
       final audio = HandsFreeAudio();

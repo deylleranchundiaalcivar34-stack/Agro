@@ -21,6 +21,7 @@ import '../../features/auth/presentation/views/reset_password_view.dart';
 import '../../features/auth/presentation/views/email_confirmed_view.dart';
 import '../../features/auth/presentation/views/welcome_view.dart';
 import '../../features/home/presentation/views/home_view.dart';
+import '../../features/assistant/presentation/assistant_view.dart';
 import '../../features/products/presentation/views/products_catalog_view.dart';
 import '../../features/products/presentation/views/product_detail_view.dart';
 import '../../features/products/presentation/views/product_create_view.dart';
@@ -280,6 +281,14 @@ class AppRouter {
           child: PublicProducerProfileView(
             producerId: state.pathParameters['producerId']!,
           ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.assistant,
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: const AssistantView(),
         ),
       ),
       GoRoute(

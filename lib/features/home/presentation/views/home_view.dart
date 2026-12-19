@@ -1,4 +1,3 @@
-import '../../../assistant/presentation/assistant_view.dart';
 import '../../../../core/router/navigation.dart';
 
 import 'dart:async';
@@ -200,10 +199,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
                     horizontal: 12,
                     vertical: 4,
                   ),
-                  onTap: () => pushPageOnce(
-                    context,
-                    AgroPageRoute(builder: (_) => const AssistantView()),
-                  ),
+                  onTap: () => context.pushOnce(AppRoutes.assistant),
                   child: const ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: Icon(
