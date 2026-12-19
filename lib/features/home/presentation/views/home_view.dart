@@ -174,142 +174,152 @@ class _HomeViewContentState extends State<_HomeViewContent> {
     // una categoría (por ejemplo, cuando un productor recién va a ofrecerla).
     final availableCategories = products.categories;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        top: false,
-        child: RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: _refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              AgroUi.inset,
-              16,
-              AgroUi.inset,
-              24,
-            ),
-            children: [
-              _buildHeader(context, auth.name, isProducer: isProducer),
-              const SizedBox(height: 20),
-              _buildSearchField(),
-              if (!auth.isAdminProducerMode && auth.role != UserRole.admin) ...[
-                const SizedBox(height: 16),
-                AgroPanel(
-                  color: AppColors.primarySurface,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  onTap: () => context.pushOnce(AppRoutes.assistant),
-                  child: const ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.auto_awesome_outlined,
-                      color: AppColors.primary,
-                    ),
-                    title: Text('Asistente AGRO+'),
-                    subtitle: Text(
-                      'Productos, pedidos y visitas · Texto, voz y manos libres',
-                    ),
-                    trailing: Icon(Icons.chevron_right),
-                  ),
-                ),
-              ],
-              // El administrador puede consultar el mercado mientras se validan las escrituras.
-              if (auth.isAdminProducerMode)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    'Modo productor · Consulta. Las acciones comerciales se habilitarán en una próxima etapa.',
-                  ),
-                ),
-              const SizedBox(height: 16),
-              HomeRoleShortcuts(
-                producer: isProducer,
-                canManage:
-                    !auth.isAdminProducerMode && auth.role != UserRole.admin,
+    return Theme(
+      data: Theme.of(context).copyWith(
+        splashFactory: InkRipple.splashFactory,
+        splashColor: AppColors.primary.withValues(alpha: .06),
+        highlightColor: AppColors.primary.withValues(alpha: .03),
+        expansionTileTheme: Theme.of(context).expansionTileTheme
+            .copyWith(shape: const Border(), collapsedShape: const Border()),
+      ),
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          top: false,
+          child: RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AgroUi.inset,
+                16,
+                AgroUi.inset,
+                24,
               ),
-              ...[
-                const SizedBox(height: 24),
-                _buildSectionHeading(context, title: 'Explora por categoría'),
-                const SizedBox(height: 10),
-                if (catalogue.$4 && availableCategories.isEmpty)
-                  const SizedBox(
-                    height: 44,
-                    child: Center(child: Text('Preparando categorías…')),
-                  )
-                else if (catalogue.$5 != null && availableCategories.isEmpty)
-                  _buildInlineProblem(
-                    context,
-                    message: 'No pudimos cargar las categorias.',
-                    action: TextButton(
-                      onPressed: () => products.loadCategories(force: true),
-                      child: const Text('Reintentar'),
+              children: [
+                _buildHeader(context, auth.name, isProducer: isProducer),
+                const SizedBox(height: 20),
+                _buildSearchField(),
+                if (!auth.isAdminProducerMode &&
+                    auth.role != UserRole.admin) ...[
+                  const SizedBox(height: 16),
+                  AgroPanel(
+                    color: AppColors.primarySurface,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
                     ),
-                  )
-                else if (availableCategories.isEmpty)
-                  Text(
-                    'Todavia no hay categorias disponibles.',
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: AppColors.textSecondary),
-                  )
-                else
-                  SizedBox(
-                    height: 44,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: availableCategories.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final category = availableCategories[index];
-                        return ActionChip(
-                          avatar: const Icon(
-                            Icons.eco_outlined,
-                            size: 18,
-                            color: AppColors.primaryDark,
-                          ),
-                          label: Text(category.name),
-                          onPressed: () =>
-                              _openCatalog(category: category.name),
-                          backgroundColor: AppColors.primarySurface,
-                          labelStyle: Theme.of(context).textTheme.labelLarge
-                              ?.copyWith(color: AppColors.primaryDark),
-                          side: BorderSide.none,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        );
-                      },
+                    onTap: () => context.pushOnce(AppRoutes.assistant),
+                    child: const ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        Icons.auto_awesome_outlined,
+                        color: AppColors.primary,
+                      ),
+                      title: Text('Asistente AGRO+'),
+                      subtitle: Text(
+                        'Productos, pedidos y visitas · Texto, voz y manos libres',
+                      ),
+                      trailing: Icon(Icons.chevron_right),
                     ),
                   ),
-              ],
-              ...[
-                const SizedBox(height: 24),
-                _buildSectionHeading(
-                  context,
-                  title: 'Cosechas para descubrir',
-                  action: TextButton(
-                    onPressed: () => _openCatalog(),
-                    child: const Text('Ver catalogo'),
+                ],
+                // El administrador puede consultar el mercado mientras se validan las escrituras.
+                if (auth.isAdminProducerMode)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'Modo productor · Consulta. Las acciones comerciales se habilitarán en una próxima etapa.',
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                _buildProductShelf(context, products, recentProducts),
-              ],
-              const SizedBox(height: 24),
-              if (isProducer) ...[
-                const WeatherSummaryCard(),
                 const SizedBox(height: 16),
-              ],
-              _buildMapCard(context),
-              if (!isProducer) ...[
+                HomeRoleShortcuts(
+                  producer: isProducer,
+                  canManage:
+                      !auth.isAdminProducerMode && auth.role != UserRole.admin,
+                ),
+                ...[
+                  const SizedBox(height: 24),
+                  _buildSectionHeading(context, title: 'Explora por categoría'),
+                  const SizedBox(height: 10),
+                  if (catalogue.$4 && availableCategories.isEmpty)
+                    const SizedBox(
+                      height: 44,
+                      child: Center(child: Text('Preparando categorías…')),
+                    )
+                  else if (catalogue.$5 != null && availableCategories.isEmpty)
+                    _buildInlineProblem(
+                      context,
+                      message: 'No pudimos cargar las categorias.',
+                      action: TextButton(
+                        onPressed: () => products.loadCategories(force: true),
+                        child: const Text('Reintentar'),
+                      ),
+                    )
+                  else if (availableCategories.isEmpty)
+                    Text(
+                      'Todavia no hay categorias disponibles.',
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: AppColors.textSecondary),
+                    )
+                  else
+                    SizedBox(
+                      height: 44,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: availableCategories.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final category = availableCategories[index];
+                          return ActionChip(
+                            avatar: const Icon(
+                              Icons.eco_outlined,
+                              size: 18,
+                              color: AppColors.primaryDark,
+                            ),
+                            label: Text(category.name),
+                            onPressed: () =>
+                                _openCatalog(category: category.name),
+                            backgroundColor: AppColors.primarySurface,
+                            labelStyle: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(color: AppColors.primaryDark),
+                            side: BorderSide.none,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+                ...[
+                  const SizedBox(height: 24),
+                  _buildSectionHeading(
+                    context,
+                    title: 'Cosechas para descubrir',
+                    action: TextButton(
+                      onPressed: () => _openCatalog(),
+                      child: const Text('Ver catalogo'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildProductShelf(context, products, recentProducts),
+                ],
                 const SizedBox(height: 24),
-                _buildSummary(context, home),
+                if (isProducer) ...[
+                  const WeatherSummaryCard(),
+                  const SizedBox(height: 16),
+                ],
+                _buildMapCard(context),
+                if (!isProducer) ...[
+                  const SizedBox(height: 24),
+                  _buildSummary(context, home),
+                ],
+                const SizedBox(height: 12),
+                _buildChatShortcut(context),
               ],
-              const SizedBox(height: 12),
-              _buildChatShortcut(context),
-            ],
+            ),
           ),
         ),
       ),
@@ -431,7 +441,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
         final width = constraints.maxWidth < 360
             ? constraints.maxWidth * 0.78
             : 228.0;
-        const imageHeight = 136.0;
+        const imageHeight = 156.0;
         final products = recentProducts;
         final height = products.fold<double>(0, (maxHeight, product) {
           final cardHeight = ProductCard.heightFor(
@@ -443,9 +453,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
           return cardHeight > maxHeight ? cardHeight : maxHeight;
         });
         return SizedBox(
-          height: height > 136 + MediaQuery.textScalerOf(context).scale(240)
-              ? height
-              : 136 + MediaQuery.textScalerOf(context).scale(240),
+          height: height,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: products.length,

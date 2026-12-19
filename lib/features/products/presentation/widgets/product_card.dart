@@ -221,6 +221,7 @@ class ProductCard extends StatelessWidget {
     return Material(
       color: AppColors.surface,
       borderRadius: AgroUi.corners,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         borderRadius: AgroUi.corners,
