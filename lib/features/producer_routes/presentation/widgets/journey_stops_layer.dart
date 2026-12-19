@@ -48,7 +48,9 @@ class JourneyStopsLayer extends StatelessWidget {
         ? AppColors.primary
         : state == 'completada'
         ? AppColors.textSecondary
-        : AppColors.textPrimary;
+        : state == 'omitida'
+        ? AppColors.textSecondary
+        : AppColors.primaryDark;
     final label = cluster
         ? group.map((i) => String.fromCharCode(65 + i)).join(' · ')
         : String.fromCharCode(65 + i);
@@ -112,6 +114,14 @@ class JourneyStopsLayer extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: color,
                     shape: BoxShape.circle,
+                    boxShadow: active
+                        ? [
+                            BoxShadow(
+                              color: AppColors.primary.withValues(alpha: .2),
+                              spreadRadius: 4,
+                            ),
+                          ]
+                        : null,
                     border: Border.all(
                       color: AppColors.surface,
                       width: active ? 3 : 2,

@@ -257,6 +257,9 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
           AgroMapPanel(
             controller: _panel,
             title: '${r.producer} · ${executionStateLabel(r.state)}',
+            subtitle: _nextVisit(r) == null
+                ? r.title
+                : 'Próxima visita · ${_nextVisit(r)!.name}',
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.all(16),

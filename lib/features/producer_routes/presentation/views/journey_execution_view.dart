@@ -469,53 +469,50 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
 
   Widget _footer(JourneyExecution e, bool disabled) {
     final next = e.nextStop;
-    if (!e.active) return const SizedBox.shrink();
+    if (!e.active || next == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (next != null) ...[
-            Text(
-              'Próxima parada · ${String.fromCharCode(65 + next)} · ${e.plan.stops[next].name}',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            ListenableBuilder(
-              listenable: _gps,
-              builder: (context, _) {
-                final estimate = _gps.estimate;
-                final visiting = e.actualStops[next].state == 'en_visita';
-                final arrival = estimate == null
-                    ? e.estimatedArrivals(model.now)[next]
-                    : model.now.add(Duration(seconds: estimate.seconds.ceil()));
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (visiting)
-                      const Text('Visita en curso')
-                    else ...[
-                      if (estimate != null)
-                        Text(
-                          '${estimate.meters < 1000 ? '${estimate.meters.round()} m' : '${(estimate.meters / 1000).toStringAsFixed(1)} km'} · ≈ ${journeyDuration(estimate.seconds)} restantes',
-                        ),
-                      Text('Llegada estimada: ${journeyTime(arrival)}'),
-                    ],
+          Text(
+            'Próxima parada · ${String.fromCharCode(65 + next)} · ${e.plan.stops[next].name}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          ListenableBuilder(
+            listenable: _gps,
+            builder: (context, _) {
+              final estimate = _gps.estimate;
+              final visiting = e.actualStops[next].state == 'en_visita';
+              final arrival = estimate == null
+                  ? e.estimatedArrivals(model.now)[next]
+                  : model.now.add(Duration(seconds: estimate.seconds.ceil()));
+              return Wrap(
+                spacing: 16,
+                runSpacing: 4,
+                children: [
+                  if (visiting)
+                    const Text('Visita en curso')
+                  else ...[
+                    Text(
+                      'Llegada estimada: ${journeyTime(arrival)}',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.primaryDark,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (estimate != null)
+                      Text(
+                        '${estimate.meters < 1000 ? '${estimate.meters.round()} m' : '${(estimate.meters / 1000).toStringAsFixed(1)} km'} · ≈ ${journeyDuration(estimate.seconds)} restantes',
+                      ),
                   ],
-                );
-              },
-            ),
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceVariant,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: JourneyWeatherLine(index: next, detailed: true),
-            ),
-            const SizedBox(height: 12),
-          ],
+                ],
+              );
+            },
+          ),
+          JourneyWeatherLine(index: next, hideUnavailable: true),
         ],
       ),
     );
@@ -523,10 +520,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
 
   Widget _primaryAction(JourneyExecution e, bool disabled) {
     final next = e.nextStop;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: SizedBox(
+        width: double.infinity,
         child: next == null
             ? FilledButton(
                 onPressed: disabled ? null : () => _confirm('finalizar'),
@@ -649,7 +646,17 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
             onBack: () => Navigator.maybePop(context),
             actions: [_options(e, disabled)],
           ),
-          bottomNavigationBar: e.active ? _primaryAction(e, disabled) : null,
+          bottomNavigationBar: e.active
+              ? AgroMapDock(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _footer(e, disabled),
+                      _primaryAction(e, disabled),
+                    ],
+                  ),
+                )
+              : null,
           body: SafeArea(
             top: false,
             child: LayoutBuilder(
@@ -691,7 +698,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                 Polyline(
                                   points: calculation.route.points,
                                   color: AppColors.primary,
-                                  strokeWidth: 5,
+                                  strokeWidth: 4.5,
+                                  borderStrokeWidth: 2,
+                                  borderColor: AppColors.surface,
                                 ),
                               ],
                             ),
@@ -727,7 +736,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                   Polyline(
                                     points: route.route.points,
                                     color: AppColors.primary,
-                                    strokeWidth: 6,
+                                    strokeWidth: 5,
+                                    borderStrokeWidth: 2,
+                                    borderColor: AppColors.surface,
                                   ),
                               ],
                             ),
@@ -783,7 +794,6 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                     initialExtent: 0,
                     footer: null,
                     slivers: [
-                      SliverToBoxAdapter(child: _footer(e, disabled)),
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         sliver: SliverList.list(

@@ -23,6 +23,7 @@ void main() {
                   AgroMapPanel(
                     controller: controller,
                     title: 'Resultados',
+                    subtitle: 'Información contextual',
                     slivers: [
                       SliverList.list(
                         children: List.generate(
@@ -42,6 +43,20 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(controller.size, lessThan(.2));
+    final surface = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(AgroMapPanel),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    final bounds = tester.getRect(find.byType(AgroMapPanel));
+    expect(surface.left, greaterThanOrEqualTo(bounds.left + 12));
+    expect(surface.right, lessThanOrEqualTo(bounds.right - 12));
+    expect(surface.bottom, closeTo(bounds.bottom - 12, .1));
+    expect(surface.width, lessThanOrEqualTo(616));
+    expect(find.text('Información contextual').hitTestable(), findsOneWidget);
     expect(
       tester
           .widget<DraggableScrollableSheet>(

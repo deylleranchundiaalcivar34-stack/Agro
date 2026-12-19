@@ -143,6 +143,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     final panel = tester.widget<AgroMapPanel>(find.byType(AgroMapPanel));
+    expect(find.textContaining('Próxima parada').hitTestable(), findsOneWidget);
+    expect(
+      find.textContaining('Llegada estimada:').hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(FilledButton, 'Llegué').hitTestable(),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<DraggableScrollableSheet>(

@@ -552,7 +552,11 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _activeRoute != route || route.points.isEmpty) return;
         final viewport = _controller.camera.nonRotatedSize;
-        final panelHeight = viewport.y * AgroMapPanel.maximum;
+        final panelHeight =
+            viewport.y *
+            (_mapPanel.isAttached
+                ? _mapPanel.size
+                : AgroMapPanel.minimum(viewport.y));
         final sides = math.min(48.0, viewport.x * .15);
         _controller.fitCamera(
           CameraFit.coordinates(
@@ -1063,6 +1067,11 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           : route != null
           ? 'Detalles de la ruta'
           : 'Productores · ${visible.length}',
+      subtitle: route != null
+          ? _routeDestination
+          : routesTab
+          ? 'Organiza tus salidas y visitas'
+          : 'Explora el mapa o busca productos',
       slivers: [
         if (route != null)
           SliverToBoxAdapter(
@@ -1489,7 +1498,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
               Polyline(
                 points: route.points,
                 strokeWidth: 4.5,
-                color: AppColors.primaryDark,
+                color: AppColors.primary,
                 borderStrokeWidth: 2.5,
                 borderColor: AppColors.surface,
               ),
@@ -1582,7 +1591,12 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
           animation: _mapPanel,
           builder: (context, _) => Positioned(
             left: 8,
-            bottom: 8 + height * (_mapPanel.isAttached ? _mapPanel.size : .28),
+            bottom:
+                8 +
+                height *
+                    (_mapPanel.isAttached
+                        ? _mapPanel.size
+                        : AgroMapPanel.minimum(height)),
             child: const MapAttribution(),
           ),
         ),
@@ -1592,7 +1606,11 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
             builder: (context, _) => Positioned(
               right: 16,
               bottom:
-                  16 + height * (_mapPanel.isAttached ? _mapPanel.size : .28),
+                  16 +
+                  height *
+                      (_mapPanel.isAttached
+                          ? _mapPanel.size
+                          : AgroMapPanel.minimum(height)),
               child: IconButton.filled(
                 tooltip: _locationAllowed
                     ? 'Centrar mi ubicación'
