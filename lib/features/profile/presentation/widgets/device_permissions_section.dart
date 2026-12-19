@@ -82,7 +82,10 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
     } catch (_) {}
     if (!mounted || version != _readVersion) return;
     setState(() {
-      _states = states;
+      _states = {
+        ...states,
+        'microphone': states['microphone'] ?? DevicePermissionState.unavailable,
+      };
       _gps = gps;
       _locationAllowed = location;
       final nativeNotifications = states['notifications'];
@@ -120,7 +123,9 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await _features.setEnabled(feature, enabled);
+      if (feature != DeviceFeature.microphone) {
+        await _features.setEnabled(feature, enabled);
+      }
       if (enabled && feature != DeviceFeature.photos) {
         await _authorize(feature);
       }
@@ -136,6 +141,43 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
   }
 
   Future<void> _authorize(DeviceFeature feature) async {
+    if (feature == DeviceFeature.microphone) {
+      var state =
+          (await DevicePermissions.readAndroid())['microphone'] ??
+          DevicePermissionState.unavailable;
+      if (!mounted) return;
+      if (state == DevicePermissionState.pending ||
+          state == DevicePermissionState.denied) {
+        state = await DevicePermissions.requestMicrophone();
+      }
+      if (!mounted) return;
+      if (state == DevicePermissionState.permanentlyDenied ||
+          state == DevicePermissionState.restricted) {
+        final open = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Permiso del micrófono'),
+            content: const Text(
+              'Android ha bloqueado la solicitud del micrófono. Revisa el permiso de AGRO+ en Ajustes. Autorizarlo no activa la escucha.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Abrir ajustes'),
+              ),
+            ],
+          ),
+        );
+        if (open == true && mounted) await _openSettings();
+      } else if (state == DevicePermissionState.unavailable) {
+        _showMessage('No se pudo comprobar el permiso del micrófono.');
+      }
+      return;
+    }
     final state = _states[feature.name];
     if (state == DevicePermissionState.restricted ||
         state == DevicePermissionState.permanentlyDenied) {
@@ -196,7 +238,8 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
   }) => ListenableBuilder(
     listenable: _features,
     builder: (context, child) {
-      final enabled = _features.isEnabled(feature);
+      final enabled =
+          feature == DeviceFeature.microphone || _features.isEnabled(feature);
       final picker = feature == DeviceFeature.photos;
       final active = enabled && (picker || systemAllowed == true);
       final state = _states[feature.name];
@@ -248,7 +291,9 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
                   onPressed: _busy
                       ? null
                       : () => _systemAction(() async {
-                          if (!await DevicePermissions.openSettings(gps: true)) {
+                          if (!await DevicePermissions.openSettings(
+                            gps: true,
+                          )) {
                             _showMessage(
                               'Activa el GPS en los ajustes del teléfono.',
                             );
@@ -313,6 +358,18 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
                 ? 'Foto del perfil'
                 : 'Fotografías de productos y perfil',
           ),
+          if (defaultTargetPlatform == TargetPlatform.android) ...[
+            divider,
+            _permissionTile(
+              DeviceFeature.microphone,
+              icon: Icons.mic_none_rounded,
+              title: 'Micrófono',
+              description: 'Dictado y asistente por voz',
+              systemAllowed: _states['microphone'] == null
+                  ? null
+                  : _states['microphone'] == DevicePermissionState.granted,
+            ),
+          ],
           if (_pushAvailable) ...[
             divider,
             _permissionTile(
