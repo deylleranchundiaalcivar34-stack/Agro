@@ -15,6 +15,7 @@ class AgroMapPanel extends StatefulWidget {
     required this.slivers,
     this.subtitle,
     this.footer,
+    this.persistentFooter,
     this.initialExtent = 0,
   });
   final DraggableScrollableController controller;
@@ -22,6 +23,7 @@ class AgroMapPanel extends StatefulWidget {
   final String? subtitle;
   final List<Widget> slivers;
   final Widget? footer;
+  final Widget? persistentFooter;
   final double initialExtent;
   static const maximum = .65;
   static const inset = 12.0;
@@ -36,6 +38,8 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
   double _contentHeight = double.infinity;
   double? _pendingHeight;
   double _availableHeight = 1, _headerHeight = 64;
+  final _footerKey = GlobalKey();
+  double _footerHeight = 0;
   // La medición del contenido puede reconstruir el panel durante el gesto.
   double _dragStartY = 0, _dragLastY = 0, _dragStartExtent = 0;
   DraggableScrollableController get controller => widget.controller;
@@ -44,7 +48,6 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
   Widget? get footer => widget.footer;
   double get initialExtent => widget.initialExtent;
   static const maximum = AgroMapPanel.maximum;
-  static double minimum(double height) => AgroMapPanel.minimum(height);
 
   @override
   void didUpdateWidget(covariant AgroMapPanel oldWidget) {
@@ -65,9 +68,11 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
       _pendingHeight = null;
       if (mounted && next != null) {
         final limit =
-            ((next + _headerHeight + AgroMapPanel.inset) / _availableHeight)
+            ((next + _headerHeight + _footerHeight + AgroMapPanel.inset) /
+                    _availableHeight)
                 .clamp(
-                  ((_headerHeight + AgroMapPanel.inset) / _availableHeight)
+                  ((_headerHeight + _footerHeight + AgroMapPanel.inset) /
+                          _availableHeight)
                       .clamp(.05, maximum),
                   maximum,
                 );
@@ -85,14 +90,37 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
       final header = MediaQuery.textScalerOf(context).scale(16) > 24
           ? 80.0
           : 64.0;
-      final min = ((header + AgroMapPanel.inset) / bounds.maxHeight).clamp(
-        .05,
-        maximum,
-      );
+      final footerHeight = widget.persistentFooter == null
+          ? 0.0
+          : _footerHeight.clamp(
+              0.0,
+              // Reserva acceso a los detalles incluso con texto ampliado.
+              (bounds.maxHeight * maximum -
+                      header -
+                      AgroMapPanel.inset -
+                      (bounds.maxHeight >= 400 ? 64 : 0))
+                  .clamp(0.0, double.infinity),
+            );
+      if (widget.persistentFooter != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final box =
+              _footerKey.currentContext?.findRenderObject() as RenderBox?;
+          if (box != null &&
+              box.hasSize &&
+              (box.size.height - _footerHeight).abs() > 1) {
+            setState(() => _footerHeight = box.size.height);
+          }
+        });
+      }
+      final min =
+          ((header + footerHeight + AgroMapPanel.inset) / bounds.maxHeight)
+              .clamp(.05, maximum);
       _availableHeight = bounds.maxHeight;
       _headerHeight = header;
       final maxExtent =
-          ((_contentHeight + header + AgroMapPanel.inset) / bounds.maxHeight)
+          ((_contentHeight + header + footerHeight + AgroMapPanel.inset) /
+                  bounds.maxHeight)
               .clamp(min, maximum);
       final compact = (224 / bounds.maxHeight).clamp(min, maxExtent);
       void resize(bool expand) {
@@ -308,6 +336,18 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
                             ],
                           ),
                         ),
+                        if (widget.persistentFooter != null)
+                          SizedBox(
+                            height: footerHeight,
+                            child: SingleChildScrollView(
+                              reverse: true,
+                              child: SizedBox(
+                                key: _footerKey,
+                                width: double.infinity,
+                                child: widget.persistentFooter,
+                              ),
+                            ),
+                          ),
                       ],
                     );
                   },

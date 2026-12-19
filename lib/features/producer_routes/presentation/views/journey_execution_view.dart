@@ -646,17 +646,6 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
             onBack: () => Navigator.maybePop(context),
             actions: [_options(e, disabled)],
           ),
-          bottomNavigationBar: e.active
-              ? AgroMapDock(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _footer(e, disabled),
-                      _primaryAction(e, disabled),
-                    ],
-                  ),
-                )
-              : null,
           body: SafeArea(
             top: false,
             child: LayoutBuilder(
@@ -789,10 +778,17 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                   ),
                   AgroMapPanel(
                     controller: _panel,
-                    title:
-                        '${executionStateLabel(e.state)} · ${e.resolved}/${e.plan.stops.length} paradas',
+                    title: executionStateLabel(e.state),
                     initialExtent: 0,
-                    footer: null,
+                    persistentFooter: e.active
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _footer(e, disabled),
+                              _primaryAction(e, disabled),
+                            ],
+                          )
+                        : null,
                     slivers: [
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -841,7 +837,22 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                             ),
                             const SizedBox(height: 12),
                             Text(
-                              'Progreso · ${e.resolved}/${e.plan.stops.length} resueltas · ${journeyDuration(e.elapsed(model.now)?.inSeconds ?? 0)} transcurridos',
+                              e.elapsed(model.now) == null
+                                  ? 'Tiempo real: sin inicio registrado'
+                                  : 'Tiempo real · ${executionDuration(e.elapsed(model.now)!.inSeconds)}',
+                            ),
+                            if (e.active &&
+                                (e.elapsed(model.now)?.inDays ?? 0) >= 1)
+                              Text(
+                                'El recorrido sigue abierto desde ${journeyTime(e.startedAt)}. El tiempo incluye el periodo sin actividad registrada.',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            Text(
+                              executionDelayLabel(e, model.now),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            Text(
+                              'Progreso · ${e.resolved}/${e.plan.stops.length} resueltas',
                             ),
                             const SizedBox(height: 8),
                             LinearProgressIndicator(
@@ -868,7 +879,9 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                                         '${e.finishedAt == null ? 'Fin estimado actualizado' : 'Fin real'}: ${journeyTime(e.estimatedEnd(model.now))}',
                                       ),
                                       Text(
-                                        'Tiempo real: ${executionDuration(e.elapsed(model.now)?.inSeconds ?? 0)}',
+                                        e.elapsed(model.now) == null
+                                            ? 'Tiempo real: sin inicio registrado'
+                                            : 'Tiempo real: ${executionDuration(e.elapsed(model.now)!.inSeconds)}',
                                       ),
                                       Text(
                                         'Salida planificada: ${journeyTime(e.departure)} · fin planificado: ${journeyTime(e.end)}',
@@ -1049,7 +1062,20 @@ String executionStateLabel(String state) => switch (state) {
 };
 String executionDuration(num seconds) {
   final s = seconds.floor().clamp(0, 1000000000);
-  return '${s ~/ 3600} h ${(s % 3600) ~/ 60} min ${s % 60} s';
+  return '${s >= 86400 ? '${s ~/ 86400} d ' : ''}${(s >= 86400 ? s % 86400 : s) ~/ 3600} h ${(s % 3600) ~/ 60} min ${s % 60} s';
+}
+
+String executionDelayLabel(JourneyExecution e, DateTime now) {
+  final comparison = e.finishedAt ?? (e.active ? now : null);
+  if (comparison == null) return 'Retraso: sin fin real registrado';
+  final delay = comparison.difference(e.end);
+  if (delay <= Duration.zero)
+    return e.active
+        ? 'Fin planificado aún no superado'
+        : 'Finalizó sin retraso respecto al fin planificado';
+  return e.finishedAt == null
+      ? 'Fin planificado superado por ${executionDuration(delay.inSeconds)} · sigue abierto'
+      : 'Retraso respecto al fin planificado: ${executionDuration(delay.inSeconds)}';
 }
 
 String stopStateLabel(String state) => switch (state) {
