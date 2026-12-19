@@ -366,7 +366,7 @@ void main() {
 
     final quantity = find.widgetWithText(TextFormField, 'Cantidad disponible');
     final unit = find.byType(AgroSelectField<ProductUnit>);
-    final price = find.widgetWithText(TextFormField, 'Precio unitario (USD)');
+    final price = find.widgetWithText(TextFormField, 'Precio por kg (USD)');
     final submit = find.widgetWithText(FilledButton, 'Publicar producto');
     Future<void> scrollTo(Finder target) => tester.scrollUntilVisible(
       target,

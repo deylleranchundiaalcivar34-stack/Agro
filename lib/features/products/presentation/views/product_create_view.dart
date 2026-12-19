@@ -19,6 +19,7 @@ import '../widgets/product_recognition_card.dart';
 import '../widgets/product_name_field.dart';
 import '../../data/models/product_unit.dart';
 import '../widgets/product_quantity_fields.dart';
+import '../widgets/product_offer_preview.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/constants/app_routes.dart';
@@ -541,14 +542,23 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                         decimal: true,
                       ),
                       decoration: InputDecoration(
-                        labelText: 'Precio unitario (USD)',
+                        labelText: ProductOfferPreview.priceLabel(_unit),
                         helperText: _unit == null
                             ? 'Selecciona la unidad de medida'
-                            : 'USD por ',
+                            : 'USD por ${_unit!.symbol} · Hasta 4 decimales',
+                        helperMaxLines: 2,
                         prefixIcon: const Icon(Icons.payments_outlined),
                         hintText: '0.00',
                       ),
-                      validator: _nonNegative,
+                      enabled: !vm.isSubmitting,
+                      inputFormatters: [ProductQuantityInputFormatter()],
+                      validator: ProductOfferPreview.validatePrice,
+                    ),
+                    ProductOfferPreview(
+                      quantity: _quantity,
+                      price: _price,
+                      unit: _unit,
+                      presale: _initialPhase == ProductInitialPhase.preorder,
                     ),
                     const SizedBox(height: 16),
                     // La descripción es opcional y se comparte entre ambas fases iniciales.
@@ -584,15 +594,6 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         ),
       ),
     );
-  }
-
-  /// Admite precio cero y rechaza valores negativos o no finitos.
-  String? _nonNegative(String? v) {
-    // El precio admite cero; se normaliza la coma decimal antes de analizarlo.
-    final n = double.tryParse((v ?? '').replaceAll(',', '.'));
-    return n == null || !n.isFinite || n < 0
-        ? 'Ingresa un precio valido.'
-        : null;
   }
 
   /// Presenta fechas en formato dia/mes/ano sin alterar el valor seleccionado.
