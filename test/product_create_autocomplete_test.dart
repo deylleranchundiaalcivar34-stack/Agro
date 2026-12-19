@@ -18,6 +18,8 @@ import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmod
 import 'package:proyecto_agro/features/products/data/models/agricultural_category.dart';
 import 'package:proyecto_agro/features/products/data/models/product_name_suggestion.dart';
 import 'package:proyecto_agro/features/products/data/models/product_unit.dart';
+import 'package:proyecto_agro/features/products/data/models/product_initial_phase.dart';
+import 'package:proyecto_agro/features/products/presentation/widgets/product_image_picker.dart';
 import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
 import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'package:proyecto_agro/features/products/presentation/views/product_create_view.dart';
@@ -243,6 +245,37 @@ void main() {
     await tester.pumpAndSettle();
     final name = find.widgetWithText(TextFormField, 'Nombre del producto');
     final category = find.byType(AgroSelectField<int>);
+    expect(
+      tester
+          .widget<AgroSelectField<ProductInitialPhase>>(
+            find.byType(AgroSelectField<ProductInitialPhase>),
+          )
+          .initialValue,
+      ProductInitialPhase.directSale,
+    );
+    expect(
+      tester.getTopLeft(find.byType(ProductImagePicker)).dy,
+      lessThan(tester.getTopLeft(name).dy),
+    );
+    final publishAction = find.widgetWithText(
+      FilledButton,
+      'Publicar producto',
+    );
+    expect(publishAction.hitTestable(), findsOneWidget);
+    addTearDown(tester.view.resetViewInsets);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+    await tester.pumpAndSettle();
+    expect(publishAction.hitTestable(), findsOneWidget);
+    expect(tester.getBottomLeft(publishAction).dy, lessThanOrEqualTo(400));
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    await tester.tap(publishAction);
+    await tester.pumpAndSettle();
+    expect(publication, isNull);
+    expect(tester.takeException(), isNull);
     await tester.enterText(name, 'Mora');
     await tester.pump(const Duration(milliseconds: 399));
     expect(find.text('Buscando en el catálogo agrícola…'), findsOneWidget);
