@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
 import '../widgets/agro_ui.dart';
+import '../router/navigation.dart';
 
 abstract class AppTheme {
   static final ThemeData lightTheme = _createLightTheme();
@@ -78,6 +79,12 @@ abstract class AppTheme {
     );
 
     return ThemeData(
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          for (final platform in TargetPlatform.values)
+            platform: const AgroFadeTransitionsBuilder(),
+        },
+      ),
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,

@@ -54,16 +54,24 @@ Widget agroPageTransition(
 ) {
   if (MediaQuery.disableAnimationsOf(context)) return child;
   final curved = animation.drive(CurveTween(curve: Curves.easeInOutCubic));
-  return FadeTransition(
-    opacity: curved,
-    child: SlideTransition(
-      position: Tween<Offset>(
-        begin: const Offset(.035, 0),
-        end: Offset.zero,
-      ).animate(curved),
-      child: child,
-    ),
-  );
+  return FadeTransition(opacity: curved, child: child);
+}
+
+class AgroFadeTransitionsBuilder extends PageTransitionsBuilder {
+  const AgroFadeTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => AppDurations.routeTransition;
+  @override
+  Duration get reverseTransitionDuration => AppDurations.routeTransition;
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => agroPageTransition(context, animation, child);
 }
 
 /// Imperative screens use the same motion as GoRouter detail pages.
