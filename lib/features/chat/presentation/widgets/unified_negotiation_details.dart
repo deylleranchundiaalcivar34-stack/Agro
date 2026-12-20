@@ -15,6 +15,7 @@ import 'commercial_terms_dialog.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../products/presentation/widgets/purchase_amount_format.dart';
 import 'commercial_chat_panel.dart' show commercialActions;
+import '../../utils/chat_timestamp_formatter.dart';
 
 /// Agrega las propuestas dentro de la tarjeta que ya identifica el producto.
 class UnifiedNegotiationDetails extends StatefulWidget {
@@ -194,17 +195,15 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
     ProductUnit unit,
     CommercialProposal? proposal,
   ) {
-    return showDialog<Map<String, String>>(
-      context: context,
-      builder: (_) => CommercialTermsDialog(
-        name: widget.request.productName,
-        unit: unit,
-        quantity:
-            proposal?.quantity ??
-            ProductQuantity.format(widget.request.quantity),
-        price: proposal?.price ?? '',
-        counter: proposal != null,
-      ),
+    return showCommercialTermsSheet(
+      context,
+      name: widget.request.productName,
+      unit: unit,
+      quantity:
+          proposal?.quantity ?? ProductQuantity.format(widget.request.quantity),
+      price: proposal?.price ?? '',
+      counter: proposal != null,
+      allowMessage: true,
     );
   }
 
@@ -271,6 +270,7 @@ class CommercialProposalHistory extends StatelessWidget {
     required this.canOffer,
     required this.writable,
     required this.onAction,
+    this.publishedPrice,
   });
 
   final CommercialNegotiation deal;
@@ -278,12 +278,13 @@ class CommercialProposalHistory extends StatelessWidget {
   final bool canOffer;
   final bool writable;
   final void Function(String, CommercialProposal) onAction;
+  final String? publishedPrice;
 
   String _status(String status) => switch (status) {
     'aceptada' => 'Aceptada',
     'rechazada' => 'Rechazada',
     'cancelada' => 'Cancelada',
-    'sustituida' => 'Sustituida por contraoferta',
+    'sustituida' => 'Propuesta reemplazada',
     'pendiente' => 'Pendiente',
     _ => 'Estado no disponible',
   };
@@ -294,23 +295,81 @@ class CommercialProposalHistory extends StatelessWidget {
     required bool current,
   }) {
     final text = Theme.of(context).textTheme;
+    final status = current ? deal.status : proposal.status;
+    final color = switch (status) {
+      'aceptada' => AppColors.primaryDark,
+      'rechazada' => AppColors.error,
+      'pendiente' => AppColors.warningText,
+      _ => AppColors.textSecondary,
+    };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '${current ? 'Propuesta vigente' : 'Propuesta ${proposal.version}'} · ${_status(proposal.status)}',
-            style: text.titleSmall,
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: status == 'pendiente'
+                    ? AppColors.warningSurface
+                    : status == 'aceptada'
+                    ? AppColors.primarySurface
+                    : AppColors.surfaceVariant,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                current && status == 'pendiente' && proposal.version > 1
+                    ? (proposal.authorId == account
+                          ? 'Contraoferta enviada'
+                          : 'Contraoferta recibida')
+                    : _status(status),
+                style: text.labelLarge?.copyWith(color: color),
+              ),
+            ),
           ),
-          const SizedBox(height: 6),
           Text(
-            '${proposal.quantity} ${proposal.unit.symbol} · ${formatPurchaseAmount(proposal.price)} ${proposal.currency}/${proposal.unit.symbol}',
+            '${proposal.authorId == null
+                ? 'Autor no disponible'
+                : proposal.authorId == account
+                ? 'Tu propuesta'
+                : 'Propuesta de la otra parte'}${proposal.createdAt == null ? '' : ' · ${ChatTimestampFormatter.dateTimeLabel(proposal.createdAt!)}'}',
+            style: text.bodySmall?.copyWith(color: AppColors.textSecondary),
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Total ${formatPurchaseAmount(proposal.total)} ${proposal.currency}',
-            style: text.titleSmall?.copyWith(color: AppColors.primaryDark),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 20,
+            runSpacing: 4,
+            children: [
+              Text('Cantidad: ${proposal.quantity} ${proposal.unit.symbol}'),
+              Text(
+                'Precio propuesto: ${formatPurchaseAmount(proposal.price)} ${proposal.currency}/${proposal.unit.symbol}',
+              ),
+            ],
+          ),
+          if (current && publishedPrice != null)
+            Text(
+              'Precio publicado: ${formatPurchaseAmount(publishedPrice!)} ${proposal.currency}/${proposal.unit.symbol}',
+              style: text.bodySmall?.copyWith(color: AppColors.textSecondary),
+            ),
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: EdgeInsets.all(current ? 10 : 0),
+            decoration: current
+                ? BoxDecoration(
+                    color: AppColors.primarySurface,
+                    borderRadius: BorderRadius.circular(10),
+                  )
+                : null,
+            child: Text(
+              'Total ${formatPurchaseAmount(proposal.total)} ${proposal.currency}',
+              style: text.titleSmall?.copyWith(
+                color: current
+                    ? AppColors.primaryDark
+                    : AppColors.textSecondary,
+              ),
+            ),
           ),
           if (proposal.observation case final observation?
               when observation.isNotEmpty)
@@ -335,7 +394,7 @@ class CommercialProposalHistory extends StatelessWidget {
                   if (action == 'aceptar')
                     FilledButton(
                       onPressed: () => onAction(action, proposal),
-                      child: const Text('Aceptar propuesta'),
+                      child: const Text('Aceptar'),
                     )
                   else if (action == 'contraofertar')
                     OutlinedButton(
@@ -347,7 +406,7 @@ class CommercialProposalHistory extends StatelessWidget {
                       onPressed: () => onAction(action, proposal),
                       child: Text(
                         action == 'rechazar'
-                            ? 'Rechazar propuesta'
+                            ? 'Rechazar'
                             : 'Cancelar propuesta',
                       ),
                     ),
@@ -376,7 +435,7 @@ class CommercialProposalHistory extends StatelessWidget {
             shape: const Border(),
             collapsedShape: const Border(),
             title: Text(
-              'Historial de negociación (${history.length})',
+              'Ver historial (${history.length})',
               style: Theme.of(context).textTheme.labelLarge,
             ),
             children: [

@@ -971,9 +971,19 @@ class _ChatRoomViewState extends State<ChatRoomView>
     } catch (_) {
       if (mounted && generation == _generation) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
+          SnackBar(
+            content: const Text(
               'No se pudo confirmar. Revisa el estado y la disponibilidad.',
+            ),
+            action: SnackBarAction(
+              label: 'Reintentar',
+              onPressed: () {
+                if (mounted &&
+                    generation == _generation &&
+                    account == _repository.currentUserId) {
+                  unawaited(_respondToPurchase(purchase, action, terms: terms));
+                }
+              },
             ),
           ),
         );

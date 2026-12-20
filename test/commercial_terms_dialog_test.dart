@@ -26,15 +26,15 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () async {
-                  result = await showDialog<Map<String, String>>(
-                    context: context,
-                    builder: (_) => CommercialTermsDialog(
-                      name: 'Producto agrícola',
-                      unit: unit,
-                      quantity: '2',
-                      price: '3',
-                      counter: true,
-                    ),
+                  result = await showCommercialTermsSheet(
+                    context,
+                    name: 'Producto agrícola',
+                    unit: unit,
+                    quantity: '2',
+                    price: '3',
+                    counter: true,
+                    publishedPrice: '3',
+                    allowMessage: unit == ProductUnit.kg,
                   );
                 },
                 child: const Text('Abrir'),
@@ -47,7 +47,7 @@ void main() {
       await tester.pumpAndSettle();
       final fields = find.byType(TextFormField);
       expect(find.text('Total propuesto: 6.00 USD'), findsOneWidget);
-      await tester.enterText(fields.last, '4,125');
+      await tester.enterText(fields.at(1), '4,125');
       await tester.pumpAndSettle();
       expect(find.text('Total propuesto: 8.25 USD'), findsOneWidget);
       final submit = find.widgetWithText(FilledButton, 'Enviar propuesta');
@@ -57,16 +57,23 @@ void main() {
         tester.widget<FilledButton>(submit).onPressed,
         unit == ProductUnit.unidad ? isNull : isNotNull,
       );
-      await tester.enterText(fields.last, '0');
+      await tester.enterText(fields.at(1), '0');
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
       await tester.enterText(fields.first, '2');
-      await tester.enterText(fields.last, '4,125');
+      await tester.enterText(fields.at(1), '4,125');
       await tester.pumpAndSettle();
       expect(tester.getRect(submit).bottom, lessThanOrEqualTo(440));
+      if (unit == ProductUnit.kg) {
+        await tester.enterText(fields.at(2), 'Entrega a coordinar');
+      }
       await tester.tap(submit);
       await tester.pumpAndSettle();
-      expect(result, {'p_cantidad': '2', 'p_precio': '4.125'});
+      expect(result, {
+        'p_cantidad': '2',
+        'p_precio': '4.125',
+        if (unit == ProductUnit.kg) 'p_observacion': 'Entrega a coordinar',
+      });
       expect(tester.takeException(), isNull);
     });
   }
