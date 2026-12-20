@@ -27,6 +27,7 @@ class _QuickReplyBarState extends State<QuickReplyBar> {
   late final _service = widget.service ?? QuickRepliesService();
   List<String> _smart = const [];
   bool _busy = false;
+  bool _expanded = true;
   String? _notice;
   int _revision = 0;
   DateTime? _requestedAt;
@@ -61,6 +62,7 @@ class _QuickReplyBarState extends State<QuickReplyBar> {
     final revision = ++_revision;
     setState(() {
       _busy = true;
+      _expanded = true;
       _notice = null;
     });
     try {
@@ -129,50 +131,83 @@ class _QuickReplyBarState extends State<QuickReplyBar> {
             '¿Podemos conversar sobre el precio?',
             '¿Dónde podríamos encontrarnos?',
           ];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 48,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.only(left: 12),
-                  itemCount: suggestions.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 6),
-                  itemBuilder: (context, index) => Center(
-                    child: ActionChip(
-                      tooltip: 'Insertar y editar antes de enviar',
-                      label: Text(suggestions[index]),
-                      onPressed: () => _insert(suggestions[index]),
-                    ),
-                  ),
+    final colors = Theme.of(context).colorScheme;
+    return AnimatedSize(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      alignment: Alignment.bottomCenter,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: _expanded
+                    ? 'Ocultar respuestas rápidas'
+                    : 'Mostrar respuestas rápidas',
+                onPressed: () => setState(() => _expanded = !_expanded),
+                icon: Icon(
+                  _expanded
+                      ? Icons.keyboard_arrow_down_rounded
+                      : Icons.keyboard_arrow_up_rounded,
+                  size: 20,
                 ),
               ),
-            ),
-            IconButton(
-              onPressed: _busy ? null : _generate,
-              tooltip: 'Sugerencias con Gemini · comparte el último mensaje y la propuesta',
-              icon: _busy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      Icons.auto_awesome_outlined,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-            ),
-          ],
-        ),
-        if (_notice != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text(_notice!, style: Theme.of(context).textTheme.bodySmall),
+              Expanded(
+                child: !_expanded
+                    ? Text(
+                        'Respuestas rápidas',
+                        style: Theme.of(context).textTheme.labelMedium,
+                      )
+                    : SizedBox(
+                        height: 48,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.only(right: 4),
+                          itemCount: suggestions.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 6),
+                          itemBuilder: (context, index) => Center(
+                            child: ActionChip(
+                              tooltip: 'Insertar y editar antes de enviar',
+                              backgroundColor: colors.surfaceContainerLow,
+                              side: BorderSide(color: colors.outlineVariant),
+                              shape: const StadiumBorder(),
+                              labelStyle: Theme.of(context).textTheme.bodySmall,
+                              label: Text(suggestions[index]),
+                              onPressed: () => _insert(suggestions[index]),
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: _busy ? null : _generate,
+                tooltip: 'Sugerencias con Gemini · comparte el último mensaje y la propuesta',
+                icon: _busy
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        Icons.auto_awesome_outlined,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+              ),
+            ],
           ),
-      ],
+          if (_notice != null && _expanded)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                _notice!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

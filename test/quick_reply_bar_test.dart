@@ -40,6 +40,17 @@ void main() {
       ),
     );
     expect(calls, 0);
+    final expandedHeight = tester.getSize(find.byType(QuickReplyBar)).height;
+    await tester.tap(find.byTooltip('Ocultar respuestas rápidas'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Qué cantidad necesitas?'), findsNothing);
+    expect(
+      tester.getSize(find.byType(QuickReplyBar)).height,
+      lessThan(expandedHeight),
+    );
+    expect(calls, 0);
+    await tester.tap(find.byTooltip('Mostrar respuestas rápidas'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('¿Qué cantidad necesitas?'));
     await tester.pump();
     expect(draft.text, '¿Qué cantidad necesitas?');

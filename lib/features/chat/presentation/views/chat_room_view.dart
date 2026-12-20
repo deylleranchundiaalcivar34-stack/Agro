@@ -610,11 +610,47 @@ class _ChatRoomViewState extends State<ChatRoomView>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     // Fuera del shell, el chat ofrece su propio regreso y acceso al contacto.
     appBar: widget.standalone
         ? AgroPageAppBar(
             title: 'Conversación',
+            titleContent: Row(
+              children: [
+                PublicProfileAvatar(
+                  radius: 17,
+                  initial: _chat?.participantId == null
+                      ? 'A'
+                      : _initialFor(_chat!.participantId!),
+                  imageUrl: _chat?.participantAvatarUrl,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _chat?.participantName ?? 'Conversación',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(color: Colors.white),
+                      ),
+                      Text(
+                        _remoteTyping
+                            ? 'Está escribiendo…'
+                            : 'Conversación privada',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
             actions: [
               if (_chat != null)
                 IconButton(
@@ -651,12 +687,28 @@ class _ChatRoomViewState extends State<ChatRoomView>
             ),
           ),
           if (_error != null && (_messages.isNotEmpty || _requests.isNotEmpty))
-            MaterialBanner(
-              content: Text(_error!),
-              leading: const Icon(Icons.cloud_off_outlined),
-              actions: [
-                TextButton(onPressed: _start, child: const Text('Reintentar')),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.cloud_off_outlined,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _start,
+                    child: const Text('Reintentar'),
+                  ),
+                ],
+              ),
             ),
           if (_canWrite &&
               [
@@ -692,7 +744,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
             SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                padding: const EdgeInsets.fromLTRB(6, 4, 8, 6),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -727,14 +779,20 @@ class _ChatRoomViewState extends State<ChatRoomView>
                               : 'Escribe un mensaje',
                           counterText: '',
                           filled: true,
-                          fillColor: AppColors.surface,
+                          fillColor: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerLow,
                           contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 12,
+                            horizontal: 14,
+                            vertical: 10,
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(24),
-                            borderSide: BorderSide.none,
+                            borderSide: BorderSide(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant,
+                            ),
                           ),
                         ),
                         onSubmitted: (_) => _send(),
@@ -1146,11 +1204,14 @@ class _ChatRoomViewState extends State<ChatRoomView>
   Widget _buildMessage(int index) {
     final message = _messages[index];
     final mine = message.senderId == _repository.currentUserId;
+    bool grouped(ChatMessage a, ChatMessage b) =>
+        a.senderId == b.senderId &&
+        _isSameEcuadorianDay(a.sentAt, b.sentAt) &&
+        b.sentAt.difference(a.sentAt).inMinutes <= 5;
     final previousSameSender =
-        index > 0 && _messages[index - 1].senderId == message.senderId;
+        index > 0 && grouped(_messages[index - 1], message);
     final nextSameSender =
-        index < _messages.length - 1 &&
-        _messages[index + 1].senderId == message.senderId;
+        index < _messages.length - 1 && grouped(message, _messages[index + 1]);
     final metadata = _buildMessageMetadata(message, mine, index);
     final imageWidth = (MediaQuery.sizeOf(context).width * 0.76 - 17)
         .clamp(0.0, 250.0)
@@ -1188,14 +1249,15 @@ class _ChatRoomViewState extends State<ChatRoomView>
               constraints: BoxConstraints(
                 maxWidth: MediaQuery.sizeOf(context).width * 0.76,
               ),
-              padding: const EdgeInsets.fromLTRB(7, 7, 10, 7),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color: mine ? AppColors.primarySurface : AppColors.surface,
+                color: mine
+                    ? Theme.of(context).colorScheme.primaryContainer
+                    : Theme.of(context).colorScheme.surfaceContainerLow,
                 borderRadius: radius,
                 border: Border.all(
-                  color: mine
-                      ? AppColors.primarySurface
-                      : AppColors.divider.withValues(alpha: .55),
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withValues(alpha: .45),
                 ),
               ),
               child: message.isImage
@@ -1247,19 +1309,6 @@ class _ChatRoomViewState extends State<ChatRoomView>
                     ),
             ),
           ),
-          if (mine) ...[
-            const SizedBox(width: 6),
-            SizedBox(
-              width: 28,
-              child: previousSameSender
-                  ? const SizedBox.shrink()
-                  : PublicProfileAvatar(
-                      radius: 13,
-                      initial: _initialFor(message.senderId),
-                      imageUrl: _avatarFor(message.senderId),
-                    ),
-            ),
-          ],
         ],
       ),
     );
@@ -1274,14 +1323,16 @@ class _ChatRoomViewState extends State<ChatRoomView>
       children: [
         Text(
           _formatTime(message.sentAt),
-          style: textStyle?.copyWith(color: AppColors.textSecondary),
+          style: textStyle?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         if (mine && _isLastOutgoingMessage(index)) ...[
           const SizedBox(width: 6),
           Text(
             isRead ? 'Leído' : 'Enviado',
             style: textStyle?.copyWith(
-              color: isRead ? AppColors.primaryDark : AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: isRead ? FontWeight.w700 : FontWeight.w400,
             ),
           ),
@@ -1403,20 +1454,22 @@ class _DateDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 14),
+    padding: const EdgeInsets.symmetric(vertical: 8),
     child: Center(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: AppColors.surfaceVariant,
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.divider.withValues(alpha: .7)),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           child: Text(
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: AppColors.textSecondary,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w700,
             ),
           ),

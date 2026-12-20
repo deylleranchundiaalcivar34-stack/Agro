@@ -295,12 +295,13 @@ class CommercialProposalHistory extends StatelessWidget {
     required bool current,
   }) {
     final text = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
     final status = current ? deal.status : proposal.status;
     final color = switch (status) {
-      'aceptada' => AppColors.primaryDark,
-      'rechazada' => AppColors.error,
+      'aceptada' => colors.onPrimaryContainer,
+      'rechazada' => colors.error,
       'pendiente' => AppColors.warningText,
-      _ => AppColors.textSecondary,
+      _ => colors.onSurfaceVariant,
     };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -315,8 +316,8 @@ class CommercialProposalHistory extends StatelessWidget {
                 color: status == 'pendiente'
                     ? AppColors.warningSurface
                     : status == 'aceptada'
-                    ? AppColors.primarySurface
-                    : AppColors.surfaceVariant,
+                    ? colors.primaryContainer
+                    : colors.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -335,7 +336,7 @@ class CommercialProposalHistory extends StatelessWidget {
                 : proposal.authorId == account
                 ? 'Tu propuesta'
                 : 'Propuesta de la otra parte'}${proposal.createdAt == null ? '' : ' · ${ChatTimestampFormatter.dateTimeLabel(proposal.createdAt!)}'}',
-            style: text.bodySmall?.copyWith(color: AppColors.textSecondary),
+            style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -351,14 +352,14 @@ class CommercialProposalHistory extends StatelessWidget {
           if (current && publishedPrice != null)
             Text(
               'Precio publicado: ${formatPurchaseAmount(publishedPrice!)} ${proposal.currency}/${proposal.unit.symbol}',
-              style: text.bodySmall?.copyWith(color: AppColors.textSecondary),
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             ),
           Container(
             margin: const EdgeInsets.only(top: 8),
             padding: EdgeInsets.all(current ? 10 : 0),
             decoration: current
                 ? BoxDecoration(
-                    color: AppColors.primarySurface,
+                    color: colors.primaryContainer,
                     borderRadius: BorderRadius.circular(10),
                   )
                 : null,
@@ -366,8 +367,8 @@ class CommercialProposalHistory extends StatelessWidget {
               'Total ${formatPurchaseAmount(proposal.total)} ${proposal.currency}',
               style: text.titleSmall?.copyWith(
                 color: current
-                    ? AppColors.primaryDark
-                    : AppColors.textSecondary,
+                    ? colors.onPrimaryContainer
+                    : colors.onSurfaceVariant,
               ),
             ),
           ),

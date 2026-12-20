@@ -1,7 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/agro_image_source.dart';
 import '../../data/models/contact_request.dart';
 import '../../utils/chat_timestamp_formatter.dart';
@@ -35,10 +34,14 @@ class ConversationRequestCard extends StatelessWidget {
       _ => 'Pendiente',
     };
     return Card(
-      color: AppColors.surface,
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

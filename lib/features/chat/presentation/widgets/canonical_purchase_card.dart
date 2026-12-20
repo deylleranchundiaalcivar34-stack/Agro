@@ -1,7 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/agro_image_source.dart';
 import '../../data/repositories/canonical_purchases_repository.dart';
 import '../../data/repositories/chat_orders_repository.dart';
@@ -43,10 +42,14 @@ class CanonicalPurchaseCard extends StatelessWidget {
         .firstOrNull
         ?.price;
     return Card(
-      color: AppColors.surface,
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -79,7 +82,20 @@ class CanonicalPurchaseCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                 ],
-                Expanded(child: Text(purchase.name, style: theme.titleSmall)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Propuesta comercial',
+                        style: theme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                      Text(purchase.name, style: theme.titleSmall),
+                    ],
+                  ),
+                ),
               ],
             ),
             if (proposal.createdAt == null)
