@@ -216,12 +216,15 @@ class _ProductCreateViewState extends State<ProductCreateView> {
 
   /// Abre el selector de la fecha opcional sin guardar cambios todavia.
   Future<void> _pickDate() async {
+    final today = DateUtils.dateOnly(DateTime.now());
     // La fecha de cosecha es opcional y se limita a los proximos cinco anos.
     final value = await showDatePicker(
       context: context,
-      firstDate: DateTime.now(),
-      lastDate: DateTime(DateTime.now().year + 5),
-      initialDate: _harvest ?? DateTime.now(),
+      firstDate: today,
+      lastDate: DateTime(today.year + 5),
+      initialDate: _harvest != null && !_harvest!.isBefore(today)
+          ? _harvest!
+          : today,
     );
     if (value != null && mounted) setState(() => _harvest = value);
   }
@@ -232,6 +235,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     if (_checkingConnection ||
         vm.isSubmitting ||
         vm.publicationRequiresReview ||
+        _recognition.analyzing ||
         _isSelectingImage ||
         _searchingProduct) {
       return;
@@ -247,8 +251,14 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       return;
     }
     setState(() => _checkingConnection = true);
-    final online =
-        await (widget.connectionCheck?.call() ?? _recognition.hasConnection());
+    bool online;
+    try {
+      online =
+          await (widget.connectionCheck?.call() ??
+              _recognition.hasConnection());
+    } catch (_) {
+      online = false;
+    }
     if (!mounted) return;
     setState(() => _checkingConnection = false);
     if (!online) {
@@ -263,10 +273,21 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     }
     // La foto puede cambiar mientras se comprueba la conexión.
     if (_recognition.hasPhoto && _recognition.rejected) return;
+    if (_isSelectingImage || _recognition.analyzing || _searchingProduct) {
+      return;
+    }
     // Valida el formulario y delega la publicacion en el ViewModel.
-    if (!_key.currentState!.validate() ||
-        _category == null ||
-        !_identityLocked) {
+    final invalid = _key.currentState!.validateGranularly();
+    if (invalid.isNotEmpty || _category == null || !_identityLocked) {
+      if (invalid.isNotEmpty) {
+        unawaited(
+          Scrollable.ensureVisible(
+            invalid.first.context,
+            alignment: .15,
+            duration: Duration.zero,
+          ),
+        );
+      }
       if (_category == null || !_identityLocked) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -339,6 +360,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
             child: FilledButton.icon(
               onPressed:
                   _checkingConnection ||
+                      _recognition.analyzing ||
                       vm.isSubmitting ||
                       _searchingProduct ||
                       _isSelectingImage ||

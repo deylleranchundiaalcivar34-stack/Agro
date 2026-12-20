@@ -4,6 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'dart:convert';
 
+import 'package:image_picker/image_picker.dart';
+import 'package:proyecto_agro/core/services/agro_vision_service.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -28,6 +31,19 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'product_delete_test.dart' show DeleteTestSupabase;
 
+class _FormVision extends AgroVisionService {
+  final requests = <Completer<List<AgroProductoDetectado>>>[];
+  @override
+  Future<List<AgroProductoDetectado>> detectarProductoDesdeXFile(XFile image) {
+    final request = Completer<List<AgroProductoDetectado>>();
+    requests.add(request);
+    return request.future;
+  }
+
+  @override
+  Future<bool> hasConnection() async => false;
+}
+
 class _ProductNameRepository extends ProductsRepository {
   _ProductNameRepository(SupabaseService supabase, this.search)
     : super(supabaseService: supabase);
@@ -43,12 +59,14 @@ void main() {
   late SupabaseClient client;
   Map<String, dynamic>? publication;
   bool online = true;
+  bool connectionThrows = false;
   final queries = <String>[];
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     publication = null;
     online = true;
+    connectionThrows = false;
     queries.clear();
     client = SupabaseClient(
       'https://example.supabase.co',
@@ -214,13 +232,20 @@ void main() {
     final products = ProductsViewModel(
       productsRepository: ProductsRepository(supabaseService: supabase),
     );
+    final vision = _FormVision();
     final router = GoRouter(
+      // Servicios sintéticos: ninguna fotografía ni publicación sale del test.
       initialLocation: AppRoutes.productCreate,
       routes: [
         GoRoute(
           path: AppRoutes.productCreate,
-          builder: (_, _) =>
-              ProductCreateView(connectionCheck: () async => online),
+          builder: (_, _) => ProductCreateView(
+            visionService: vision,
+            connectionCheck: () async {
+              if (connectionThrows) throw StateError('Conexión interrumpida');
+              return online;
+            },
+          ),
         ),
         GoRoute(
           path: AppRoutes.products,
@@ -261,6 +286,24 @@ void main() {
       FilledButton,
       'Publicar producto',
     );
+    void photo(String? path) => tester
+        .widget<ProductImagePicker>(find.byType(ProductImagePicker))
+        .onChanged(path == null ? null : XFile(path));
+    photo('borrosa.jpg');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(publishAction).onPressed, isNull);
+    vision.requests.last.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No identificamos el producto'), findsOneWidget);
+    expect(tester.widget<FilledButton>(publishAction).onPressed, isNotNull);
+    photo('sin_conexion.jpg');
+    vision.requests.last.completeError(
+      const AgroVisionException('Sin conexión', offline: true),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(publishAction).onPressed, isNotNull);
+    photo(null);
+    await tester.pumpAndSettle();
     expect(publishAction.hitTestable(), findsOneWidget);
     addTearDown(tester.view.resetViewInsets);
     tester.view.physicalSize = const Size(320, 640);
@@ -365,6 +408,30 @@ void main() {
     );
 
     final quantity = find.widgetWithText(TextFormField, 'Cantidad disponible');
+    photo('mora.jpg');
+    vision.requests.last.complete([
+      const AgroProductoDetectado(
+        nombreEspanol: 'Mora',
+        etiquetaOriginal: 'Mora',
+        confianza: .95,
+        serverValidated: true,
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('La foto sugiere otro producto'),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Conservar selección'));
+    await tester.tap(find.text('Conservar selección'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextFormField>(name).controller!.text,
+      'Cosecha familiar de ensayo',
+    );
+    expect(tester.widget<AgroSelectField<int>>(category).initialValue, 52);
+    photo(null);
+    await tester.pumpAndSettle();
     final unit = find.byType(AgroSelectField<ProductUnit>);
     final price = find.widgetWithText(TextFormField, 'Precio por kg (USD)');
     final submit = find.widgetWithText(FilledButton, 'Publicar producto');
@@ -383,8 +450,40 @@ void main() {
     await tester.pumpAndSettle();
     await scrollTo(price);
     await tester.enterText(price, '2');
+    final phase = find.byType(AgroSelectField<ProductInitialPhase>);
+    Future<void> selectPhase(String label) async {
+      await scrollTo(phase);
+      await tester.tap(phase);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await selectPhase('Preventa');
+    final calendar = find.text('Fecha estimada de cosecha (opcional)');
+    await scrollTo(calendar);
+    await tester.tap(calendar);
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    Navigator.of(tester.element(find.byType(DatePickerDialog))).pop();
+    await tester.pumpAndSettle();
+    expect(calendar, findsOneWidget);
+    await tester.tap(calendar);
+    await tester.pumpAndSettle();
+    final date = DateUtils.dateOnly(DateTime.now())
+        .add(const Duration(days: 2));
+    Navigator.of(tester.element(find.byType(DatePickerDialog))).pop(date);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cosecha estimada:'), findsOneWidget);
+    await selectPhase('Venta directa');
+    await selectPhase('Preventa');
+    expect(find.textContaining('Cosecha estimada:'), findsOneWidget);
+    expect(tester.widget<TextFormField>(quantity).controller!.text, '5');
+    expect(tester.widget<TextFormField>(price).controller!.text, '2');
+    await selectPhase('Venta directa');
     await scrollTo(submit);
     online = false;
+    connectionThrows = true;
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(publication, isNull);
@@ -397,6 +496,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     online = true;
+    connectionThrows = false;
     await tester.tap(submit);
     await tester.pumpAndSettle();
 

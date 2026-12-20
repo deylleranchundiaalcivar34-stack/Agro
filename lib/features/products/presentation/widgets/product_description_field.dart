@@ -126,7 +126,10 @@ class _ProductDescriptionFieldState extends State<ProductDescriptionField> {
       if (_draft.text.isNotEmpty) ...[
         TextButton(
           onPressed: widget.enabled && !_busy
-              ? () => setState(_draft.clear)
+              ? () => setState(() {
+                  _cache.remove(widget.identity);
+                  _draft.clear();
+                })
               : null,
           child: const Text('Descartar sugerencia'),
         ),

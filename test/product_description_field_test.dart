@@ -50,6 +50,14 @@ void main() {
     await show('18:Banano');
     await tester.pumpAndSettle();
     expect(calls, 1); // reutiliza la sugerencia sin consumir cuota
+    await tester.ensureVisible(find.text('Descartar sugerencia'));
+    await tester.tap(find.text('Descartar sugerencia'));
+    await tester.pumpAndSettle();
+    await show(null);
+    await show('18:Banano');
+    await tester.pumpAndSettle();
+    expect(find.text('Descartar sugerencia'), findsNothing);
+    expect(calls, 1); // no reaparece ni vuelve a consultar tras descartarla
   });
   testWidgets('fallo no bloquea texto manual y respuesta obsoleta se ignora', (
     tester,
