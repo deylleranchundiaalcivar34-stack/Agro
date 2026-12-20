@@ -11,6 +11,9 @@ import '../../data/models/contact_request.dart';
 import '../../data/models/unified_chat.dart' show ped01Enabled;
 import '../../data/repositories/unified_negotiations_repository.dart';
 import 'chat_order_section.dart';
+import 'commercial_terms_dialog.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../products/presentation/widgets/purchase_amount_format.dart';
 import 'commercial_chat_panel.dart' show commercialActions;
 
 /// Agrega las propuestas dentro de la tarjeta que ya identifica el producto.
@@ -191,67 +194,16 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
     ProductUnit unit,
     CommercialProposal? proposal,
   ) {
-    final form = GlobalKey<FormState>();
-    var quantity =
-        proposal?.quantity ?? ProductQuantity.format(widget.request.quantity);
-    var price = proposal?.price ?? '';
-    String normalize(String input) => input.trim().replaceAll(',', '.');
     return showDialog<Map<String, String>>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        scrollable: true,
-        title: Text(proposal == null ? 'Nueva propuesta' : 'Contraoferta'),
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(widget.request.productName),
-              TextFormField(
-                initialValue: quantity,
-                decoration: InputDecoration(
-                  labelText: 'Cantidad (${unit.symbol})',
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                validator: (value) =>
-                    ProductQuantity.validate(value, unit: unit),
-                onChanged: (value) => quantity = value,
-              ),
-              TextFormField(
-                initialValue: price,
-                decoration: const InputDecoration(
-                  labelText: 'Precio unitario (USD)',
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                validator: (value) => isCommercialPrice(normalize(value ?? ''))
-                    ? null
-                    : 'Ingresa un precio positivo con hasta 4 decimales.',
-                onChanged: (value) => price = value,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialog).pop(),
-            child: const Text('Volver'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) {
-                Navigator.of(dialog).pop({
-                  'p_cantidad': normalize(quantity),
-                  'p_precio': normalize(price),
-                });
-              }
-            },
-            child: const Text('Enviar propuesta'),
-          ),
-        ],
+      builder: (_) => CommercialTermsDialog(
+        name: widget.request.productName,
+        unit: unit,
+        quantity:
+            proposal?.quantity ??
+            ProductQuantity.format(widget.request.quantity),
+        price: proposal?.price ?? '',
+        counter: proposal != null,
       ),
     );
   }
@@ -270,7 +222,12 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
             onPressed: _busy ? null : () => _send(retry),
             child: const Text('Reintentar la operación original'),
           ),
-        if (_canOffer && _canWrite)
+        if (_canOffer &&
+            _canWrite &&
+            !(_snapshot?.negotiations.any(
+                  (deal) => deal.status == 'pendiente',
+                ) ??
+                false))
           OutlinedButton(
             onPressed: !_journalReady || _busy || retry != null
                 ? null
@@ -322,43 +279,112 @@ class CommercialProposalHistory extends StatelessWidget {
   final bool writable;
   final void Function(String, CommercialProposal) onAction;
 
+  String _status(String status) => switch (status) {
+    'aceptada' => 'Aceptada',
+    'rechazada' => 'Rechazada',
+    'cancelada' => 'Cancelada',
+    'sustituida' => 'Sustituida por contraoferta',
+    'pendiente' => 'Pendiente',
+    _ => 'Estado no disponible',
+  };
+
+  Widget _proposal(
+    BuildContext context,
+    CommercialProposal proposal, {
+    required bool current,
+  }) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${current ? 'Propuesta vigente' : 'Propuesta ${proposal.version}'} · ${_status(proposal.status)}',
+            style: text.titleSmall,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${proposal.quantity} ${proposal.unit.symbol} · ${formatPurchaseAmount(proposal.price)} ${proposal.currency}/${proposal.unit.symbol}',
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Total ${formatPurchaseAmount(proposal.total)} ${proposal.currency}',
+            style: text.titleSmall?.copyWith(color: AppColors.primaryDark),
+          ),
+          if (proposal.observation case final observation?
+              when observation.isNotEmpty)
+            Text(observation, style: text.bodySmall),
+          if (current && deal.status == 'aceptada' && !ped01Enabled) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Acuerdo aceptado. Coordinen los siguientes pasos en el chat; aún no confirma una reserva.',
+            ),
+          ],
+          if (current && writable)
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final action in commercialActions(
+                  deal,
+                  proposal,
+                  account,
+                  canOffer: canOffer,
+                ))
+                  if (action == 'aceptar')
+                    FilledButton(
+                      onPressed: () => onAction(action, proposal),
+                      child: const Text('Aceptar propuesta'),
+                    )
+                  else if (action == 'contraofertar')
+                    OutlinedButton(
+                      onPressed: () => onAction(action, proposal),
+                      child: const Text('Contraofertar'),
+                    )
+                  else
+                    TextButton(
+                      onPressed: () => onAction(action, proposal),
+                      child: Text(
+                        action == 'rechazar'
+                            ? 'Rechazar propuesta'
+                            : 'Cancelar propuesta',
+                      ),
+                    ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (final proposal in deal.proposals) ...[
-        const Divider(),
-        Text(
-          'Propuesta ${proposal.version} · ${proposal.status}',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        Text(
-          '${proposal.quantity} ${proposal.unit.symbol} × ${proposal.price} ${proposal.currency}',
-        ),
-        Text('Total ${proposal.total} ${proposal.currency}'),
-        if (proposal.observation case final observation?) Text(observation),
-        if (writable)
-          Wrap(
-            spacing: 8,
+  Widget build(BuildContext context) {
+    final current = deal.proposals
+        .where((p) => p.id == deal.currentProposalId)
+        .firstOrNull;
+    final history =
+        deal.proposals.where((p) => p.id != deal.currentProposalId).toList()
+          ..sort((a, b) => b.version.compareTo(a.version));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (current != null) _proposal(context, current, current: true),
+        if (history.isNotEmpty)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            title: Text(
+              'Historial de negociación (${history.length})',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
             children: [
-              for (final action in commercialActions(
-                deal,
-                proposal,
-                account,
-                canOffer: canOffer,
-              ))
-                TextButton(
-                  onPressed: () => onAction(action, proposal),
-                  child: Text(switch (action) {
-                    'aceptar' => 'Aceptar propuesta',
-                    'rechazar' => 'Rechazar propuesta',
-                    'cancelar' => 'Cancelar propuesta',
-                    _ => 'Contraofertar',
-                  }),
-                ),
+              for (final proposal in history)
+                _proposal(context, proposal, current: false),
             ],
           ),
       ],
-    ],
-  );
+    );
+  }
 }

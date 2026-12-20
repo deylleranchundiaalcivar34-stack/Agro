@@ -9,6 +9,7 @@ import '../../data/repositories/chat_orders_repository.dart';
 import '../../utils/chat_timestamp_formatter.dart';
 import '../../data/models/unified_chat.dart' show ped01Enabled;
 import 'chat_order_section.dart';
+import '../../../../core/widgets/agro_ui.dart';
 
 /// Muestra el precio congelado y las acciones de compra, separadas del contacto.
 class CanonicalPurchaseCard extends StatelessWidget {
@@ -48,7 +49,7 @@ class CanonicalPurchaseCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // La etiqueta y la ficha siguen el estilo de las solicitudes de contacto.
-            Chip(label: Text(status)),
+            AgroTag(status),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -87,11 +88,11 @@ class CanonicalPurchaseCard extends StatelessWidget {
               'Compra al precio publicado · ${ChatTimestampFormatter.dateTimeLabel(purchase.createdAt)}',
               style: theme.bodySmall?.copyWith(color: AppColors.textSecondary),
             ),
-            const Divider(height: 24),
+            const Divider(height: 16),
             Text('Cantidad: ${proposal.quantity} ${proposal.unit.symbol}'),
             const SizedBox(height: 4),
             Text(
-              'Precio unitario: ${formatPurchaseAmount(proposal.price)} ${proposal.currency}',
+              'Precio unitario: ${formatPurchaseAmount(proposal.price)} ${proposal.currency}/${proposal.unit.symbol}',
             ),
             const SizedBox(height: 10),
             // El importe persistido se distingue de los datos unitarios.
@@ -110,6 +111,10 @@ class CanonicalPurchaseCard extends StatelessWidget {
             if (accepted) ...[
               const SizedBox(height: 8),
               Text('Acuerdo comercial aceptado', style: theme.labelLarge),
+              if (!ped01Enabled)
+                const Text(
+                  'Coordinen los siguientes pasos en el chat. Este acuerdo aún no confirma una reserva.',
+                ),
               if (ped01Enabled)
                 ChatOrderSection(
                   key: ValueKey((account, purchase.deal.id)),

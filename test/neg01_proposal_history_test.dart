@@ -31,35 +31,48 @@ void main() {
         ],
       });
       final actions = <String>[];
-      Future<void> showFor(String account) => tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CommercialProposalHistory(
-              deal: deal,
-              account: account,
-              canOffer: true,
-              writable: true,
-              onAction: (action, proposal) =>
-                  actions.add('$action:${proposal.id}'),
+      Future<void> showFor(String account, {bool writable = true}) =>
+          tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: CommercialProposalHistory(
+                  deal: deal,
+                  account: account,
+                  canOffer: true,
+                  writable: writable,
+                  onAction: (action, proposal) =>
+                      actions.add('$action:${proposal.id}'),
+                ),
+              ),
             ),
-          ),
-        ),
-      );
+          );
 
       await showFor('comprador');
       expect(deal.chatId, 'sala');
-      expect(find.text('Total 7.50 USD'), findsOneWidget);
+      expect(find.text('Total 7.50 USD'), findsNothing);
       expect(find.text('Total 10.00 USD'), findsOneWidget);
       expect(find.text('Aceptar propuesta'), findsOneWidget);
       expect(find.text('Rechazar propuesta'), findsOneWidget);
       expect(find.text('Contraofertar'), findsOneWidget);
       expect(find.text('Cancelar propuesta'), findsNothing);
+      await tester.tap(find.text('Historial de negociación (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Total 7.50 USD'), findsOneWidget);
+      expect(find.text('Sustituida por contraoferta'), findsNothing);
+      expect(
+        find.textContaining('Sustituida por contraoferta'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Aceptar propuesta'));
       expect(actions, ['aceptar:p2']);
 
       await showFor('productor');
       expect(find.text('Aceptar propuesta'), findsNothing);
       expect(find.text('Cancelar propuesta'), findsOneWidget);
+      await showFor('tercero', writable: false);
+      expect(find.text('Aceptar propuesta'), findsNothing);
+      expect(find.text('Contraofertar'), findsNothing);
+      expect(find.text('Cancelar propuesta'), findsNothing);
     },
   );
 }

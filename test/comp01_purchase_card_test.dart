@@ -75,7 +75,7 @@ void main() {
           );
       await asUser('beto');
       expect(find.text('Mango'), findsOneWidget);
-      expect(find.text('Precio unitario: 3.125 USD'), findsOneWidget);
+      expect(find.text('Precio unitario: 3.125 USD/unidades'), findsOneWidget);
       expect(find.text('Total: 6.25 USD'), findsOneWidget);
       expect(find.text('Pendiente'), findsOneWidget);
       expect(find.textContaining('09/12/2026 · 10:00'), findsOneWidget);
