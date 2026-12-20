@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:provider/provider.dart';
 
 import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -26,6 +27,7 @@ import '../../data/repositories/chat_typing_service.dart';
 import '../../utils/chat_timestamp_formatter.dart';
 import '../widgets/chat_contact_dialog.dart';
 import '../widgets/conversation_request_card.dart';
+import '../widgets/quick_reply_bar.dart';
 import '../widgets/canonical_purchase_card.dart';
 import '../widgets/unified_negotiation_details.dart';
 
@@ -655,6 +657,28 @@ class _ChatRoomViewState extends State<ChatRoomView>
               actions: [
                 TextButton(onPressed: _start, child: const Text('Reintentar')),
               ],
+            ),
+          if (_canWrite &&
+              [
+                'producer',
+                'buyer',
+              ].contains(context.watch<AuthViewModel?>()?.profile?.role))
+            QuickReplyBar(
+              key: ValueKey('quick:${_repository.currentUserId}:${_chat!.id}'),
+              owner: _repository.currentUserId,
+              role: context.read<AuthViewModel>().profile!.role,
+              chatId: _chat!.id,
+              contextId:
+                  '${_messages.where((m) => m.senderId != _repository.currentUserId).lastOrNull?.id}:${_purchases.firstOrNull?.deal.currentProposalId}:${_purchases.firstOrNull?.deal.status}',
+              requestId: _requests
+                  .where((r) => r.status == 'aceptada')
+                  .lastOrNull
+                  ?.id,
+              draft: _draft,
+              onInserted: () {
+                _onDraftChanged(_draft.text);
+                _draftFocus.requestFocus();
+              },
             ),
           if (widget.readOnly)
             const SafeArea(
