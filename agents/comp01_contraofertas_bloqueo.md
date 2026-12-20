@@ -1,5 +1,25 @@
 # COMP-01: contraofertas bloqueadas por compatibilidad
 
+## Actualización 20-12-2026
+
+Aplicada en Agro `20261220045051_comp01_contraofertas_versionadas`: respuestas
+con propuesta y versión obligatorias, historial completo y contraofertas de ambos
+participantes. El lector anterior permanece compatible y el RPC antiguo rechaza
+responder versiones posteriores a la primera. Flutter utiliza los nuevos RPC.
+QA transaccional en PostgreSQL real antes/después, con las dos cuentas autorizadas
+y rollback: aceptación, rechazo, contraoferta bilateral, versiones antiguas,
+idempotencia, totales, cancelación, límites y terceros. Ningún producto QA persistió.
+RLS sin cambios; RPC nuevos solo para authenticated, con validación de participantes.
+El advisor señala ambos RPC SECURITY DEFINER: exposición intencional, no acceso
+directo al inventario. No equivale a comprobar sesiones JWT desde la aplicación.
+
+PED-01 sigue desactivado. La migración atómica anterior NO se debe aplicar:
+su fingerprint y predicado de versión 1 requieren adaptación coordinada. Faltan
+pruebas reales de concurrencia, reserva, entrega y restitución; no se han declarado
+verificadas. Las tarjetas indican acuerdo aceptado, sin afirmar reserva.
+
+La revisión siguiente se conserva como antecedente, no como estado actual.
+
 Estado: revisión local; sin cambios de contratos, SQL ejecutado ni activación de PED-01.
 Git: los archivos comerciales revisados no presentan cambios locales ajenos. Se conservan
 `pubspec.lock`, el registrador macOS, el estado de `test/product_description_test.dart`

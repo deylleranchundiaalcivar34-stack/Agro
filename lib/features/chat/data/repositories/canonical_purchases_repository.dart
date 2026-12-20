@@ -29,9 +29,13 @@ class CanonicalPurchase {
 
   List<String> actionsFor(String account) {
     if (deal.status != 'pendiente') return const [];
-    if (account == producer) return const ['aceptar', 'rechazar'];
-    if (account == buyer) return const ['cancelar'];
-    return const [];
+    if (account != producer && account != buyer) return const [];
+    final current = deal.proposals
+        .where((p) => p.id == deal.currentProposalId)
+        .firstOrNull;
+    if (current == null || current.status != 'pendiente') return const [];
+    if (current.authorId == account) return const ['cancelar'];
+    return const ['aceptar', 'rechazar', 'contraofertar'];
   }
 }
 
@@ -128,15 +132,28 @@ class CanonicalPurchasesRepository {
     }
   }
 
-  Future<void> respond(String account, String purchase, String action) async {
+  Future<void> respond(
+    String account,
+    String purchase,
+    String action, {
+    required CommercialProposal proposal,
+    Map<String, String>? terms,
+  }) async {
     _requireAccount(account);
     final key = const Uuid().v5(
       Namespace.url.value,
-      'comp01:$account:$purchase:$action',
+      'comp01:$account:$purchase:${proposal.id}:${proposal.version}:$action:${jsonEncode(terms)}',
     );
     await service.client.rpc(
-      'comp01_operar',
-      params: {'p_accion': action, 'p_referencia': purchase, 'p_clave': key},
+      'comp01_responder_versionado',
+      params: {
+        'p_accion': action,
+        'p_referencia': purchase,
+        'p_clave': key,
+        'p_propuesta': proposal.id,
+        'p_version': proposal.version,
+        if (terms != null) ...terms,
+      },
     );
     MarketplaceRevision.invalidate();
     unawaited(sendCommercialPush(service, account, 'purchase', key));
@@ -156,7 +173,7 @@ class CanonicalPurchasesRepository {
     Map<String, dynamic>? cursor;
     while (true) {
       final page = (await service.client.rpc(
-        'comp01_listar',
+        'comp01_listar_versionado',
         params: {
           'p_conversacion': room,
           'p_limite': limit,

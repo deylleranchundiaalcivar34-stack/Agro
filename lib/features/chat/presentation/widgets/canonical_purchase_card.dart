@@ -10,6 +10,8 @@ import '../../utils/chat_timestamp_formatter.dart';
 import '../../data/models/unified_chat.dart' show ped01Enabled;
 import 'chat_order_section.dart';
 import '../../../../core/widgets/agro_ui.dart';
+import 'commercial_terms_dialog.dart';
+import 'unified_negotiation_details.dart' show CommercialProposalHistory;
 
 /// Muestra el precio congelado y las acciones de compra, separadas del contacto.
 class CanonicalPurchaseCard extends StatelessWidget {
@@ -20,6 +22,7 @@ class CanonicalPurchaseCard extends StatelessWidget {
     this.onAction,
     this.busy = false,
     this.ordersRepository,
+    this.onCounterOffer,
   });
   final CanonicalPurchase purchase;
   final String account;
@@ -27,10 +30,13 @@ class CanonicalPurchaseCard extends StatelessWidget {
   final bool busy;
   // La sección de pedido conserva su repositorio habitual si no se inyecta uno.
   final ChatOrdersRepository? ordersRepository;
+  final ValueChanged<Map<String, String>>? onCounterOffer;
 
   @override
   Widget build(BuildContext context) {
-    final proposal = purchase.deal.proposals.single;
+    final proposal = purchase.deal.proposals.firstWhere(
+      (p) => p.id == purchase.deal.currentProposalId,
+    );
     final photo = purchase.photo;
     final theme = Theme.of(context).textTheme;
     final accepted = purchase.deal.status == 'aceptada';
@@ -85,33 +91,48 @@ class CanonicalPurchaseCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Compra al precio publicado · ${ChatTimestampFormatter.dateTimeLabel(purchase.createdAt)}',
+              '${proposal.version == 1 ? 'Compra al precio publicado' : 'Negociación de compra'} · ${ChatTimestampFormatter.dateTimeLabel(purchase.createdAt)}',
               style: theme.bodySmall?.copyWith(color: AppColors.textSecondary),
             ),
             const Divider(height: 16),
-            Text('Cantidad: ${proposal.quantity} ${proposal.unit.symbol}'),
-            const SizedBox(height: 4),
-            Text(
-              'Precio unitario: ${formatPurchaseAmount(proposal.price)} ${proposal.currency}/${proposal.unit.symbol}',
-            ),
-            const SizedBox(height: 10),
-            // El importe persistido se distingue de los datos unitarios.
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.primarySurface,
-                borderRadius: BorderRadius.circular(8),
+            if (purchase.deal.proposals.length > 1)
+              CommercialProposalHistory(
+                deal: purchase.deal,
+                account: account,
+                canOffer: false,
+                writable: false,
+                onAction: (_, _) {},
               ),
-              child: Text(
-                '${accepted ? 'Total acordado' : 'Total'}: ${formatPurchaseAmount(proposal.total)} ${proposal.currency}',
-                style: theme.titleSmall?.copyWith(color: AppColors.primaryDark),
+            if (purchase.deal.proposals.length == 1) ...[
+              Text('Cantidad: ${proposal.quantity} ${proposal.unit.symbol}'),
+              const SizedBox(height: 4),
+              Text(
+                'Precio unitario: ${formatPurchaseAmount(proposal.price)} ${proposal.currency}/${proposal.unit.symbol}',
               ),
-            ),
+              const SizedBox(height: 10),
+              // El importe persistido se distingue de los datos unitarios.
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySurface,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${accepted ? 'Total acordado' : 'Total'}: ${formatPurchaseAmount(proposal.total)} ${proposal.currency}',
+                  style: theme.titleSmall?.copyWith(
+                    color: AppColors.primaryDark,
+                  ),
+                ),
+              ),
+            ],
             if (accepted) ...[
               const SizedBox(height: 8),
               Text('Acuerdo comercial aceptado', style: theme.labelLarge),
-              if (!ped01Enabled)
+              if (!ped01Enabled && purchase.deal.proposals.length == 1)
                 const Text(
                   'Coordinen los siguientes pasos en el chat. Este acuerdo aún no confirma una reserva.',
                 ),
@@ -136,6 +157,28 @@ class CanonicalPurchaseCard extends StatelessWidget {
                       FilledButton(
                         onPressed: busy ? null : () => onAction!(action),
                         child: const Text('Aceptar compra'),
+                      )
+                    else if (action == 'contraofertar')
+                      OutlinedButton(
+                        onPressed: busy || onCounterOffer == null
+                            ? null
+                            : () async {
+                                final terms =
+                                    await showDialog<Map<String, String>>(
+                                      context: context,
+                                      builder: (_) => CommercialTermsDialog(
+                                        name: purchase.name,
+                                        unit: proposal.unit,
+                                        quantity: proposal.quantity,
+                                        price: proposal.price,
+                                        counter: true,
+                                      ),
+                                    );
+                                if (context.mounted && terms != null) {
+                                  onCounterOffer!(terms);
+                                }
+                              },
+                        child: const Text('Contraofertar'),
                       )
                     else
                       OutlinedButton(

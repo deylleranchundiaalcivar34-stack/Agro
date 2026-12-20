@@ -888,6 +888,13 @@ class _ChatRoomViewState extends State<ChatRoomView>
             onAction: widget.readOnly
                 ? null
                 : (action) => _respondToPurchase(purchase, action),
+            onCounterOffer: widget.readOnly
+                ? null
+                : (terms) => _respondToPurchase(
+                    purchase,
+                    'contraofertar',
+                    terms: terms,
+                  ),
           ),
         );
         continue;
@@ -938,8 +945,9 @@ class _ChatRoomViewState extends State<ChatRoomView>
   // La respuesta comercial opera por su UUID y deja el estado de contacto intacto.
   Future<void> _respondToPurchase(
     CanonicalPurchase purchase,
-    String action,
-  ) async {
+    String action, {
+    Map<String, String>? terms,
+  }) async {
     final account = _repository.currentUserId;
     final id = purchase.deal.id;
     if (widget.readOnly ||
@@ -950,7 +958,16 @@ class _ChatRoomViewState extends State<ChatRoomView>
     final generation = _generation;
     setState(() {});
     try {
-      await _purchaseRepository.respond(account, id, action);
+      final proposal = purchase.deal.proposals.firstWhere(
+        (p) => p.id == purchase.deal.currentProposalId,
+      );
+      await _purchaseRepository.respond(
+        account,
+        id,
+        action,
+        proposal: proposal,
+        terms: terms,
+      );
     } catch (_) {
       if (mounted && generation == _generation) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1029,6 +1046,18 @@ class _ChatRoomViewState extends State<ChatRoomView>
                   : (action) {
                       Navigator.of(sheet).pop();
                       unawaited(_respondToPurchase(purchase, action));
+                    },
+              onCounterOffer: widget.readOnly
+                  ? null
+                  : (terms) {
+                      Navigator.of(sheet).pop();
+                      unawaited(
+                        _respondToPurchase(
+                          purchase,
+                          'contraofertar',
+                          terms: terms,
+                        ),
+                      );
                     },
             ),
           ),

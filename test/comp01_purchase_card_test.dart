@@ -28,6 +28,48 @@ class _PausedOrders extends Fake implements ChatOrdersRepository {
 }
 
 void main() {
+  test('las acciones siguen al receptor de la propuesta vigente', () {
+    CanonicalPurchase purchase(String status, {String author = 'beto'}) =>
+        CanonicalPurchase({
+          'id_negociacion': 'compra',
+          'id_conversacion': 'sala',
+          'id_producto': 'mango',
+          'id_comprador': 'ana',
+          'id_productor': 'beto',
+          'nombre_producto_publicado': 'Mango',
+          'creado_en': '2026-12-09T15:00:00Z',
+          'origen': 'precio_publicado',
+          'estado': status,
+          'id_propuesta_actual': 'nueva',
+          'propuestas': [
+            for (final id in ['anterior', 'nueva'])
+              {
+                'id_propuesta': id,
+                'version': id == 'nueva' ? 2 : 1,
+                'unidad': 'kg',
+                'cantidad': '2',
+                'precio_unitario': '3',
+                'total': '6',
+                'moneda': 'USD',
+                'estado': id == 'nueva' ? 'pendiente' : 'sustituida',
+                'id_autor': id == 'nueva' ? author : 'ana',
+              },
+          ],
+        }, null);
+    expect(purchase('pendiente').actionsFor('ana'), [
+      'aceptar',
+      'rechazar',
+      'contraofertar',
+    ]);
+    expect(purchase('pendiente').actionsFor('beto'), ['cancelar']);
+    expect(purchase('pendiente', author: 'ana').actionsFor('beto'), [
+      'aceptar',
+      'rechazar',
+      'contraofertar',
+    ]);
+    expect(purchase('aceptada').actionsFor('ana'), isEmpty);
+    expect(purchase('pendiente').actionsFor('tercero'), isEmpty);
+  });
   testWidgets(
     'la compra muestra el precio congelado y las acciones por participante',
     (tester) async {
