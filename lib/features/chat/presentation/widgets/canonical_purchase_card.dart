@@ -29,7 +29,11 @@ class CanonicalPurchaseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final proposal = purchase.deal.proposals.single;
+    final proposal = purchase.currentProposal;
+    final previousVersions = [
+      for (final item in purchase.deal.proposals)
+        if (item.id != proposal.id) item,
+    ];
     final photo = purchase.photo;
     final theme = Theme.of(context).textTheme;
     final accepted = purchase.deal.status == 'aceptada';
@@ -48,7 +52,21 @@ class CanonicalPurchaseCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // La etiqueta y la ficha siguen el estilo de las solicitudes de contacto.
-            Chip(label: Text(status)),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Chip(label: Text(status)),
+                if (proposal.version > 1 || previousVersions.isNotEmpty)
+                  Text(
+                    'Versión ${proposal.version}',
+                    style: theme.labelMedium?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -107,6 +125,29 @@ class CanonicalPurchaseCard extends StatelessWidget {
                 style: theme.titleSmall?.copyWith(color: AppColors.primaryDark),
               ),
             ),
+            if (previousVersions.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Historial de contraofertas',
+                style: theme.labelMedium?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              for (final item in previousVersions)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    'v${item.version} (${item.status}): '
+                    '${item.quantity} ${item.unit.symbol} · '
+                    '${formatPurchaseAmount(item.price)} ${item.currency} '
+                    '(total ${formatPurchaseAmount(item.total)} ${item.currency})',
+                    style: theme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
             if (accepted) ...[
               const SizedBox(height: 8),
               Text('Acuerdo comercial aceptado', style: theme.labelLarge),
@@ -125,6 +166,7 @@ class CanonicalPurchaseCard extends StatelessWidget {
             if (onAction != null)
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final action in purchase.actionsFor(account))
                     if (action == 'aceptar')
@@ -135,11 +177,11 @@ class CanonicalPurchaseCard extends StatelessWidget {
                     else
                       OutlinedButton(
                         onPressed: busy ? null : () => onAction!(action),
-                        child: Text(
-                          action == 'rechazar'
-                              ? 'Rechazar compra'
-                              : 'Cancelar solicitud',
-                        ),
+                        child: Text(switch (action) {
+                          'rechazar' => 'Rechazar compra',
+                          'contraofertar' => 'Contraofertar',
+                          _ => 'Cancelar solicitud',
+                        }),
                       ),
                 ],
               ),

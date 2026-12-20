@@ -12,6 +12,7 @@ import '../../../../core/widgets/agro_loading.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../data/models/profile_notification.dart';
 import '../viewmodels/profile_notifications_viewmodel.dart';
+import '../../../products/presentation/viewmodels/phase_viewmodel.dart';
 import '../widgets/profile_subpage.dart';
 
 /// Presenta las notificaciones de la cuenta.
@@ -88,8 +89,31 @@ class ProfileNotificationsView extends StatelessWidget {
     ProfileNotificationsViewModel inbox,
     ProfileNotification item,
   ) async {
-    final hasReference =
-        item.referenceType != null && item.referenceId != null;
+    // El detalle registra la lectura solo al mostrar la propuesta validada.
+    if (item.referenceType == 'propuesta_fase') {
+      final phases = inbox.phases;
+      if (phases == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Las propuestas todavía no están disponibles.'),
+          ),
+        );
+        return;
+      }
+      try {
+        final target = await phases.open(item.id);
+        if (context.mounted && target != null) {
+          await context.push(target.location, extra: target);
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(PhaseViewModel.message(e))));
+        }
+      }
+      return;
+    }
+    final hasReference = item.referenceType != null && item.referenceId != null;
     final service = hasReference ? SupabaseService() : null;
     final account = service?.currentUser?.id;
     if (!item.isRead) {
@@ -196,6 +220,7 @@ class _NotificationRow extends StatelessWidget {
     final unread = !notification.isRead;
     final date = notification.createdAt?.toLocal();
     final icon = switch (notification.referenceType) {
+      'propuesta_fase' => Icons.eco_outlined,
       'chat' => Icons.chat_bubble_outline_rounded,
       'solicitud_contacto' => Icons.handshake_outlined,
       _ => Icons.notifications_none_rounded,

@@ -4,10 +4,20 @@ import 'package:flutter/foundation.dart';
 
 import '../../data/models/profile_notification.dart';
 import '../../data/repositories/profile_notifications_repository.dart';
+import '../../../products/presentation/viewmodels/phase_viewmodel.dart';
 
 /// Shares the account inbox and read status between the bell and the list.
 class ProfileNotificationsViewModel extends ChangeNotifier {
-  ProfileNotificationsViewModel(this._repository);
+  ProfileNotificationsViewModel(this._repository, {this.phases}) {
+    phases?.addListener(_phaseChanged);
+  }
+  final PhaseViewModel? phases;
+  void _phaseChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  PhaseViewModel? get _mine =>
+      _userId != null && phases?.owns(_userId!) == true ? phases : null;
 
   final ProfileNotificationsRepository _repository;
   StreamSubscription<List<ProfileNotification>>? _subscription;
@@ -21,8 +31,13 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
   final _marking = <String>{};
 
   List<ProfileNotification> _notifications = const [];
-  List<ProfileNotification> get notifications => _notifications;
-  int get unreadCount => _notifications.where((item) => !item.isRead).length;
+  // Los avisos privados sustituyen a su espejo de Realtime.
+  List<ProfileNotification> get notifications => _mine == null
+      ? _notifications
+      : _newestFirst([..._notifications.reversed, ..._mine!.alerts]);
+  int get unreadCount =>
+      _notifications.where((item) => !item.isRead).length +
+      (_mine?.unread ?? 0);
   bool get isLoading => _firstResult != null;
   String? _error;
   String? get error => _error;
@@ -47,6 +62,7 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
     final userId = _userId;
     if (userId == null) return;
     if (_firstResult case final pending?) return pending.future;
+    unawaited(_mine?.refresh());
     _cancelSubscription();
     final version = _subscriptionVersion;
     final firstResult = Completer<void>();
@@ -68,7 +84,16 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
           .listen(
             (rows) {
               if (version != _subscriptionVersion) return;
-              _notifications = List.unmodifiable(_newestFirst(rows));
+              if (rows.any((r) => r.referenceType == 'propuesta_fase')) {
+                unawaited(_mine?.refresh());
+              }
+              _notifications = List.unmodifiable(
+                _newestFirst(
+                  rows
+                      .where((r) => r.referenceType != 'propuesta_fase')
+                      .toList(),
+                ),
+              );
               _error = null;
               _finishFirstResult();
               notifyListeners();
@@ -140,6 +165,7 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    phases?.removeListener(_phaseChanged);
     _disposed = true;
     _cancelSubscription();
     super.dispose();

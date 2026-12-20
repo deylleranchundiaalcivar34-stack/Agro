@@ -4,11 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/network/supabase_service.dart';
 import '../../../../core/widgets/agro_select_field.dart';
+import '../../../products/data/models/phase_proposal.dart';
 import '../../data/models/admin_catalog_reference.dart';
 import '../../data/services/admin_catalog_service.dart';
 import '../viewmodels/admin_catalog_viewmodel.dart';
 import '../viewmodels/admin_categories_viewmodel.dart';
+import '../viewmodels/admin_commercial_rules_viewmodel.dart';
+import 'admin_agricultural_types_view.dart';
 import 'admin_categories_view.dart';
+import 'admin_commercial_rules_view.dart';
 import 'admin_reference_editor.dart';
 
 class AdminCatalogView extends StatefulWidget {
@@ -16,61 +20,114 @@ class AdminCatalogView extends StatefulWidget {
     super.key,
     this.categoriesViewModel,
     this.catalogService,
+    this.rulesViewModel,
+    this.rulesEnabled,
+    this.typesEnabled,
   });
 
   final AdminCategoriesViewModel? categoriesViewModel;
   final AdminCatalogService? catalogService;
+  final AdminCommercialRulesViewModel? rulesViewModel;
+  final bool? rulesEnabled;
+  final bool? typesEnabled;
 
   @override
   State<AdminCatalogView> createState() => _AdminCatalogViewState();
 }
 
 class _AdminCatalogViewState extends State<AdminCatalogView> {
-  static const _tabs = [Tab(text: 'Categorías'), Tab(text: 'Referencias')];
-
   int _selected = 0;
   int _categoriesRevision = 0;
   int _referencesRevision = 0;
+  int _typesRevision = 0;
+  int _rulesRevision = 0;
 
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: _tabs.length,
-    child: SafeArea(
-      top: false,
-      bottom: false,
-      child: Column(
-        children: [
-          TabBar(
-            tabs: _tabs,
-            onTap: (index) {
-              if (_selected == index) return;
-              setState(() {
-                _selected = index;
-                if (index == 1) _referencesRevision++;
-              });
-            },
-          ),
-          Expanded(
-            child: IndexedStack(
-              index: _selected,
-              children: [
-                AdminCategoriesView(
-                  viewModel: widget.categoriesViewModel,
-                  catalogRevision: _categoriesRevision,
-                ),
-                if (_referencesRevision > 0)
-                  _ReferenceList(
-                    revision: _referencesRevision,
-                    service: widget.catalogService,
-                    onSaved: () => setState(() => _categoriesRevision++),
-                  ),
-              ],
+  Widget build(BuildContext context) {
+    final allowedAdmin = canAccessAdminCommercialRules(context);
+    final showRules =
+        (widget.rulesEnabled ?? assistedPhasesEnabled) && allowedAdmin;
+    final showTypes =
+        (widget.typesEnabled ?? agriculturalTypesEnabled) && allowedAdmin;
+    final tabs = [
+      const Tab(text: 'Categorías'),
+      const Tab(text: 'Referencias'),
+      if (showTypes) const Tab(text: 'Tipos agrícolas'),
+      if (showRules) const Tab(text: 'Reglas'),
+    ];
+    final safeIndex = _selected >= tabs.length ? 0 : _selected;
+    return DefaultTabController(
+      length: tabs.length,
+      child: SafeArea(
+        top: false,
+        bottom: false,
+        child: Column(
+          children: [
+            TabBar(
+              isScrollable: tabs.length > 2,
+              tabAlignment: tabs.length > 2
+                  ? TabAlignment.start
+                  : TabAlignment.fill,
+              tabs: tabs,
+              onTap: (index) {
+                if (_selected == index) return;
+                setState(() {
+                  _selected = index;
+                  if (index == 1) {
+                    _referencesRevision++;
+                  } else if (showTypes && index == 2) {
+                    _typesRevision++;
+                  } else if (showRules &&
+                      index == (showTypes ? 3 : 2)) {
+                    _rulesRevision++;
+                  }
+                });
+              },
             ),
-          ),
-        ],
+            Expanded(
+              child: IndexedStack(
+                index: safeIndex,
+                children: [
+                  AdminCategoriesView(
+                    viewModel: widget.categoriesViewModel,
+                    catalogRevision: _categoriesRevision,
+                    rulesViewModel: widget.rulesViewModel,
+                    rulesEnabled: showRules,
+                  ),
+                  if (_referencesRevision > 0)
+                    _ReferenceList(
+                      revision: _referencesRevision,
+                      service: widget.catalogService,
+                      onSaved: () => setState(() => _categoriesRevision++),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (showTypes)
+                    _typesRevision > 0
+                        ? AdminAgriculturalTypesView(
+                            viewModel: widget.rulesViewModel,
+                            enabled: showTypes,
+                            rulesEnabled: showRules,
+                            revision: _typesRevision,
+                          )
+                        : const SizedBox.shrink(),
+                  if (showRules)
+                    _rulesRevision > 0
+                        ? AdminCommercialRulesView(
+                            viewModel: widget.rulesViewModel,
+                            enabled: showRules,
+                            typesEnabled: showTypes,
+                            revision: _rulesRevision,
+                          )
+                        : const SizedBox.shrink(),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _ReferenceList extends StatefulWidget {

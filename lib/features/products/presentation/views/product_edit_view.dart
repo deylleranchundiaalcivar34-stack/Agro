@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../widgets/agricultural_type_selector.dart';
 import '../widgets/product_image_picker.dart';
 import '../widgets/product_delete_button.dart';
 import '../widgets/product_permanent_delete_button.dart';
@@ -16,14 +17,18 @@ import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/agro_select_field.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/agricultural_type.dart';
+import '../../data/models/phase_proposal.dart';
 import '../../data/models/product_quantity.dart';
 import '../../data/models/product_unit.dart';
 import '../../data/models/product_inventory.dart';
 import '../../data/services/product_inventory_service.dart';
 import '../widgets/product_quantity_fields.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../viewmodels/phase_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
 
 /// Edita una publicacion propia conservando su fase comercial.
@@ -34,12 +39,14 @@ class ProductEditView extends StatefulWidget {
     this.quantityOnly = false,
     this.informationOnly = false,
     this.inventoryAvailable = inventoryEnabled,
+    this.typesEnabled,
   });
   final String productId;
   // Permite reutilizar la pantalla para una actualizacion limitada a cantidad y unidad.
   final bool quantityOnly;
   final bool informationOnly;
   final bool inventoryAvailable;
+  final bool? typesEnabled;
   @override
   State<ProductEditView> createState() => _ProductEditViewState();
 }
@@ -56,9 +63,16 @@ class _ProductEditViewState extends State<ProductEditView> {
   bool _legacyInventoryEdit = false;
   ProductUnit? _unit;
   int? _category;
+  int? _initialReferenceId;
+  int? _selectedReferenceId;
+  int _periodRevision = 0;
+  ProductPeriodStatus? _periodStatus;
+  bool _classificationLoaded = false;
   XFile? _selectedImage;
   bool _isSelectingImage = false;
   DateTime? _harvest;
+
+  bool get _typesEnabled => widget.typesEnabled ?? agriculturalTypesEnabled;
   @override
   void initState() {
     super.initState();
@@ -116,6 +130,20 @@ class _ProductEditViewState extends State<ProductEditView> {
         }
         if (!mounted) return;
       }
+      ProductPeriodStatus? periodStatus;
+      var classificationLoaded = false;
+      if (_typesEnabled && !widget.quantityOnly && !product.isOrganic) {
+        final phases = context.read<PhaseViewModel?>();
+        if (phases != null) {
+          try {
+            periodStatus = await phases.inspectProductPeriod(widget.productId);
+            classificationLoaded = true;
+          } catch (_) {
+            // Mantener la edición operativa aunque FASE-07.3 no esté instalada todavía.
+          }
+        }
+        if (!mounted) return;
+      }
       setState(() {
         _legacyInventoryEdit = legacyInventoryEdit;
         _product = product;
@@ -125,6 +153,11 @@ class _ProductEditViewState extends State<ProductEditView> {
         _price.text = product.unitPrice.toString();
         _unit = product.unit;
         _category = product.categoryId;
+        _periodStatus = periodStatus;
+        _initialReferenceId = periodStatus?.referencia;
+        _selectedReferenceId = periodStatus?.referencia;
+        _periodRevision = periodStatus?.revision ?? 0;
+        _classificationLoaded = classificationLoaded;
         _harvest = product.estimatedHarvestDate;
       });
     } catch (_) {
@@ -216,6 +249,32 @@ class _ProductEditViewState extends State<ProductEditView> {
     );
     if (!mounted) return;
     if (ok) {
+      if (_typesEnabled &&
+          _classificationLoaded &&
+          _selectedReferenceId != _initialReferenceId) {
+        final phases = context.read<PhaseViewModel?>();
+        if (phases != null) {
+          try {
+            await phases.classifyProduct(
+              productId: widget.productId,
+              referenceId: _selectedReferenceId,
+              expectedRevision: _periodRevision,
+            );
+          } catch (e) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Publicación actualizada, pero no se pudo actualizar la clasificación (${PhaseViewModel.message(e)}).',
+                ),
+              ),
+            );
+            context.pop(true);
+            return;
+          }
+        }
+      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Publicacion actualizada correctamente')),
       );
@@ -353,10 +412,48 @@ class _ProductEditViewState extends State<ProductEditView> {
                         ],
                         onChanged: vm.catalogueStatus == ProductsStatus.loading
                             ? null
-                            : (value) => setState(() => _category = value),
+                            : (value) => setState(() {
+                                if (_category != value) {
+                                  _selectedReferenceId = null;
+                                }
+                                _category = value;
+                              }),
                         validator: (value) =>
                             value == null ? 'Selecciona una categoría.' : null,
                       ),
+                      if (_typesEnabled && _classificationLoaded) ...[
+                        const SizedBox(height: 16),
+                        if (_periodStatus != null)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: AgroPanel(
+                              color: AppColors.primarySurface,
+                              child: Text(
+                                'Regla efectiva actual: ${_periodStatus!.originLabel}'
+                                '${_periodStatus!.duracion != null ? ' · Duración ${_periodStatus!.duracion} d' : ''}',
+                              ),
+                            ),
+                          ),
+                        AgriculturalTypeSelector(
+                          categoryId: _category,
+                          selectedReferenceId: _selectedReferenceId,
+                          enabled: widget.typesEnabled,
+                          readOnly: vm.isSubmitting,
+                          clearIncompatibleOnLoad: _category != product.categoryId,
+                          onChanged: (item) => setState(
+                            () => _selectedReferenceId = item?.referencia,
+                          ),
+                        ),
+                        if (_selectedReferenceId != _initialReferenceId)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Al cambiar el tipo agrícola, puede actualizarse la fecha estimada de revisión comercial sin reiniciar los días de fase ni alterar pedidos o reservas.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppColors.textSecondary),
+                            ),
+                          ),
+                      ],
                       const SizedBox(height: 16),
                       // Un texto vacío elimina la descripción sin alterar la fase.
                       TextFormField(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_ui.dart';
@@ -9,6 +10,8 @@ import '../../../../core/widgets/agro_loading.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../../../products/data/models/organic_offer.dart';
+import '../../data/models/consultation_context.dart';
 import '../../data/models/contact_request.dart';
 import '../../data/models/unified_chat.dart';
 import '../../data/repositories/chat_realtime.dart';
@@ -19,10 +22,12 @@ class ContactRequestsView extends StatefulWidget {
   const ContactRequestsView({
     super.key,
     this.repository,
+    this.unifiedChanges,
     this.readOnly = false,
   });
 
   final ContactRequestsRepository? repository;
+  final Stream<void>? unifiedChanges;
   final bool readOnly;
 
   @override
@@ -35,6 +40,9 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
       widget.repository ??
       ContactRequestsRepository(supabaseService: SupabaseService());
   List<ContactRequest> _requests = const [];
+  final Map<String, ConsultationContext> _organicContexts = {};
+  final Set<String> _organicContextLoading = {};
+  final Map<String, String> _organicContextErrors = {};
   bool _loading = true;
   String? _error;
   String? _respondingId;
@@ -46,7 +54,11 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
     if (unifiedChatEnabled) {
       _live =
           liveChatSnapshots(
-            ChatRealtime.changes(SupabaseService(), _repository.currentUserId),
+            widget.unifiedChanges ??
+                ChatRealtime.changes(
+                  SupabaseService(),
+                  _repository.currentUserId,
+                ),
             _repository.listMine,
           ).listen(
             (requests) {
@@ -56,6 +68,7 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
                 _loading = false;
                 _error = null;
               });
+              _syncOrganicContexts(requests);
             },
             onError: (Object _) {
               if (!mounted) return;
@@ -78,6 +91,48 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
     super.dispose();
   }
 
+  void _syncOrganicContexts(List<ContactRequest> requests, {bool force = false}) {
+    if (!_repository.isOrganicEnabled) return;
+    for (final request in requests) {
+      if (!request.isOrganic) continue;
+      if (!force &&
+          (_organicContexts.containsKey(request.id) ||
+              _organicContextErrors.containsKey(request.id))) {
+        continue;
+      }
+      unawaited(_loadOrganicContext(request.id, force: force));
+    }
+  }
+
+  Future<void> _loadOrganicContext(String requestId, {bool force = false}) async {
+    if (!_repository.isOrganicEnabled) return;
+    if (!force && _organicContexts.containsKey(requestId)) return;
+    if (!_organicContextLoading.add(requestId)) return;
+    if (mounted) {
+      setState(() => _organicContextErrors.remove(requestId));
+    }
+    try {
+      final ctx = await _repository.readOrganicContext(requestId);
+      if (!mounted) return;
+      setState(() {
+        if (ctx != null) _organicContexts[requestId] = ctx;
+        _organicContextErrors.remove(requestId);
+      });
+    } on OrganicOfferException catch (error) {
+      if (!mounted) return;
+      setState(() => _organicContextErrors[requestId] = error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(
+        () => _organicContextErrors[requestId] =
+            'No se pudo verificar la disponibilidad orgánica.',
+      );
+    } finally {
+      _organicContextLoading.remove(requestId);
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -90,6 +145,7 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
         _requests = requests;
         _loading = false;
       });
+      _syncOrganicContexts(requests, force: true);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -105,6 +161,16 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
         !request.canRespond(_repository.currentUserId)) {
       return;
     }
+    if (accept &&
+        request.isOrganic &&
+        _organicContexts[request.id]?.offerAvailable == false) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('La oferta orgánica ya no está disponible.'),
+        ),
+      );
+      return;
+    }
     setState(() => _respondingId = request.id);
     try {
       final chatId = await _repository.respond(
@@ -113,7 +179,31 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
       );
       await _load();
       if (mounted && accept && chatId != null) {
-        context.push('${AppRoutes.chatList}/$chatId');
+        final target = Uri(
+          pathSegments: [...AppRoutes.chatList.split('/'), chatId],
+          queryParameters: {'solicitud': request.id},
+        ).toString();
+        await context.push<void>(target);
+      }
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      final lower = error.message.toLowerCase();
+      final unavailable =
+          error.code == '42501' ||
+          lower.contains('no disponible') ||
+          lower.contains('retirada') ||
+          lower.contains('disponibilidad');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            unavailable && request.isOrganic
+                ? 'Esta oferta orgánica ya no está disponible para aceptar.'
+                : 'No se pudo responder. Actualiza e intenta de nuevo.',
+          ),
+        ),
+      );
+      if (request.isOrganic && _repository.isOrganicEnabled) {
+        unawaited(_loadOrganicContext(request.id, force: true));
       }
     } catch (_) {
       if (mounted) {
@@ -180,6 +270,11 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
             request: request,
             isBuyer: isBuyer,
             responding: responding,
+            organicContext: _organicContexts[request.id],
+            organicContextLoading: _organicContextLoading.contains(request.id),
+            organicContextError: _organicContextErrors[request.id],
+            onRetryOrganicContext: () =>
+                unawaited(_loadOrganicContext(request.id, force: true)),
             onAccept: widget.readOnly || !request.canRespond(userId)
                 ? null
                 : () => _respond(request, accept: true),
@@ -188,7 +283,15 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
                 : () => _respond(request, accept: false),
             onOpenChat: request.chatId == null
                 ? null
-                : () => context.push('${AppRoutes.chatList}/${request.chatId}'),
+                : () => context.push(
+                    Uri(
+                      pathSegments: [
+                        ...AppRoutes.chatList.split('/'),
+                        request.chatId!,
+                      ],
+                      queryParameters: {'solicitud': request.id},
+                    ).toString(),
+                  ),
           );
         },
       ),
@@ -205,6 +308,10 @@ class _ContactRequestCard extends StatelessWidget {
     required this.onAccept,
     required this.onReject,
     required this.onOpenChat,
+    this.organicContext,
+    this.organicContextLoading = false,
+    this.organicContextError,
+    this.onRetryOrganicContext,
   });
 
   final ContactRequest request;
@@ -213,6 +320,10 @@ class _ContactRequestCard extends StatelessWidget {
   final VoidCallback? onAccept;
   final VoidCallback? onReject;
   final VoidCallback? onOpenChat;
+  final ConsultationContext? organicContext;
+  final bool organicContextLoading;
+  final String? organicContextError;
+  final VoidCallback? onRetryOrganicContext;
 
   @override
   Widget build(BuildContext context) {
@@ -224,11 +335,36 @@ class _ContactRequestCard extends StatelessWidget {
     final title = isBuyer
         ? request.productName
         : '${request.buyerName} consulta por ${request.productName}';
+    final organicUnavailable =
+        request.isOrganic && organicContext?.offerAvailable == false;
+    final canAccept = !responding && !organicUnavailable && onAccept != null;
 
     return AgroPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (request.isOrganic || request.isUnknownContext) ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                AgroTag(
+                  request.isOrganic
+                      ? 'Consulta orgánica'
+                      : 'Contexto no compatible',
+                  muted: !request.isOrganic,
+                ),
+                if (request.isOrganic && organicContext?.offerAvailable != null)
+                  AgroTag(
+                    organicContext!.offerAvailable == true
+                        ? 'Oferta disponible'
+                        : 'Oferta ya no disponible',
+                    muted: organicContext!.offerAvailable != true,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           Row(
             children: [
               Expanded(
@@ -249,6 +385,57 @@ class _ContactRequestCard extends StatelessWidget {
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: AppColors.textSecondary),
           ),
+          if (request.isOrganic && organicContext?.offerAvailable != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              organicContext!.offerAvailable == true
+                  ? (organicContext!.formattedAvailableOrganic == null
+                        ? 'Oferta orgánica disponible.'
+                        : 'Disponible actual: ${organicContext!.formattedAvailableOrganic}${organicContext!.unit?.symbol != null ? ' ${organicContext!.unit!.symbol}' : (organicContext!.rawUnit != null ? ' ${organicContext!.rawUnit}' : '')}')
+                  : 'Oferta ya no disponible.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: organicContext!.offerAvailable == true
+                    ? AppColors.primaryDark
+                    : AppColors.warning,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ] else if (request.isOrganic && organicContextLoading) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Verificando disponibilidad orgánica…',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ] else if (request.isOrganic && organicContextError != null) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    organicContextError!,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: AppColors.error),
+                  ),
+                ),
+                if (onRetryOrganicContext != null)
+                  TextButton(
+                    onPressed: onRetryOrganicContext,
+                    child: const Text('Reintentar'),
+                  ),
+              ],
+            ),
+          ] else if (request.isUnknownContext) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Contexto no compatible: acciones comerciales deshabilitadas.',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+            ),
+          ],
           const SizedBox(height: 10),
           Container(
             width: double.infinity,
@@ -274,7 +461,7 @@ class _ContactRequestCard extends StatelessWidget {
               runSpacing: 8,
               children: [
                 FilledButton.icon(
-                  onPressed: responding ? null : onAccept,
+                  onPressed: canAccept ? onAccept : null,
                   icon: responding
                       ? const SizedBox.square(
                           dimension: 16,
@@ -293,7 +480,9 @@ class _ContactRequestCard extends StatelessWidget {
           ] else if (request.isPending && isBuyer) ...[
             const SizedBox(height: 8),
             Text(
-              'Esperando respuesta del productor. Aun no es un pedido.',
+              request.isOrganic
+                  ? 'Esperando respuesta del productor. No reserva saldo ni fija precio.'
+                  : 'Esperando respuesta del productor. Aun no es un pedido.',
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: AppColors.textSecondary),
             ),

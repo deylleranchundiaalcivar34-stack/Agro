@@ -17,6 +17,10 @@ import 'core/widgets/agro_ui.dart';
 import 'features/auth/data/repositories/profile_repository.dart';
 import 'features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'features/products/data/repositories/products_repository.dart';
+import 'features/products/data/models/phase_proposal.dart';
+import 'features/products/data/services/phase_service.dart';
+import 'features/products/data/repositories/phase_repository.dart';
+import 'features/products/presentation/viewmodels/phase_viewmodel.dart';
 import 'features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'features/splash/startup_loading_view.dart';
 import 'features/splash/startup_viewmodel.dart';
@@ -162,14 +166,30 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
                 create: (_) => UsageAnalytics.firebase()..restore(),
               ),
               ChangeNotifierProvider(create: (_) => LocalBiometricLock()),
+              // No construir el servicio ni consultar RPC sin una compilación habilitada.
+              if (assistedPhasesEnabled)
+                ChangeNotifierProxyProvider<AuthViewModel, PhaseViewModel>(
+                  create: (_) => PhaseViewModel(
+                    PhaseRepository(PhaseService(SupabaseService())),
+                  ),
+                  update: (_, auth, phases) => phases!
+                    ..setAccount(
+                      auth.isAuthenticated &&
+                              auth.selectedRole == UserRole.producer &&
+                              !auth.isVerifiedAdministrator
+                          ? auth.currentUser?.id
+                          : null,
+                    ),
+                ),
               ChangeNotifierProxyProvider<
                 AuthViewModel,
                 ProfileNotificationsViewModel
               >(
-                create: (_) => ProfileNotificationsViewModel(
+                create: (context) => ProfileNotificationsViewModel(
                   ProfileNotificationsRepository(
                     supabaseService: SupabaseService(),
                   ),
+                  phases: context.read<PhaseViewModel?>(),
                 ),
                 update: (_, auth, inbox) =>
                     inbox!..setAccount(auth.currentUser?.id),

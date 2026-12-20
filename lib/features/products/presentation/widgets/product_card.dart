@@ -12,6 +12,7 @@ import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/organic_offer.dart';
 import '../../data/models/product_inventory.dart';
 import '../../data/models/product_quantity.dart';
 import '../../data/models/publication_summary.dart';
@@ -29,17 +30,25 @@ class ProductCard extends StatelessWidget {
     this.showVisibility = false,
     this.summary,
     this.summaryLoading = false,
+    this.organicAvailability,
+    this.onManageOrganic,
     this.onInventory,
+    this.onProposal,
+    this.onClassify,
   });
   final AgriculturalProduct product;
   final VoidCallback onTap;
   final VoidCallback? onEdit;
   final VoidCallback? onInventory;
+  final VoidCallback? onManageOrganic;
+  final VoidCallback? onProposal;
+  final VoidCallback? onClassify;
   final double imageHeight;
   // La tarjeta privada reúne fase, visibilidad y gestión en el mismo bloque.
   final bool showVisibility;
   final PublicationSummary? summary;
   final bool summaryLoading;
+  final OrganicAvailability? organicAvailability;
 
   // Elegir la portada por ancho disponible, tambien en Chrome con ventana estrecha.
   static double imageHeightFor(BuildContext context) =>
@@ -61,8 +70,9 @@ class ProductCard extends StatelessWidget {
   static List<String> _publicationFacts(
     AgriculturalProduct product,
     PublicationSummary? summary,
-    bool loading,
-  ) {
+    bool loading, {
+    OrganicAvailability? organicAvailability,
+  }) {
     if (product.isPresale) {
       return [
         'Cosecha estimada: ${product.quantityWithUnit}',
@@ -74,6 +84,19 @@ class ProductCard extends StatelessWidget {
         ? '${ProductQuantity.format(value)} (unidad sin registrar)'
         : '${ProductQuantity.format(value)} ${unit.symbol}';
     if (product.isOrganic) {
+      if (organicAvailability != null) {
+        return [
+          organicAvailability.requiresReconciliation
+              ? 'No comercializable · Sin acreditar'
+              : 'Disponible orgánico: ${organicAvailability.availableWithUnit}',
+          organicAvailability.visible
+              ? 'Oferta orgánica activa'
+              : organicAvailability.active
+              ? 'Oferta orgánica pausada'
+              : 'Oferta privada',
+          ?organicAvailability.reasonLabel,
+        ];
+      }
       return [
         'No comercializable: '
             '${quantity(summary?.organicQuantity ?? product.availableQuantity)}',
@@ -113,6 +136,7 @@ class ProductCard extends StatelessWidget {
     bool showVisibility = false,
     PublicationSummary? summary,
     bool summaryLoading = false,
+    OrganicAvailability? organicAvailability,
   }) {
     final theme = Theme.of(context).textTheme;
     final body = _bodyStyle(theme);
@@ -136,40 +160,45 @@ class ProductCard extends StatelessWidget {
     }
 
     if (showVisibility) {
-      final facts = _publicationFacts(product, summary, summaryLoading);
+      final facts = _publicationFacts(
+        product,
+        summary,
+        summaryLoading,
+        organicAvailability: organicAvailability,
+      );
       return (imageHeight +
-              20 +
-              6 +
-              textHeight(
-                _publicationStatus(product),
-                body?.copyWith(fontWeight: FontWeight.w700),
-                null,
-                inset: 14,
-              ) +
-              6 +
-              textHeight(
-                product.name,
-                title?.copyWith(fontWeight: FontWeight.w700),
-                2,
-              ) +
-              4 +
-              facts.fold(
-                0.0,
-                (height, fact) => height + textHeight(fact, body, null) + 2,
-              ) +
-              4 +
-              textHeight(product.categoryName, body, 1) +
-              (product.isOrganic
-                  ? 0
-                  : 6 +
-                      textHeight(
-                        product.priceWithUnit,
-                        title?.copyWith(fontWeight: FontWeight.w800),
-                        2,
-                      )) +
-              8 +
-              _actionHeight(context))
-          .ceilToDouble() +
+                  20 +
+                  6 +
+                  textHeight(
+                    _publicationStatus(product),
+                    body?.copyWith(fontWeight: FontWeight.w700),
+                    null,
+                    inset: 14,
+                  ) +
+                  6 +
+                  textHeight(
+                    product.name,
+                    title?.copyWith(fontWeight: FontWeight.w700),
+                    2,
+                  ) +
+                  4 +
+                  facts.fold(
+                    0.0,
+                    (height, fact) => height + textHeight(fact, body, null) + 2,
+                  ) +
+                  4 +
+                  textHeight(product.categoryName, body, 1) +
+                  (product.isOrganic
+                      ? 0
+                      : 6 +
+                            textHeight(
+                              product.priceWithUnit,
+                              title?.copyWith(fontWeight: FontWeight.w800),
+                              2,
+                            )) +
+                  8 +
+                  _actionHeight(context))
+              .ceilToDouble() +
           2;
     }
 
@@ -367,9 +396,43 @@ class ProductCard extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             height: imageHeight,
-            child: ColoredBox(
-              color: AppColors.primarySurface,
-              child: imagenProducto(product.imagenUrl, height: imageHeight),
+            // La acción sobre la portada conserva la altura medida de la tarjeta.
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(
+                  color: AppColors.primarySurface,
+                  child: imagenProducto(product.imagenUrl, height: imageHeight),
+                ),
+                if (canManage && onProposal != null)
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Material(
+                      color: AppColors.primaryDark,
+                      child: InkWell(
+                        onTap: onProposal,
+                        child: const SizedBox(
+                          width: double.infinity,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 10,
+                            ),
+                            child: Text(
+                              'Revisar propuesta',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           Padding(
@@ -395,6 +458,7 @@ class ProductCard extends StatelessWidget {
                   product,
                   summary,
                   summaryLoading,
+                  organicAvailability: organicAvailability,
                 ))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 2),
@@ -455,10 +519,20 @@ class ProductCard extends StatelessWidget {
                               value: onEdit,
                               child: const Text('Editar publicación'),
                             ),
+                            if (onClassify != null && !product.isOrganic)
+                              PopupMenuItem(
+                                value: onClassify,
+                                child: const Text('Clasificar tipo agrícola'),
+                              ),
                             if (onInventory != null)
                               PopupMenuItem(
                                 value: onInventory,
                                 child: const Text('Gestionar inventario'),
+                              ),
+                            if (onManageOrganic != null && product.isOrganic)
+                              PopupMenuItem(
+                                value: onManageOrganic,
+                                child: const Text('Gestionar oferta orgánica'),
                               ),
                           ],
                         ),

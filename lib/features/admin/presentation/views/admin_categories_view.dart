@@ -4,10 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../products/data/models/phase_proposal.dart';
 import '../../data/models/admin_category.dart';
+import '../../data/models/admin_commercial_rule.dart';
 import '../../data/repositories/admin_categories_repository.dart';
 import '../../data/services/admin_categories_service.dart';
 import '../viewmodels/admin_categories_viewmodel.dart';
+import '../viewmodels/admin_commercial_rules_viewmodel.dart';
+import 'admin_commercial_rules_view.dart';
 
 /// Gestiona las categorías desde la sección administrativa.
 class AdminCategoriesView extends StatefulWidget {
@@ -15,9 +19,13 @@ class AdminCategoriesView extends StatefulWidget {
     super.key,
     this.viewModel,
     this.catalogRevision = 0,
+    this.rulesViewModel,
+    this.rulesEnabled,
   });
   final AdminCategoriesViewModel? viewModel;
   final int catalogRevision;
+  final AdminCommercialRulesViewModel? rulesViewModel;
+  final bool? rulesEnabled;
 
   @override
   State<AdminCategoriesView> createState() => _AdminCategoriesViewState();
@@ -25,6 +33,7 @@ class AdminCategoriesView extends StatefulWidget {
 
 class _AdminCategoriesViewState extends State<AdminCategoriesView> {
   late final AdminCategoriesViewModel model;
+  AdminCommercialRulesViewModel? _ownedRulesModel;
   final search = TextEditingController();
   Timer? debounce;
 
@@ -57,8 +66,22 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
     debounce?.cancel();
     search.dispose();
     model.removeListener(_changed);
+    _ownedRulesModel?.dispose();
     if (widget.viewModel == null) model.dispose();
     super.dispose();
+  }
+
+  Future<void> _openRules(AdminCategory category) async {
+    if (!canAccessAdminCommercialRules(context)) return;
+    final rulesModel =
+        widget.rulesViewModel ??
+        (_ownedRulesModel ??= createAdminCommercialRulesViewModel(context));
+    await showAdminScopeRulesDialog(
+      context,
+      scope: AdminRuleScope.category(id: category.id, label: category.name),
+      viewModel: rulesModel,
+      enabled: widget.rulesEnabled ?? assistedPhasesEnabled,
+    );
   }
 
   // Recarga la búsqueda visible incluso si aún está pendiente el temporizador.
@@ -315,6 +338,13 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
                 ],
               ),
             ),
+            if ((widget.rulesEnabled ?? assistedPhasesEnabled) &&
+                canAccessAdminCommercialRules(context))
+              IconButton(
+                tooltip: 'Reglas comerciales de ${category.name}',
+                onPressed: model.saving ? null : () => _openRules(category),
+                icon: const Icon(Icons.tune_outlined),
+              ),
             IconButton(
               tooltip: 'Editar ${category.name}',
               onPressed: model.saving ? null : () => _openEditor(category),

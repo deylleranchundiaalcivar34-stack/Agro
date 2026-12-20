@@ -11,8 +11,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../widgets/agricultural_type_selector.dart';
 import '../widgets/product_image_picker.dart';
 import '../widgets/product_name_field.dart';
+import '../../data/models/phase_proposal.dart';
 import '../../data/models/product_unit.dart';
 import '../widgets/product_quantity_fields.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -20,12 +22,15 @@ import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/agro_select_field.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../viewmodels/phase_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
 
 /// Formulario para que un productor publique un lote en Preventa o Venta directa.
 class ProductCreateView extends StatefulWidget {
-  const ProductCreateView({super.key});
+  const ProductCreateView({super.key, this.typesEnabled});
+  final bool? typesEnabled;
   @override
   State<ProductCreateView> createState() => _ProductCreateViewState();
 }
@@ -41,11 +46,17 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   ProductInitialPhase _initialPhase = ProductInitialPhase.preorder;
   ProductUnit? _unit;
   int? _category;
+  int? _selectedReferenceId;
+  String? _createdProductIdPendingClassification;
+  String? _classificationError;
+  bool _classifying = false;
   bool _searchingProduct = false;
   bool _categoryFromCatalogue = false;
   XFile? _selectedImage;
   bool _isSelectingImage = false;
   DateTime? _harvest;
+
+  bool get _typesEnabled => widget.typesEnabled ?? agriculturalTypesEnabled;
   @override
   void initState() {
     super.initState();
@@ -77,13 +88,71 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     if (value != null && mounted) setState(() => _harvest = value);
   }
 
+  Future<void> _classifyCreatedProduct(String productId) async {
+    final referenceId = _selectedReferenceId;
+    final phases = context.read<PhaseViewModel?>();
+    if (!_typesEnabled || referenceId == null || phases == null) {
+      if (!mounted) return;
+      _finishCreation();
+      return;
+    }
+    setState(() {
+      _classifying = true;
+      _classificationError = null;
+    });
+    try {
+      await phases.classifyProduct(
+        productId: productId,
+        referenceId: referenceId,
+        expectedRevision: 0,
+      );
+      if (!mounted) return;
+      _createdProductIdPendingClassification = null;
+      _classifying = false;
+      _finishCreation();
+    } catch (e) {
+      if (!mounted) return;
+      if (PhaseViewModel.isRpcUnavailable(e)) {
+        // El alta ya quedó guardada; si la RPC aún no existe remotamente, continuar sin bloquear.
+        _createdProductIdPendingClassification = null;
+        _classifying = false;
+        _finishCreation();
+        return;
+      }
+      setState(() {
+        _classifying = false;
+        _createdProductIdPendingClassification = productId;
+        _classificationError =
+            'El producto se publicó correctamente, pero falló la clasificación (${PhaseViewModel.message(e)}). Puedes reintentar sin duplicar el alta.';
+      });
+    }
+  }
+
+  void _finishCreation() {
+    context.read<UsageAnalytics?>()?.record(UsageEvent.publicationCreated);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.read<ProductsViewModel>().publicationWarning ??
+              'Tu lote quedo publicado en ${_initialPhase.label}.',
+        ),
+      ),
+    );
+    context.go(AppRoutes.products);
+  }
+
   /// Evita envios simultaneos, valida los campos y muestra el resultado de la publicacion.
   Future<void> _submit() async {
     final vm = context.read<ProductsViewModel>();
     if (vm.isSubmitting ||
+        _classifying ||
         vm.publicationRequiresReview ||
         _isSelectingImage ||
         _searchingProduct) {
+      return;
+    }
+    if (_createdProductIdPendingClassification case final pendingId?) {
+      await _classifyCreatedProduct(pendingId);
       return;
     }
     // Valida el formulario y delega la publicacion en el ViewModel.
@@ -96,7 +165,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       return;
     }
     // La imagen sigue siendo local aqui; el repositorio coordina su subida y asociacion.
-    final ok = await context.read<ProductsViewModel>().createPreorderProduct(
+    final ok = await vm.createPreorderProduct(
       initialPhase: _initialPhase,
       name: _name.text,
       description: _description.text,
@@ -109,23 +178,18 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     );
     if (!mounted) return;
     if (ok) {
-      context.read<UsageAnalytics?>()?.record(UsageEvent.publicationCreated);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.read<ProductsViewModel>().publicationWarning ??
-                'Tu lote quedo publicado en ${_initialPhase.label}.',
-          ),
-        ),
-      );
-      context.go(AppRoutes.products);
+      final createdId = vm.lastCreatedProductId;
+      if (_typesEnabled &&
+          _selectedReferenceId != null &&
+          createdId != null) {
+        await _classifyCreatedProduct(createdId);
+      } else {
+        _finishCreation();
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            context.read<ProductsViewModel>().errorMessage ??
-                'No se pudo publicar.',
-          ),
+          content: Text(vm.errorMessage ?? 'No se pudo publicar.'),
         ),
       );
     }
@@ -192,12 +256,14 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                   search: vm.searchProductNames,
                   enabled: !vm.isSubmitting,
                   onNameChanged: () => setState(() {
+                    if (_category != null) _selectedReferenceId = null;
                     _category = null;
                     _categoryFromCatalogue = false;
                   }),
                   onSearchingChanged: (searching) =>
                       setState(() => _searchingProduct = searching),
                   onCategoryResolved: (id) => setState(() {
+                    if (_category != id) _selectedReferenceId = null;
                     _category = id;
                     _categoryFromCatalogue = true;
                   }),
@@ -232,8 +298,26 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                           _categoryFromCatalogue ||
                           vm.catalogueStatus == ProductsStatus.loading
                       ? null
-                      : (value) => setState(() => _category = value),
+                      : (value) => setState(() {
+                          if (_category != value) _selectedReferenceId = null;
+                          _category = value;
+                        }),
                 ),
+                if (_typesEnabled) ...[
+                  const SizedBox(height: 16),
+                  AgriculturalTypeSelector(
+                    categoryId: _category,
+                    selectedReferenceId: _selectedReferenceId,
+                    enabled: widget.typesEnabled,
+                    readOnly:
+                        vm.isSubmitting ||
+                        _classifying ||
+                        _createdProductIdPendingClassification != null,
+                    onChanged: (item) => setState(
+                      () => _selectedReferenceId = item?.referencia,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 // La descripción es opcional y se comparte entre ambas fases iniciales.
                 TextFormField(
@@ -312,15 +396,47 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                     vm.errorMessage ??
                         'Revisa tus publicaciones antes de volver a publicar.',
                   ),
+                if (_classificationError != null) ...[
+                  AgroPanel(
+                    color: AppColors.warningSurface,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _classificationError!,
+                          style: const TextStyle(color: AppColors.warningText),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            FilledButton(
+                              onPressed: _classifying ? null : _submit,
+                              child: const Text('Reintentar clasificación'),
+                            ),
+                            TextButton(
+                              onPressed: _classifying
+                                  ? null
+                                  : () => context.go(AppRoutes.products),
+                              child: const Text('Continuar sin clasificar'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 FilledButton.icon(
                   onPressed:
                       vm.isSubmitting ||
+                          _classifying ||
                           _searchingProduct ||
                           _isSelectingImage ||
                           vm.publicationRequiresReview
                       ? null
                       : _submit,
-                  icon: vm.isSubmitting
+                  icon: vm.isSubmitting || _classifying
                       ? const SizedBox.square(
                           dimension: 18,
                           child: CircularProgressIndicator(
@@ -330,7 +446,9 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                         )
                       : const Icon(Icons.publish_outlined),
                   label: Text(
-                    vm.isSubmitting ? 'Publicando...' : 'Publicar producto',
+                    vm.isSubmitting || _classifying
+                        ? 'Publicando...'
+                        : 'Publicar producto',
                   ),
                 ),
                 TextButton(

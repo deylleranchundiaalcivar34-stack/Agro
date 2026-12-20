@@ -8,6 +8,28 @@ import '../../data/models/product_quantity.dart';
 import '../viewmodels/products_viewmodel.dart';
 import 'product_quantity_fields.dart';
 import 'product_status_badge.dart';
+import '../viewmodels/phase_viewmodel.dart';
+
+/// Reutiliza ambos diálogos manuales y sustituye únicamente la operación final.
+typedef PhaseApproval = Future<AgriculturalProduct?> Function(
+  double? quantity,
+  double? price,
+);
+Future<AgriculturalProduct?> showPhaseApproval(
+  BuildContext context,
+  AgriculturalProduct product,
+  PhaseApproval approve,
+) => showDialog<AgriculturalProduct>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => product.isAlternativeChannels
+      ? _OrganicTransitionDialog(product: product, approve: approve)
+      : _PhaseTransitionForm(
+          product: product,
+          keepQuantity: true,
+          approve: approve,
+        ),
+);
 
 /// Presenta la fase actual y reserva cada avance al productor propietario.
 class ProductPhaseSection extends StatelessWidget {
@@ -113,7 +135,9 @@ class _PhaseTransitionForm extends StatefulWidget {
   const _PhaseTransitionForm({
     required this.product,
     required this.keepQuantity,
+    this.approve,
   });
+  final PhaseApproval? approve;
   final AgriculturalProduct product;
   final bool keepQuantity;
   @override
@@ -214,11 +238,11 @@ class _PhaseTransitionFormState extends State<_PhaseTransitionForm> {
       final transition = _alternative
           ? vm.transitionToAlternativeChannels
           : vm.transitionToDirectSale;
-      final updated = await transition(
-        widget.product,
-        quantity: ProductQuantity.parse(_quantity.text),
-        price: double.parse(_price.text.trim().replaceAll(',', '.')),
-      );
+      final quantity = ProductQuantity.parse(_quantity.text);
+      final price = double.parse(_price.text.trim().replaceAll(',', '.'));
+      final updated = widget.approve == null
+          ? await transition(widget.product, quantity: quantity, price: price)
+          : await widget.approve!(quantity, price);
       if (!mounted) return;
       if (updated != null) {
         Navigator.pop(context, updated);
@@ -228,6 +252,8 @@ class _PhaseTransitionFormState extends State<_PhaseTransitionForm> {
               _error = vm.errorMessage ?? 'No se pudo confirmar la transicion.',
         );
       }
+    } catch (e) {
+      if (mounted) setState(() => _error = PhaseViewModel.message(e));
     } finally {
       if (mounted) {
         setState(() {
@@ -385,7 +411,8 @@ class _PhaseTransitionFormState extends State<_PhaseTransitionForm> {
 
 /// Solicita confirmacion para pasar a aprovechamiento organico.
 class _OrganicTransitionDialog extends StatefulWidget {
-  const _OrganicTransitionDialog({required this.product});
+  const _OrganicTransitionDialog({required this.product, this.approve});
+  final PhaseApproval? approve;
   final AgriculturalProduct product;
   @override
   State<_OrganicTransitionDialog> createState() =>
@@ -435,7 +462,20 @@ class _OrganicTransitionDialogState extends State<_OrganicTransitionDialog> {
                     return;
                   }
                   final vm = context.read<ProductsViewModel>();
-                  final updated = await vm.transitionToOrganic(widget.product);
+                  AgriculturalProduct? updated;
+                  try {
+                    updated = widget.approve == null
+                        ? await vm.transitionToOrganic(widget.product)
+                        : await widget.approve!(null, null);
+                  } catch (e) {
+                    if (mounted) {
+                      setState(() {
+                        _working = false;
+                        _error = PhaseViewModel.message(e);
+                      });
+                    }
+                    return;
+                  }
                   if (!context.mounted) return;
                   if (updated != null) {
                     Navigator.pop(context, updated);

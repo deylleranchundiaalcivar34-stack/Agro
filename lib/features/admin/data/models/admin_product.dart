@@ -4,6 +4,7 @@ class AdminProduct {
     : id = m['id'].toString(),
       name = m['nombre'] as String? ?? '',
       producer = m['productor'] as String? ?? '',
+      categoryId = (m['id_categoria'] as num?)?.toInt(),
       category = m['categoria'] as String? ?? '',
       phase = m['fase'] as String? ?? '',
       quantity = (m['cantidad'] as num?)?.toDouble(),
@@ -18,6 +19,7 @@ class AdminProduct {
           .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
   final String id, name, producer, category, phase;
+  final int? categoryId;
   final double? quantity, price;
   final String? unit, description;
   final bool? visible;

@@ -17,7 +17,10 @@ import '../../data/models/product_inventory.dart';
 import '../../data/models/publication_summary.dart';
 import '../../data/models/product_inventory_history.dart';
 import '../../data/models/direct_purchase.dart';
+import '../../data/models/organic_offer.dart';
+import '../../data/repositories/organic_offers_repository.dart';
 import '../../data/services/product_inventory_service.dart';
+import 'organic_offers_viewmodel.dart';
 import 'product_inventory_viewmodel.dart';
 import 'product_inventory_history_viewmodel.dart';
 import 'direct_purchase_viewmodel.dart';
@@ -30,10 +33,48 @@ enum ProductsStatus { idle, loading, ready, error }
 
 /// Coordina el repositorio y notifica a las vistas sin realizar consultas desde los widgets.
 class ProductsViewModel extends ChangeNotifier {
-  ProductsViewModel({required this._productsRepository});
+  ProductsViewModel({
+    required this._productsRepository,
+    bool? organicEnabled,
+    OrganicOffersRepository? organicOffersRepository,
+  }) : _organicEnabled = organicEnabled ?? organicOffersEnabled,
+       _organicOffersRepositoryOverride = organicOffersRepository;
 
   static const _listTimeout = Duration(seconds: 12);
   final ProductsRepository _productsRepository;
+  final bool _organicEnabled;
+  final OrganicOffersRepository? _organicOffersRepositoryOverride;
+
+  OrganicOffersRepository get organicOffersRepository =>
+      _organicOffersRepositoryOverride ?? _productsRepository.organicOffers;
+
+  bool get organicEnabled => _organicEnabled;
+
+  OrganicOfferDetailViewModel createOrganicDetailViewModel(
+    AgriculturalProduct product, {
+    bool? enabledOverride,
+  }) {
+    final repo = organicOffersRepository;
+    return OrganicOfferDetailViewModel(
+      repository: repo,
+      productId: product.id,
+      ownerId: product.producerId,
+      currentUserId: () => _productsRepository.currentUserId,
+      enabledOverride: enabledOverride ?? _organicEnabled,
+      onConfirmed: updateMyOrganicAvailability,
+    );
+  }
+
+  OrganicCatalogViewModel createOrganicCatalogViewModel({
+    bool? enabledOverride,
+  }) {
+    final repo = organicOffersRepository;
+    return OrganicCatalogViewModel(
+      repository: repo,
+      currentUserId: () => _productsRepository.currentUserId,
+      enabledOverride: enabledOverride ?? _organicEnabled,
+    );
+  }
 
   // Conserva los modelos activos y retira su acceso al cerrar sesión.
   final _inventoryModels =
@@ -44,6 +85,9 @@ class ProductsViewModel extends ChangeNotifier {
 
   Future<ProductInventory> readInventory(String productId) =>
       _productsRepository.readInventory(productId);
+
+  Future<DateTime?> readPublicRealHarvestDate(String productId) =>
+      _productsRepository.readPublicRealHarvestDate(productId);
 
   // El detalle conserva el ámbito de cuenta al abrir y recuperar una solicitud.
   DirectPurchaseViewModel directPurchaseFor(
@@ -203,6 +247,7 @@ class ProductsViewModel extends ChangeNotifier {
   bool _isSubmitting = false;
   bool _publicationRequiresReview = false;
   ProductUploadException? _lastUploadError;
+  String? _lastCreatedProductId;
   Completer<void>? _catalogueLoad;
   Future<void>? _categoryLoad;
   String? categoryError;
@@ -283,6 +328,7 @@ class ProductsViewModel extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   bool get publicationRequiresReview => _publicationRequiresReview;
   ProductUploadException? get lastUploadError => _lastUploadError;
+  String? get lastCreatedProductId => _lastCreatedProductId;
 
   /// Agrupa escritura rápida y conserva por unos minutos solo respuestas validadas.
   Future<List<ProductNameSuggestion>> searchProductNames(String input) {
@@ -483,6 +529,7 @@ class ProductsViewModel extends ChangeNotifier {
   // La lista privada se vincula a la sesion para no mostrar publicaciones de una cuenta anterior.
   List<AgriculturalProduct> _myProducts = const [];
   Map<String, PublicationSummary> _myPublicationSummaries = const {};
+  Map<String, OrganicAvailability> _myOrganicAvailabilities = const {};
   bool _mySummariesLoading = false;
   ProductsStatus _myStatus = ProductsStatus.idle;
   String? _myOwnerId;
@@ -503,6 +550,21 @@ class ProductsViewModel extends ChangeNotifier {
           _myRevision == MarketplaceRevision.value
       ? _myPublicationSummaries
       : const {};
+  Map<String, OrganicAvailability> get myOrganicAvailabilities =>
+      _myOwnerId == _productsRepository.currentUserId &&
+          _myRevision == MarketplaceRevision.value
+      ? _myOrganicAvailabilities
+      : const {};
+
+  void updateMyOrganicAvailability(OrganicAvailability updated) {
+    final owner = _productsRepository.currentUserId;
+    if (owner == null || owner != _myOwnerId) return;
+    _myOrganicAvailabilities = Map.unmodifiable({
+      ..._myOrganicAvailabilities,
+      updated.productId: updated,
+    });
+    if (!_disposed) notifyListeners();
+  }
   bool get mySummariesLoading =>
       _myOwnerId == _productsRepository.currentUserId &&
       _myRevision == MarketplaceRevision.value &&
@@ -539,6 +601,7 @@ class ProductsViewModel extends ChangeNotifier {
     }
     if (_myOwnerId != owner) {
       _myProducts = const [];
+      _myOrganicAvailabilities = const {};
       _myOwnerId = owner;
       _myStatus = ProductsStatus.idle;
     }
@@ -554,6 +617,7 @@ class ProductsViewModel extends ChangeNotifier {
     _myLoadingOwner = owner;
     _myLoadingRevision = revision;
     _myPublicationSummaries = const {};
+    _myOrganicAvailabilities = const {};
     _mySummariesLoading = false;
     _myStatus = ProductsStatus.loading;
     _myError = null;
@@ -596,6 +660,42 @@ class ProductsViewModel extends ChangeNotifier {
               'loadMyPublicationSummaries',
               error,
             );
+          }
+          if (_organicEnabled) {
+            final organicProducts = rows
+                .where((p) => p.isOrganic && p.producerId == owner)
+                .toList();
+            if (organicProducts.isNotEmpty) {
+              final availabilities = <String, OrganicAvailability>{};
+              for (final organic in organicProducts) {
+                if (_disposed ||
+                    !identical(_myLoad, completion) ||
+                    _productsRepository.currentUserId != owner ||
+                    revision != MarketplaceRevision.value) {
+                  break;
+                }
+                try {
+                  final status = await organicOffersRepository
+                      .readMyAvailability(organic.id)
+                      .timeout(_listTimeout);
+                  if (status != null) availabilities[organic.id] = status;
+                } on OrganicOfferException catch (error) {
+                  if (error.isUnavailable) break;
+                } catch (error) {
+                  ProductsRepository.debugReadError(
+                    'readMyOrganicAvailability',
+                    error,
+                  );
+                }
+              }
+              if (!_disposed &&
+                  identical(_myLoad, completion) &&
+                  _productsRepository.currentUserId == owner &&
+                  revision == MarketplaceRevision.value &&
+                  availabilities.isNotEmpty) {
+                _myOrganicAvailabilities = Map.unmodifiable(availabilities);
+              }
+            }
           }
         }
       } else if (!_disposed &&
@@ -734,11 +834,12 @@ class ProductsViewModel extends ChangeNotifier {
     if (_isSubmitting || _publicationRequiresReview) return false;
     _publicationWarning = null;
     _lastUploadError = null;
+    _lastCreatedProductId = null;
     _isSubmitting = true;
     _errorMessage = null;
     notifyListeners();
     try {
-      await _productsRepository.createPreorderProduct(
+      final productId = await _productsRepository.createPreorderProduct(
         initialPhase: initialPhase,
         name: name,
         description: description,
@@ -749,6 +850,7 @@ class ProductsViewModel extends ChangeNotifier {
         unit: unit,
         estimatedHarvestDate: estimatedHarvestDate,
       );
+      _lastCreatedProductId = productId;
       await _refreshLists();
       if (_catalogueStatus == ProductsStatus.error) {
         _publicationWarning = 'El producto se guardo, pero no se pudo actualizar el catalogo. Recarga tus publicaciones; no vuelvas a publicarla.';
@@ -762,6 +864,7 @@ class ProductsViewModel extends ChangeNotifier {
       _publicationRequiresReview = error.requiresReview;
       // El producto ya existe: devolver exito con advertencia evita que el formulario lo duplique.
       if (error.productId != null) {
+        _lastCreatedProductId = error.productId;
         await _refreshLists();
         _publicationWarning = error.message;
         return true;

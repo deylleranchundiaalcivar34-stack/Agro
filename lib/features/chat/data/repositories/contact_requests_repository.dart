@@ -6,17 +6,32 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/network/supabase_service.dart';
+import '../../../products/data/models/organic_offer.dart';
+import '../../../products/data/services/organic_offers_service.dart';
+import '../models/consultation_context.dart';
 import '../models/contact_request.dart';
 import '../models/unified_chat.dart';
 import 'chat_realtime.dart';
 
-/// Gestiona solicitudes de contacto y respuestas del productor.
+/// Gestiona solicitudes de contacto comerciales y orgánicas, y respuestas del productor.
 class ContactRequestsRepository {
-  ContactRequestsRepository({required SupabaseService supabaseService})
-    : _service = supabaseService;
+  ContactRequestsRepository({
+    required SupabaseService supabaseService,
+    SharedPreferencesAsync? storage,
+    bool? organicEnabled,
+  }) : _service = supabaseService,
+       _storageOverride = storage,
+       _organicEnabled = organicEnabled ?? organicOffersEnabled;
 
   final SupabaseService _service;
+  final SharedPreferencesAsync? _storageOverride;
+  final bool _organicEnabled;
   static final _activeRequests = <String, Future<ContactRequest>>{};
+
+  SharedPreferencesAsync get _storage =>
+      _storageOverride ?? SharedPreferencesAsync();
+
+  bool get isOrganicEnabled => _organicEnabled;
 
   String get currentUserId =>
       _service.currentUser?.id ??
@@ -108,6 +123,140 @@ class ContactRequestsRepository {
     await journal.remove(key);
     if (currentUserId != account) throw StateError('La sesión cambió.');
     return confirmed;
+  }
+
+  /// Envía la consulta orgánica por RPC (ORG-04) conservando el mismo UUID ante reintentos.
+  Future<ContactRequest> createOrganicWithRetry({
+    required String productId,
+    required double quantity,
+    required String initialMessage,
+  }) {
+    if (!_organicEnabled) {
+      return Future.error(
+        const OrganicOfferException(
+          'Las consultas de aprovechamiento orgánico aún no están habilitadas.',
+          kind: OrganicErrorKind.unavailable,
+        ),
+      );
+    }
+    final account = currentUserId;
+    final trimmed = initialMessage.trim();
+    final argumentId = const Uuid().v5(
+      Namespace.url.value,
+      jsonEncode([account, 'organico', productId, quantity, trimmed]),
+    );
+    final key = 'agro.org04.pending.$argumentId';
+    return _activeRequests.putIfAbsent(key, () async {
+      try {
+        return await _submitOrganicPending(
+          key,
+          account,
+          productId,
+          quantity,
+          trimmed,
+        );
+      } finally {
+        _activeRequests.remove(key);
+      }
+    });
+  }
+
+  Future<ContactRequest> _submitOrganicPending(
+    String key,
+    String account,
+    String productId,
+    double quantity,
+    String initialMessage,
+  ) async {
+    final cached = await _storage.getString(key);
+    // Una clave recuperada puede corresponder a una consulta ya creada.
+    final createdHere = cached == null || cached.trim().isEmpty;
+    final requestId = createdHere ? const Uuid().v4() : cached.trim();
+    if (createdHere) await _storage.setString(key, requestId);
+    if (currentUserId != account) {
+      throw const OrganicOfferException(
+        'La sesión orgánica cambió.',
+        kind: OrganicErrorKind.unauthorized,
+      );
+    }
+    var submitted = false;
+    try {
+      final conversationId = await _service.client.rpc(
+        'agro_consultar_oferta_organica',
+        params: {
+          'p_solicitud': requestId,
+          'p_producto': productId,
+          'p_cantidad': quantity,
+          'p_mensaje': initialMessage,
+        },
+      ) as String;
+      // Un fallo posterior al envío solo afecta a la recuperación de la tarjeta.
+      submitted = true;
+      if (currentUserId != account) {
+        throw const OrganicOfferException(
+          'La sesión orgánica cambió.',
+          kind: OrganicErrorKind.unauthorized,
+        );
+      }
+      _sendPush('contact_request', requestId);
+      final row = await _service.client
+          .from('chat03_tarjetas_solicitud')
+          .select()
+          .eq('id_solicitud', requestId)
+          .eq('id_conversacion', conversationId)
+          .single();
+      if (currentUserId != account) {
+        throw const OrganicOfferException(
+          'La sesión orgánica cambió.',
+          kind: OrganicErrorKind.unauthorized,
+        );
+      }
+      final request = ContactRequest.fromMap(row);
+      // Solo la tarjeta correspondiente confirma la recuperación de esta intención.
+      if (request.id != requestId || request.chatId != conversationId) {
+        throw const OrganicOfferException(
+          'No se pudo verificar la consulta enviada.',
+          kind: OrganicErrorKind.unknown,
+          preserveRetryKey: true,
+        );
+      }
+      await _storage.remove(key);
+      return request;
+    } catch (error) {
+      final mapped = OrganicOffersService.mapFailure(error);
+      if (createdHere && !submitted && !mapped.preserveRetryKey) {
+        await _storage.remove(key);
+      }
+      throw mapped;
+    }
+  }
+
+  /// Lee el estado y permisos de una solicitud mediante `agro_contexto_consulta`.
+  /// Con el flag desactivado devuelve `null` sin realizar llamadas RPC.
+  Future<ConsultationContext?> readOrganicContext(String requestId) async {
+    if (!_organicEnabled) return null;
+    final account = currentUserId;
+    try {
+      final result = await _service.client.rpc(
+        'agro_contexto_consulta',
+        params: {'p_solicitud': requestId},
+      );
+      if (currentUserId != account) {
+        throw const OrganicOfferException(
+          'La sesión orgánica cambió.',
+          kind: OrganicErrorKind.unauthorized,
+        );
+      }
+      if (result is! Map) {
+        throw const OrganicOfferException(
+          'Respuesta inesperada al consultar el contexto de la solicitud.',
+          kind: OrganicErrorKind.unknown,
+        );
+      }
+      return ConsultationContext.fromMap(Map<String, dynamic>.from(result));
+    } catch (error) {
+      throw OrganicOffersService.mapFailure(error);
+    }
   }
 
   /// La vista devuelve la tarjeta de la solicitud confirmada por el servidor.

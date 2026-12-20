@@ -1,6 +1,9 @@
 import 'auth_transition.dart';
 
 import 'package:flutter/material.dart';
+
+import '../../features/products/data/models/phase_proposal.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../constants/app_durations.dart';
@@ -432,7 +435,9 @@ class AppRouter {
                               : ProductEditView(
                                   productId: state.pathParameters['id']!,
                                   informationOnly:
-                                      state.uri.queryParameters['information'] ==
+                                      state
+                                          .uri
+                                          .queryParameters['information'] ==
                                       '1',
                                   quantityOnly:
                                       state.uri.queryParameters['quantity'] ==
@@ -446,6 +451,10 @@ class AppRouter {
                       state: state,
                       child: ProductDetailView(
                         productId: state.pathParameters['id']!,
+                        proposalId: state.uri.queryParameters['propuesta'],
+                        phaseTarget: state.extra is PhaseTarget
+                            ? state.extra as PhaseTarget
+                            : null,
                       ),
                     ),
                   ),
