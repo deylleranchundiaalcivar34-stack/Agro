@@ -30,11 +30,11 @@ class _ProductPhotoGalleryState extends State<ProductPhotoGallery> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final images = widget.images;
-      final maxHeight = (MediaQuery.sizeOf(context).height * .45).clamp(
+      final maxHeight = (MediaQuery.sizeOf(context).height * .36).clamp(
         160.0,
-        360.0,
+        images.isEmpty ? 160.0 : 300.0,
       );
-      final height = (constraints.maxWidth * .75)
+      final height = (constraints.maxWidth * .67)
           .clamp(160.0, maxHeight)
           .toDouble();
       return ClipRRect(

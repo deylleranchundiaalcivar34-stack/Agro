@@ -760,8 +760,13 @@ void main() {
   ) async {
     rows[0]['id_productor'] = 'otro-productor';
     rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
+    rows[0]['unidad_medida'] = 'kg';
+    rows[0]['precio_unitario'] = 3.125;
     await open(tester, page: detailOfFirstProduct());
     expect(find.text('Tomates'), findsOneWidget);
+    expect(find.text('\$3.125/kg'), findsOneWidget);
+    expect(find.text('Cantidad anunciada'), findsOneWidget);
+    expect(find.textContaining('no confirma stock libre'), findsOneWidget);
     expect(find.text('Pedidos asociados'), findsNothing);
     expect(find.text('Editar información'), findsNothing);
     expect(inventoryReads, 0);

@@ -13,6 +13,8 @@ import '../widgets/organic_recommendations.dart';
 import '../widgets/product_scaffold.dart';
 import '../widgets/product_photo_gallery.dart';
 import '../widgets/product_share_button.dart';
+import '../widgets/public_product_availability.dart';
+import '../widgets/purchase_amount_format.dart';
 import '../../../../core/widgets/skeleton_block.dart';
 import '../../../profile/data/models/public_contact_profile.dart';
 
@@ -328,6 +330,7 @@ class _DetailState extends State<_Detail> {
                     if (product.description?.trim().isNotEmpty == true) ...[
                       const SizedBox(height: 16),
                       AgroPanel(
+                        padding: const EdgeInsets.all(12),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -339,7 +342,7 @@ class _DetailState extends State<_Detail> {
                             SelectableText(
                               product.description!.trim(),
                               style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(height: 1.5),
+                                  ?.copyWith(height: 1.4),
                             ),
                           ],
                         ),
@@ -596,7 +599,7 @@ class _ProductHeading extends StatelessWidget {
           ),
         ],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 8),
       Text(
         product.name,
         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -625,7 +628,7 @@ class _ProductHeading extends StatelessWidget {
       if (!product.isOrganic) ...[
         const SizedBox(height: 16),
         Text(
-          product.priceWithUnit,
+          '\$${formatPurchaseAmount(product.unitPrice.toStringAsFixed(4))}${product.unit == null ? '' : '/${product.unit!.symbol}'}',
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
             color: AppColors.primaryDark,
             fontWeight: FontWeight.w800,
@@ -633,8 +636,10 @@ class _ProductHeading extends StatelessWidget {
         ),
         Text(
           product.isPresale
-              ? 'Precio anunciado · preventa'
-              : 'Precio publicado',
+              ? 'Precio por medida · preventa'
+              : product.unit == null
+              ? 'Precio publicado · unidad sin registrar'
+              : 'Precio por unidad de medida',
           style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: AppColors.textSecondary),
         ),
@@ -660,9 +665,19 @@ class _ProductFacts extends StatelessWidget {
               ? 'Cantidad no comercializable'
               : product.isPresale
               ? 'Cosecha estimada'
-              : 'Cantidad física anunciada',
+              : 'Cantidad anunciada',
           value: product.quantityWithUnit,
         ),
+      if (showQuantity && !product.isOrganic) ...[
+        const SizedBox(height: 8),
+        Text(
+          product.isPresale
+              ? 'Estimación de cosecha; no confirma existencias físicas.'
+              : publicProductAvailabilityNotice,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: AppColors.textSecondary),
+        ),
+      ],
       if (product.estimatedHarvestDate != null && !product.isOrganic) ...[
         if (showQuantity) const SizedBox(height: 8),
         _FactCard(
@@ -688,6 +703,7 @@ class _FactCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AgroPanel(
+    padding: const EdgeInsets.all(12),
     child: Row(
       children: [
         Icon(icon, color: AppColors.primary),
