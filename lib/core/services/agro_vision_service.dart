@@ -85,6 +85,49 @@ class AgroVisionService {
 
   bool get isSupported => !_disposed;
 
+  Future<String> generateDescription({
+    required String name,
+    required int categoryId,
+  }) async {
+    final client = Supabase.instance.client;
+    final owner = client.auth.currentUser?.id;
+    if (_disposed || owner == null || !await hasConnection()) {
+      throw const AgroVisionException(
+        'Sin conexión. Puedes escribir u omitir la descripción.',
+      );
+    }
+    try {
+      if (_disposed || client.auth.currentUser?.id != owner) {
+        throw StateError('La sesión cambió.');
+      }
+      final response = await client.functions
+          .invoke(
+            'recognize-product',
+            body: {
+              'mode': 'description',
+              'productName': name,
+              'categoryId': categoryId,
+            },
+          )
+          .timeout(const Duration(seconds: 40));
+      if (_disposed || client.auth.currentUser?.id != owner) {
+        throw StateError('La sesión cambió.');
+      }
+      final text = response.data is Map ? response.data['description'] : null;
+      if (response.status != 200 ||
+          text is! String ||
+          text.trim().isEmpty ||
+          text.runes.length > 500) {
+        throw const FormatException('Descripción inválida.');
+      }
+      return text.trim();
+    } catch (_) {
+      throw const AgroVisionException(
+        'No se pudo generar la descripción. Puedes escribirla u omitirla.',
+      );
+    }
+  }
+
   Future<List<AgroProductoDetectado>> detectarProductoDesdeXFile(
     XFile image,
   ) async {

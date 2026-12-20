@@ -20,6 +20,7 @@ import '../widgets/product_name_field.dart';
 import '../../data/models/product_unit.dart';
 import '../widgets/product_quantity_fields.dart';
 import '../widgets/product_offer_preview.dart';
+import '../widgets/product_description_field.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/constants/app_routes.dart';
@@ -68,6 +69,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   bool _isSelectingImage = false;
   late final ProductRecognitionViewModel _recognition;
   AgroVisionService? _ownedVisionService;
+  late final AgroVisionService _vision;
   DateTime? _harvest;
   bool get _dirty =>
       _name.text.isNotEmpty ||
@@ -86,6 +88,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         widget.visionService ??
         context.read<AgroVisionService?>() ??
         (_ownedVisionService = AgroVisionService());
+    _vision = vision;
     _recognition = ProductRecognitionViewModel(
       vision: vision,
       products: context.read<ProductsViewModel>(),
@@ -562,19 +565,16 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                     ),
                     const SizedBox(height: 16),
                     // La descripción es opcional y se comparte entre ambas fases iniciales.
-                    TextFormField(
+                    ProductDescriptionField(
                       controller: _description,
-                      minLines: 1,
-                      maxLines: 5,
-                      maxLength: 500,
-                      decoration: const InputDecoration(
-                        labelText: 'Descripción (opcional)',
-                        helperText: 'Características, calidad o condiciones',
-                        helperMaxLines: 3,
-                      ),
-                      validator: (value) => (value?.runes.length ?? 0) > 500
-                          ? 'Máximo 500 caracteres.'
+                      enabled: !vm.isSubmitting,
+                      identity: _identityLocked && _category != null
+                          ? '${_category}:${_name.text}'
                           : null,
+                      generate: () => _vision.generateDescription(
+                        name: _name.text,
+                        categoryId: _category!,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     // Un resultado incierto requiere revisar las publicaciones antes de repetir el alta.
