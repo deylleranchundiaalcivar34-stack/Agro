@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../../../../core/behavior/device_features.dart';
+import '../../../../core/behavior/device_permissions.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/notifications/push_notifications_service.dart';
 
@@ -25,6 +26,10 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
   late final AppLifecycleListener _lifecycle;
   bool? _locationAllowed;
   bool? _notificationsAllowed;
+  Map<String, DevicePermissionState> _states = {};
+  bool? _gps;
+  bool _busy = false;
+  int _readVersion = 0;
 
   bool get _mobile =>
       !kIsWeb &&
@@ -65,14 +70,27 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
 
   Future<void> _readPermissions() async {
     if (!_mobile) return;
+    final version = ++_readVersion;
+    final states = await DevicePermissions.readAndroid();
     final (location, notifications) = await (
-      widget.isAdministrator ? Future<bool?>.value() : _readLocation(),
+      _readLocation(),
       _readNotifications(),
     ).wait;
-    if (!mounted) return;
+    bool? gps;
+    try {
+      gps = await Geolocator.isLocationServiceEnabled();
+    } catch (_) {}
+    if (!mounted || version != _readVersion) return;
     setState(() {
+      _states = states;
+      _gps = gps;
       _locationAllowed = location;
-      _notificationsAllowed = notifications;
+      final nativeNotifications = states['notifications'];
+      _notificationsAllowed =
+          nativeNotifications == null ||
+              nativeNotifications == DevicePermissionState.unavailable
+          ? notifications
+          : nativeNotifications == DevicePermissionState.granted;
     });
   }
 
@@ -99,13 +117,58 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
   }
 
   Future<void> _setFeature(DeviceFeature feature, bool enabled) async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
       await _features.setEnabled(feature, enabled);
+      if (enabled && feature != DeviceFeature.photos) {
+        await _authorize(feature);
+      }
       if (feature == DeviceFeature.notifications) {
         unawaited(PushNotificationsService.instance.registerIfAllowed());
       }
     } catch (_) {
       _showMessage('No se pudo guardar el cambio.');
+    } finally {
+      await _readPermissions();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _authorize(DeviceFeature feature) async {
+    final state = _states[feature.name];
+    if (state == DevicePermissionState.restricted ||
+        state == DevicePermissionState.permanentlyDenied) {
+      await _openSettings();
+    } else if (feature == DeviceFeature.location) {
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.deniedForever) {
+        await _openSettings();
+      } else if (permission == LocationPermission.denied) {
+        await Geolocator.requestPermission();
+      }
+    } else if (_pushAvailable && _notificationsAllowed != true) {
+      if (state == DevicePermissionState.denied ||
+          _notificationsAllowed == false &&
+              state != DevicePermissionState.pending) {
+        await _openSettings();
+      } else {
+        await FirebaseMessaging.instance.requestPermission();
+      }
+      await PushNotificationsService.instance.registerIfAllowed();
+    }
+  }
+
+  Future<void> _systemAction(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (_) {
+      _showMessage('No se pudo abrir el permiso. Intenta nuevamente.');
+    } finally {
+      await _readPermissions();
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -124,7 +187,7 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Widget _featureTile(
+  Widget _permissionTile(
     DeviceFeature feature, {
     required IconData icon,
     required String title,
@@ -134,16 +197,79 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
     listenable: _features,
     builder: (context, child) {
       final enabled = _features.isEnabled(feature);
+      final picker = feature == DeviceFeature.photos;
+      final active = enabled && (picker || systemAllowed == true);
+      final state = _states[feature.name];
+      final status = !enabled
+          ? 'Pausado en AGRO+'
+          : picker
+          ? 'Habilitado · selector del sistema'
+          : systemAllowed == true
+          ? 'Permitido'
+          : state?.label ??
+                (systemAllowed == false ? 'Denegado' : 'Comprobando permiso…');
+      final text = Theme.of(context).textTheme;
       return SwitchListTile.adaptive(
-        secondary: Icon(icon, color: AppColors.primary),
-        title: Text(title),
-        subtitle: Text(
-          enabled && systemAllowed == false
-              ? '$description Falta permitir el acceso en Ajustes.'
-              : description,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
         ),
-        value: enabled,
-        onChanged: (value) => _setFeature(feature, value),
+        secondary: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: AppColors.primarySurface,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, size: 22, color: AppColors.primary),
+        ),
+        title: Text(
+          title,
+          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                description,
+                style: text.bodySmall?.copyWith(color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                status,
+                style: text.bodySmall?.copyWith(
+                  color: active ? AppColors.primary : AppColors.textSecondary,
+                ),
+              ),
+              if (feature == DeviceFeature.location && _gps == false)
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _systemAction(() async {
+                          if (!await DevicePermissions.openSettings(gps: true)) {
+                            _showMessage(
+                              'Activa el GPS en los ajustes del teléfono.',
+                            );
+                          }
+                        }),
+                  child: const Text('GPS apagado · Configurar'),
+                ),
+            ],
+          ),
+        ),
+        value: active,
+        onChanged: _busy
+            ? null
+            : (value) {
+                // Android revokes runtime permissions in Settings, never optimistically.
+                if (!picker && !value) {
+                  unawaited(_systemAction(_openSettings));
+                } else {
+                  unawaited(_setFeature(feature, value));
+                }
+              },
       );
     },
   );
@@ -151,71 +277,73 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
   @override
   Widget build(BuildContext context) {
     if (!_mobile) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Permisos del dispositivo',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Elige qué usa Agro+. Los permisos del sistema se gestionan '
-          'en los ajustes del teléfono.',
-        ),
-        const SizedBox(height: 12),
-        Card(
-          margin: EdgeInsets.zero,
-          color: AppColors.surface,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            side: const BorderSide(color: AppColors.divider),
-            borderRadius: BorderRadius.circular(18),
+    const divider = Divider(height: 1, indent: 16, endIndent: 16);
+    return Card(
+      margin: EdgeInsets.zero,
+      color: AppColors.surface,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: AppColors.divider),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+            child: Text(
+              'Permisos de la aplicación',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
           ),
-          child: Column(
-            children: [
-              if (!widget.isAdministrator) ...[
-                _featureTile(
-                  DeviceFeature.location,
-                  icon: Icons.location_on_outlined,
-                  title: 'Ubicación',
-                  description: 'Encuentra productores cerca de ti en Mapa.',
-                  systemAllowed: _locationAllowed,
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-              ],
-              if (_pushAvailable) ...[
-                _featureTile(
-                  DeviceFeature.notifications,
-                  icon: Icons.notifications_outlined,
-                  title: 'Notificaciones',
-                  description: widget.isAdministrator
-                      ? 'Permite recibir avisos de Administración cuando estén disponibles.'
-                      : 'Recibe avisos de nuevos mensajes.',
-                  systemAllowed: _notificationsAllowed,
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-              ],
-              _featureTile(
-                DeviceFeature.photos,
-                icon: Icons.photo_camera_outlined,
-                title: 'Cámara y galería',
-                description: widget.isAdministrator
-                    ? 'Elige una foto para tu perfil administrativo.'
-                    : 'Toma fotos y elige imágenes en Agro+.',
-              ),
-            ],
+          _permissionTile(
+            DeviceFeature.location,
+            icon: Icons.location_on_outlined,
+            title: 'Ubicación',
+            description: 'Mapas y recorridos',
+            systemAllowed: _locationAllowed,
           ),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            onPressed: _openSettings,
-            icon: const Icon(Icons.settings_outlined),
-            label: const Text('Abrir ajustes del teléfono'),
+          divider,
+          _permissionTile(
+            DeviceFeature.photos,
+            icon: Icons.photo_camera_outlined,
+            title: 'Cámara y galería',
+            description: widget.isAdministrator
+                ? 'Foto del perfil'
+                : 'Fotografías de productos y perfil',
           ),
-        ),
-      ],
+          if (_pushAvailable) ...[
+            divider,
+            _permissionTile(
+              DeviceFeature.notifications,
+              icon: Icons.notifications_outlined,
+              title: 'Notificaciones',
+              description: 'Mensajes, pedidos y visitas',
+              systemAllowed: _notificationsAllowed,
+            ),
+          ],
+          divider,
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 4,
+            ),
+            leading: const Icon(
+              Icons.settings_outlined,
+              size: 20,
+              color: AppColors.textSecondary,
+            ),
+            title: const Text('Administrar permisos del dispositivo'),
+            trailing: const Icon(
+              Icons.open_in_new,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
+            onTap: _busy ? null : () => _systemAction(_openSettings),
+          ),
+        ],
+      ),
     );
   }
 }

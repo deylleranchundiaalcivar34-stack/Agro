@@ -1,3 +1,17 @@
+String weatherConditionLabel(int? code) => switch (code) {
+  0 => 'Despejado',
+  1 || 2 => 'Parcialmente nublado',
+  3 => 'Nublado',
+  45 || 48 => 'Neblina',
+  51 || 53 || 55 || 56 || 57 => 'Llovizna',
+  61 || 63 || 65 || 66 || 67 => 'Lluvia',
+  71 || 73 || 75 || 77 => 'Nieve',
+  80 || 81 || 82 => 'Chubascos',
+  85 || 86 => 'Nieve',
+  95 || 96 || 99 => 'Tormenta',
+  _ => 'Condición no disponible',
+};
+
 /// Agrupa el pronostico actual y diario.
 class WeatherForecast {
   const WeatherForecast({

@@ -1,6 +1,8 @@
+import '../../../../core/widgets/agro_brand_loading.dart';
+import '../../../../core/router/navigation.dart';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
@@ -91,7 +93,9 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView> {
     body: SafeArea(
       top: false,
       child: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: AgroBrandLoading('Cargando productor…', compact: true),
+            )
           : _error != null
           ? _ErrorState(message: _error!, onRetry: _load)
           : _location == null
@@ -257,7 +261,7 @@ class _ProductTile extends StatelessWidget {
         title: Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text('${product.categoryName} · ${product.priceWithUnit}'),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => context.push('${AppRoutes.products}/${product.id}'),
+        onTap: () => context.pushOnce('${AppRoutes.products}/${product.id}'),
       ),
     );
   }

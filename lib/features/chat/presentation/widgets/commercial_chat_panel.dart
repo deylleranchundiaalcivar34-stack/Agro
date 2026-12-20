@@ -1,3 +1,5 @@
+import '../../../../core/router/navigation.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -279,7 +281,7 @@ class _CommercialChatPanelState extends State<_CommercialChatPanel> {
         negotiated: true,
       );
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => DirectPurchaseView(model: model)),
+        AgroPageRoute(builder: (_) => DirectPurchaseView(model: model)),
       );
       if (_active) await _reload();
     } finally {

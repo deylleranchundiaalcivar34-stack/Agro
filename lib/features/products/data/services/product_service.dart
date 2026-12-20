@@ -500,6 +500,7 @@ class ProductService {
   Future<ProductModel> updateProduct(
     ProductModel product, {
     XFile? image,
+    bool updateInventoryFields = true,
   }) async {
     if ((product.descripcion?.runes.length ?? 0) > 500) {
       throw const ProductEditException(
@@ -525,7 +526,7 @@ class ProductService {
       throw const ProductEditException('Solo puedes editar tus publicaciones.');
     }
     if (product.nombreProducto.trim().length < 3 ||
-        !product.hasValidQuantity ||
+        (updateInventoryFields && !product.hasValidQuantity) ||
         !product.precioUnitario.isFinite ||
         product.precioUnitario < 0) {
       throw const ProductEditException(
@@ -541,6 +542,13 @@ class ProductService {
     // La fase solo se cambia por RPC; el PATCH normal tampoco reasigna propietario.
     fields.remove('id_fase_actual');
     fields.remove('id_productor');
+    // Ocultar o republicar tiene su propia operación y validación de fase.
+    fields.remove('estado_publicacion');
+    // La edición de metadatos nunca reenvía un saldo ni una unidad históricos.
+    if (!updateInventoryFields) {
+      fields.remove('cantidad_disponible');
+      fields.remove('unidad_medida');
+    }
     final response = await _client
         .from('productos')
         .update(fields)

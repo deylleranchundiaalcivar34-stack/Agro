@@ -81,9 +81,9 @@ BEGIN
     IF pg_catalog.has_any_column_privilege(r.oid,'public.tipos_usuario','SELECT') THEN RAISE EXCEPTION 'SELECT accesible desde anon mediante %', r.rolname; END IF;
   END LOOP;
   FOR c IN SELECT * FROM agro_permiso_interno LOOP
-    IF c.permitido IS DISTINCT FROM CASE WHEN c.objeto = 'tabla' AND c.columna IS NULL THEN pg_catalog.has_table_privilege(c.rol,'public.tipos_usuario',c.permiso)
+    IF c.permitido IS DISTINCT FROM (CASE WHEN c.objeto = 'tabla' AND c.columna IS NULL THEN pg_catalog.has_table_privilege(c.rol,'public.tipos_usuario',c.permiso)
       WHEN c.objeto = 'tabla' THEN pg_catalog.has_column_privilege(c.rol,'public.tipos_usuario',c.columna,c.permiso)
-      ELSE pg_catalog.has_sequence_privilege(c.rol,'public.tipos_usuario_id_tipo_usuario_seq',c.permiso) END THEN
+      ELSE pg_catalog.has_sequence_privilege(c.rol,'public.tipos_usuario_id_tipo_usuario_seq',c.permiso) END) THEN
       RAISE EXCEPTION 'Cambiaría un permiso interno de % en %: %', c.rol, c.objeto, c.permiso;
     END IF;
   END LOOP;

@@ -1,3 +1,5 @@
+import '../../../../core/router/navigation.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -113,7 +115,7 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
       );
       await _load();
       if (mounted && accept && chatId != null) {
-        context.push('${AppRoutes.chatList}/$chatId');
+        context.pushOnce('${AppRoutes.chatList}/$chatId');
       }
     } catch (_) {
       if (mounted) {
@@ -188,7 +190,9 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
                 : () => _respond(request, accept: false),
             onOpenChat: request.chatId == null
                 ? null
-                : () => context.push('${AppRoutes.chatList}/${request.chatId}'),
+                : () => context.pushOnce(
+                    '${AppRoutes.chatList}/${request.chatId}',
+                  ),
           );
         },
       ),

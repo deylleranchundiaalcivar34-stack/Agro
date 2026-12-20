@@ -1,3 +1,5 @@
+import '../../../../core/widgets/agro_ui.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -26,17 +28,16 @@ class ProductScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context);
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-    );
+    final shape = RoundedRectangleBorder(borderRadius: AgroUi.corners);
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: AgroUi.corners,
       borderSide: const BorderSide(color: AppColors.divider),
     );
     final button = ButtonStyle(
       shape: WidgetStatePropertyAll(shape),
+      minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
       padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
     );
 
@@ -78,12 +79,13 @@ class ProductScaffold extends StatelessWidget {
         outlinedButtonTheme: OutlinedButtonThemeData(style: button),
         dialogTheme: base.dialogTheme.copyWith(
           shape: shape,
+          titleTextStyle: base.textTheme.titleLarge?.copyWith(
+            color: AppColors.textPrimary,
+          ),
           backgroundColor: AppColors.surface,
         ),
         chipTheme: base.chipTheme.copyWith(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           side: const BorderSide(color: AppColors.divider),
         ),
       ),

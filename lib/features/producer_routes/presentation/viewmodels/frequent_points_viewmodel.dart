@@ -13,6 +13,11 @@ class FrequentPointsViewModel extends ChangeNotifier {
   bool _writing = false;
   bool _disposed = false;
   String? _loadError;
+  bool metadataReady = false;
+  Future<void> checkMetadata() async {
+    metadataReady = await _repository.supportsDetails();
+    _notify();
+  }
 
   List<FrequentPoint> get points => _points;
   bool get loading => _loading;
@@ -37,6 +42,7 @@ class FrequentPointsViewModel extends ChangeNotifier {
     String? id,
     required String name,
     required LatLng coordinates,
+    FrequentPointDetails? details,
   }) async {
     if (_writing) return false;
     _writing = true;
@@ -46,6 +52,7 @@ class FrequentPointsViewModel extends ChangeNotifier {
         id: id,
         name: name,
         coordinates: coordinates,
+        details: details,
       );
       final points = [..._points.where((point) => point.id != saved.id), saved]
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));

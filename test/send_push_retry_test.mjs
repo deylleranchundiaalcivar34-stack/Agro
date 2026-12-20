@@ -37,6 +37,10 @@ globalThis.fetch = async (url, options = {}) => {
       delivery_reference: '60000000-0000-0000-0000-000000000001',
     });
   }
+  if (url.endsWith('/rec06_autorizar_push')) {
+    return response({receptor: 'other', titulo: 'Visita', visit_request_id: '00000000-0000-0000-0000-000000000070',
+      delivery_reference: '60000000-0000-0000-0000-000000000001'});
+  }
   if (url.endsWith('/chat05_autorizar_push_v2')) {
     return response({ receptor: 'other', titulo: 'Nuevo mensaje', chat_id: 'chat' });
   }
@@ -79,7 +83,7 @@ assert.equal(deliveries.get('a'), 1, 'no reenviar a dispositivo ya aceptado');
 assert.equal(deliveries.get('b'), 2, 'reintentar el dispositivo fallido');
 console.log('PASS entrega parcial, reintento por dispositivo y deduplicación');
 
-for (const kind of ['purchase','negotiation']) {
+for (const kind of ['purchase','negotiation','visit_request']) {
   reservations.clear();
   const response = await handler(new Request('https://example.test', {
     method: 'POST',
@@ -88,10 +92,11 @@ for (const kind of ['purchase','negotiation']) {
   }));
   assert.equal(response.status,200);
   assert.equal(lastNotification.kind,kind);
-  assert.equal(lastNotification.chat_id,'chat');
+  if (kind !== 'visit_request') assert.equal(lastNotification.chat_id,'chat');
+  else { assert.equal(lastNotification.chat_id,undefined); assert.equal(lastNotification.visit_request_id,'00000000-0000-0000-0000-000000000070'); }
   assert.equal(lastNotification.event_id,kind + ':60000000-0000-0000-0000-000000000001');
   if (kind==='purchase') assert.equal(lastNotification.purchase_id,'compra-1');
-  else {
+  else if (kind==='negotiation') {
     assert.equal(lastNotification.request_id,'solicitud-1');
     assert.equal(lastNotification.negotiation_id,'negociacion-1');
   }

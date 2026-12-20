@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +13,7 @@ import 'core/analytics/usage_analytics.dart';
 import 'core/network/supabase_service.dart';
 import 'core/behavior/device_features.dart';
 import 'core/constants/app_colors.dart';
+import 'core/constants/public_configuration.dart';
 import 'core/services/agro_vision_service.dart';
 import 'core/widgets/agro_ui.dart';
 import 'features/auth/data/repositories/profile_repository.dart';
@@ -52,14 +52,23 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
   HomeViewModel? _home;
   Future<void>? _services;
   bool _hasStoredSession = false;
-
   Future<void> _initializeServices() =>
       _services ??= _loadServices().catchError((Object error) {
         _services = null;
         throw error;
       });
-
   Future<void> _loadServices() async {
+    // El APK solo recibe la configuración pública del cliente de Supabase.
+    final url = PublicConfiguration.supabaseUrl.trim();
+    final anonKey = PublicConfiguration.supabaseAnonKey.trim();
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        anonKey.isEmpty) {
+      throw const MissingStartupConfiguration();
+    }
+
     final firebase = () async {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         try {
@@ -70,14 +79,11 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
         }
       }
     }();
-    await Future.wait([
-      dotenv.load(fileName: '.env'),
-      DeviceFeatures.instance.load(),
-    ]);
+    await DeviceFeatures.instance.load();
     await Supabase.initialize(
-      url: dotenv.env['SUPABASE_URL']!,
+      url: url,
       // ignore: deprecated_member_use
-      anonKey: dotenv.env['SUPABASE_ANON_KEY']!,
+      anonKey: anonKey,
     );
     if (mounted) {
       setState(

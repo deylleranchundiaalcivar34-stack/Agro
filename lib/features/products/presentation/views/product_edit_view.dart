@@ -20,6 +20,8 @@ import '../../../../core/widgets/skeleton_block.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/product_quantity.dart';
 import '../../data/models/product_unit.dart';
+import '../../data/models/product_inventory.dart';
+import '../../data/services/product_inventory_service.dart';
 import '../widgets/product_quantity_fields.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
@@ -30,10 +32,14 @@ class ProductEditView extends StatefulWidget {
     super.key,
     required this.productId,
     this.quantityOnly = false,
+    this.informationOnly = false,
+    this.inventoryAvailable = inventoryEnabled,
   });
   final String productId;
   // Permite reutilizar la pantalla para una actualizacion limitada a cantidad y unidad.
   final bool quantityOnly;
+  final bool informationOnly;
+  final bool inventoryAvailable;
   @override
   State<ProductEditView> createState() => _ProductEditViewState();
 }
@@ -47,6 +53,7 @@ class _ProductEditViewState extends State<ProductEditView> {
   final _price = TextEditingController();
   AgriculturalProduct? _product;
   String? _loadError;
+  bool _legacyInventoryEdit = false;
   ProductUnit? _unit;
   int? _category;
   XFile? _selectedImage;
@@ -73,10 +80,13 @@ class _ProductEditViewState extends State<ProductEditView> {
 
   /// Obtiene el producto, comprueba acceso y precarga los campos editables.
   Future<void> _load() async {
-    setState(() => _loadError = null);
+    setState(() {
+      _loadError = null;
+      _product = null;
+    });
     try {
       final vm = context.read<ProductsViewModel>();
-      if (!widget.quantityOnly) await vm.loadCatalogue();
+      if (!widget.quantityOnly) await vm.loadCategories();
       final product = await vm.getProduct(widget.productId);
       if (!mounted) return;
       final auth = context.read<AuthViewModel>();
@@ -91,7 +101,25 @@ class _ProductEditViewState extends State<ProductEditView> {
           'No se pudieron cargar las categorias. Intenta de nuevo.',
         );
       }
+      // Proteger el saldo también si la interfaz de movimientos está apagada.
+      var legacyInventoryEdit = !widget.informationOnly && product.isPresale;
+      if (!widget.informationOnly &&
+          !product.isOrganic &&
+          (widget.inventoryAvailable ||
+              product.isDirectSale ||
+              product.isAlternativeChannels)) {
+        try {
+          legacyInventoryEdit = !(await vm.readInventory(product.id))
+              .incorporated;
+        } on InventoryException catch (failure) {
+          legacyInventoryEdit = product.isPresale && failure.unavailable;
+        } catch (_) {
+          legacyInventoryEdit = false;
+        }
+        if (!mounted) return;
+      }
       setState(() {
+        _legacyInventoryEdit = legacyInventoryEdit;
         _product = product;
         _name.text = product.name;
         _description.text = product.description ?? '';
@@ -136,6 +164,7 @@ class _ProductEditViewState extends State<ProductEditView> {
     }
     // El modo reducido evita enviar nombre, precio, categoria, estado y fotografias.
     if (widget.quantityOnly) {
+      if (!_legacyInventoryEdit) return;
       if (!_key.currentState!.validate()) return;
       final vm = context.read<ProductsViewModel>();
       final ok = await vm.updateQuantity(
@@ -167,6 +196,14 @@ class _ProductEditViewState extends State<ProductEditView> {
       }
       return;
     }
+    // Un guardado de metadatos no vuelve a enviar el saldo leído.
+    final product = _product!;
+    final enteredQuantity = _legacyInventoryEdit
+        ? ProductQuantity.parse(_quantity.text)
+        : null;
+    final stockEdited =
+        enteredQuantity != null &&
+        (enteredQuantity != product.availableQuantity || _unit != product.unit);
     final ok = await context.read<ProductsViewModel>().updateProduct(
       productId: widget.productId,
       isPublished: _product!.isPublished,
@@ -174,7 +211,7 @@ class _ProductEditViewState extends State<ProductEditView> {
       description: _description.text,
       image: _selectedImage,
       categoryId: _category!,
-      quantity: ProductQuantity.parse(_quantity.text),
+      quantity: stockEdited ? enteredQuantity : null,
       unit: _unit,
       price: double.parse(_price.text.replaceAll(',', '.')),
       harvest: _harvest,
@@ -207,18 +244,18 @@ class _ProductEditViewState extends State<ProductEditView> {
     );
     if (!producer) {
       return ProductScaffold(
-        appBar: AppBar(title: const Text('Editar publicacion')),
+        appBar: const AgroPageAppBar(title: 'Editar producto'),
         body: const Center(child: Text('Esta accion es para productores.')),
       );
     }
     // La edicion espera la carga inicial y ofrece reintento si no se pudo completar.
     if (_product == null && producer) {
       return ProductScaffold(
-        appBar: AppBar(title: const Text('Editar publicacion')),
+        appBar: const AgroPageAppBar(title: 'Editar producto'),
         body: Center(
           child: _loadError == null
               ? ListView(
-                  padding: const EdgeInsets.all(24),
+                  padding: const EdgeInsets.all(16),
                   children: List.generate(
                     5,
                     (_) => const Padding(
@@ -240,6 +277,16 @@ class _ProductEditViewState extends State<ProductEditView> {
         ),
       );
     }
+    if (widget.quantityOnly && !_legacyInventoryEdit) {
+      return ProductScaffold(
+        appBar: const AgroPageAppBar(title: 'Editar cantidad'),
+        body: const Center(
+          child: Text(
+            'Consulta Inventario para gestionar la cantidad y la unidad.',
+          ),
+        ),
+      );
+    }
     if (widget.quantityOnly) return _quantityForm(context);
     final product = _product!;
     // Impide salir durante el guardado y bloquea la edicion simultanea de los campos.
@@ -247,7 +294,7 @@ class _ProductEditViewState extends State<ProductEditView> {
       canPop: !context.watch<ProductsViewModel>().isSubmitting,
       child: ProductScaffold(
         backgroundColor: AppColors.background,
-        appBar: const AgroPageAppBar(title: 'Editar publicacion'),
+        appBar: const AgroPageAppBar(title: 'Editar producto'),
         body: Consumer<ProductsViewModel>(
           builder: (context, vm, _) => SafeArea(
             child: AbsorbPointer(
@@ -256,14 +303,15 @@ class _ProductEditViewState extends State<ProductEditView> {
                 key: _key,
                 // Mantener campos y vista previa montados evita perder seleccion o validadores al desplazarse.
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Cabecera compacta: foto actual o nueva y opcion para deshacer el cambio local.
                       const ProductSectionHeading(
-                        'Fotografia',
-                        subtitle: 'Opcional · Una imagen clara ayuda a presentar tu producto.',
+                        'Fotografía',
+                        subtitle:
+                            'Opcional · Usa una foto clara de tu producto.',
                       ),
                       ProductImagePicker(
                         productName: _product!.name,
@@ -280,7 +328,7 @@ class _ProductEditViewState extends State<ProductEditView> {
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                       const SizedBox(height: 24),
-                      const ProductSectionHeading('Informacion del producto'),
+                      const ProductSectionHeading('Información del producto'),
                       TextFormField(
                         controller: _name,
                         textCapitalization: TextCapitalization.words,
@@ -331,13 +379,18 @@ class _ProductEditViewState extends State<ProductEditView> {
                       const SizedBox(height: 16),
                       // Cantidad y unidad se validan juntas segun las reglas compartidas.
                       const ProductSectionHeading('Disponibilidad y precio'),
-                      ProductQuantityFields(
-                        controller: _quantity,
-                        unit: _unit,
-                        onUnitChanged: (unit) => setState(() => _unit = unit),
-                        enabled: !vm.isSubmitting,
-                        label: _product!.quantityLabel,
-                      ),
+                      if (_legacyInventoryEdit)
+                        ProductQuantityFields(
+                          controller: _quantity,
+                          unit: _unit,
+                          onUnitChanged: (unit) => setState(() => _unit = unit),
+                          enabled: !vm.isSubmitting,
+                          label: _product!.quantityLabel,
+                        )
+                      else
+                        const Text(
+                          'Cantidad y unidad se gestionan desde Inventario.',
+                        ),
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _price,
@@ -408,36 +461,38 @@ class _ProductEditViewState extends State<ProductEditView> {
                           ],
                         ),
                       ],
-                      const SizedBox(height: 24),
-                      const Divider(),
-                      const ProductSectionHeading('Gestionar publicación'),
-                      Text(
-                        product.isPublished
-                            ? 'Visible en el catálogo'
-                            : 'Oculta en el catálogo',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                      if (!product.isOrganic) ...[
-                        const SizedBox(height: 8),
-                        ProductDeleteButton(
+                      if (!widget.informationOnly) ...[
+                        const SizedBox(height: 24),
+                        const Divider(),
+                        const ProductSectionHeading('Publicación'),
+                        Text(
+                          product.isPublished
+                              ? 'Visible en el catálogo'
+                              : 'Oculta en el catálogo',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        if (!product.isOrganic) ...[
+                          const SizedBox(height: 8),
+                          ProductDeleteButton(
+                            product: product,
+                            onDeleted: () => setState(() {
+                              _product = product.withVisibility(
+                                !product.isPublished,
+                              );
+                            }),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        ProductPermanentDeleteButton(
                           product: product,
-                          onDeleted: () => setState(() {
-                            _product = product.withVisibility(
-                              !product.isPublished,
-                            );
-                          }),
+                          busy: vm.isSubmitting,
+                          onConfirmed: (name) =>
+                              vm.permanentlyDeleteProduct(product.id, name),
+                          errorMessage: () => vm.errorMessage,
+                          onDeleted: () =>
+                              context.go('${AppRoutes.products}?mine=true'),
                         ),
                       ],
-                      const SizedBox(height: 16),
-                      ProductPermanentDeleteButton(
-                        product: product,
-                        busy: vm.isSubmitting,
-                        onConfirmed: (name) =>
-                            vm.permanentlyDeleteProduct(product.id, name),
-                        errorMessage: () => vm.errorMessage,
-                        onDeleted: () =>
-                            context.go('${AppRoutes.products}?mine=true'),
-                      ),
                     ],
                   ),
                 ),
@@ -450,7 +505,7 @@ class _ProductEditViewState extends State<ProductEditView> {
           builder: (context, vm, _) => SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,

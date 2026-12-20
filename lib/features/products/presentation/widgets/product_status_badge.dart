@@ -9,11 +9,13 @@ class ProductStatusBadge extends StatelessWidget {
     super.key,
     this.muted = false,
     this.style,
+    this.multiline = false,
   });
   final String label;
   final bool muted;
   final TextStyle? style;
+  final bool multiline;
   @override
   Widget build(BuildContext context) =>
-      AgroTag(label, muted: muted, style: style);
+      AgroTag(label, muted: muted, style: style, multiline: multiline);
 }

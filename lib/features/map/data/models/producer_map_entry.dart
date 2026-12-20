@@ -15,7 +15,12 @@ class ProducerMapEntry {
   ) {
     final productsByProducer = <String, List<AgriculturalProduct>>{};
     for (final product in products) {
-      if (!product.isPublished || product.availableQuantity <= 0) continue;
+      // El mapa comercial muestra solo oferta disponible fuera de la fase orgánica.
+      if (!product.isPublished ||
+          product.isOrganic ||
+          product.availableQuantity <= 0) {
+        continue;
+      }
       (productsByProducer[product.producerId] ??= []).add(product);
     }
 

@@ -316,19 +316,7 @@ class _ForecastContent extends StatelessWidget {
     return names[date.weekday - 1];
   }
 
-  static String _weatherDescription(int code) => switch (code) {
-    0 => 'Despejado',
-    1 || 2 => 'Parcialmente nublado',
-    3 => 'Nublado',
-    45 || 48 => 'Neblina',
-    51 || 53 || 55 || 56 || 57 => 'Llovizna',
-    61 || 63 || 65 || 66 || 67 => 'Lluvia',
-    71 || 73 || 75 || 77 => 'Nieve',
-    80 || 81 || 82 => 'Chubascos',
-    85 || 86 => 'Nieve',
-    95 || 96 || 99 => 'Tormenta',
-    _ => 'Condición variable',
-  };
+  static String _weatherDescription(int code) => weatherConditionLabel(code);
 }
 
 /// Informa que el pronostico no esta disponible.

@@ -2,10 +2,10 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/behavior/device_features.dart';
 
@@ -68,11 +68,7 @@ class ProductStorageService {
     if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
       return null;
     }
-    return await _picker.pickImage(
-      source: source,
-      imageQuality: 80,
-      maxWidth: 1600,
-    );
+    return _pickImage(source: source, imageQuality: 80, maxWidth: 1600);
   }
 
   /// Selects a compact profile image while leaving product-image selection unchanged.
@@ -82,12 +78,40 @@ class ProductStorageService {
     if (!DeviceFeatures.instance.isEnabled(DeviceFeature.photos)) {
       return null;
     }
-    return _picker.pickImage(
+    return _pickImage(
       source: source,
       imageQuality: 82,
       maxWidth: 512,
       maxHeight: 512,
     );
+  }
+
+  Future<XFile?> _pickImage({
+    required ImageSource source,
+    required int imageQuality,
+    required double maxWidth,
+    double? maxHeight,
+  }) async {
+    try {
+      return await _picker.pickImage(
+        source: source,
+        imageQuality: imageQuality,
+        maxWidth: maxWidth,
+        maxHeight: maxHeight,
+      );
+    } on PlatformException catch (error) {
+      if (error.code.contains('denied') || error.code.contains('restricted')) {
+        throw const ProductUploadException(
+          'El teléfono bloqueó el acceso. Revísalo en Seguridad → Abrir ajustes del teléfono.',
+        );
+      }
+      if (error.code == 'no_available_camera') {
+        throw const ProductUploadException(
+          'No hay una cámara disponible. Puedes elegir una imagen de la galería.',
+        );
+      }
+      rethrow;
+    }
   }
 
   // Subir la fotografia a Cloudinary.

@@ -1,5 +1,5 @@
--- Prueba integrada para revisi?n manual; no ejecutada. Guardar BASE ORIGINAL fuera de la transacci?n.
--- Ejecutar completa en una sola sesi?n como postgres; ante error ejecutar ROLLBACK y verificar su cierre.
+-- Prueba integrada para revisión manual. Guardar BASE ORIGINAL fuera de la transacción.
+-- Ejecutar completa en una sola sesión como postgres; ante error ejecutar ROLLBACK y verificar su cierre.
 -- Claims simulados; no se realizan actualizaciones de perfiles ni transiciones comerciales.
 BEGIN;
 SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
@@ -43,7 +43,7 @@ SELECT id_tipo_usuario, nombre_tipo FROM public.tipos_usuario
 WHERE nombre_tipo IN ('producer','buyer','admin') ORDER BY nombre_tipo,id_tipo_usuario;
 -- FIN FOTOGRAFIA COMPARABLE
 
--- MIGRACI?N: copia exacta sin BEGIN y COMMIT exteriores.
+-- MIGRACIÓN: copia exacta sin BEGIN y COMMIT exteriores.
 -- Propuesta no ejecutada: instalar solo después de revisar las dependencias remotas.
 
 SET LOCAL lock_timeout = '5s';
@@ -127,15 +127,15 @@ BEGIN
     IF pg_catalog.has_any_column_privilege(r.oid,'public.tipos_usuario','SELECT') THEN RAISE EXCEPTION 'SELECT accesible desde anon mediante %', r.rolname; END IF;
   END LOOP;
   FOR c IN SELECT * FROM agro_permiso_interno LOOP
-    IF c.permitido IS DISTINCT FROM CASE WHEN c.objeto = 'tabla' AND c.columna IS NULL THEN pg_catalog.has_table_privilege(c.rol,'public.tipos_usuario',c.permiso)
+    IF c.permitido IS DISTINCT FROM (CASE WHEN c.objeto = 'tabla' AND c.columna IS NULL THEN pg_catalog.has_table_privilege(c.rol,'public.tipos_usuario',c.permiso)
       WHEN c.objeto = 'tabla' THEN pg_catalog.has_column_privilege(c.rol,'public.tipos_usuario',c.columna,c.permiso)
-      ELSE pg_catalog.has_sequence_privilege(c.rol,'public.tipos_usuario_id_tipo_usuario_seq',c.permiso) END THEN
+      ELSE pg_catalog.has_sequence_privilege(c.rol,'public.tipos_usuario_id_tipo_usuario_seq',c.permiso) END) THEN
       RAISE EXCEPTION 'Cambiaría un permiso interno de % en %: %', c.rol, c.objeto, c.permiso;
     END IF;
   END LOOP;
 END $verificacion$;
 
--- PRUEBAS: copia exacta sin transacci?n exterior.
+-- PRUEBAS: copia exacta sin transacción exterior.
 -- Ejecutar manualmente como postgres en una sola sesión de prueba, después de la migración.
 -- Claims simulados: no sustituyen sesiones ni JWT reales. No imprime UUID ni datos personales.
 -- El UPDATE de perfiles se omite hasta auditar los triggers remotos y sus efectos.

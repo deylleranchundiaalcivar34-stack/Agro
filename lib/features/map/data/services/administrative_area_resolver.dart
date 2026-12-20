@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 
 /// Describe una coincidencia con una zona administrativa.
 class AdministrativeAreaMatch {
@@ -19,7 +20,7 @@ class AdministrativeAreaResolver {
   static const _assetPath = 'assets/data/ecuador_canton_boundaries.json';
   static const _coordinateScale = 100000;
 
-  Future<List<_BoundaryFeature>>? _cachedBoundaries;
+  static Future<List<_BoundaryFeature>>? _cachedBoundaries;
 
   /// Busca la zona administrativa correspondiente a un punto.
   Future<AdministrativeAreaMatch?> resolve({
@@ -55,7 +56,11 @@ class AdministrativeAreaResolver {
   }
 
   Future<List<_BoundaryFeature>> _loadBoundaries() async {
-    final decoded = jsonDecode(await rootBundle.loadString(_assetPath));
+    return compute(_decodeBoundaries, await rootBundle.loadString(_assetPath));
+  }
+
+  static List<_BoundaryFeature> _decodeBoundaries(String source) {
+    final decoded = jsonDecode(source);
     if (decoded is! Map<String, dynamic> ||
         decoded['coordinate_scale'] != _coordinateScale ||
         decoded['features'] is! List) {

@@ -1,8 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:proyecto_agro/features/splash/startup_loading_view.dart';
+import 'package:proyecto_agro/main.dart' as agro;
 
 void main() {
+  // El arranque avisa antes de conectar si faltan definiciones públicas.
+  testWidgets(
+    'el arranque sin configuración pública muestra un aviso de compilación',
+    (tester) async {
+      await agro.main();
+      await tester.pump();
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Falta la configuración pública de Supabase en esta compilación.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+    skip:
+        const bool.hasEnvironment('SUPABASE_URL') &&
+        const bool.hasEnvironment('SUPABASE_ANON_KEY'),
+  );
+
   testWidgets(
     'sin sesion no destella preparacion durante una recuperacion breve',
     (tester) async {

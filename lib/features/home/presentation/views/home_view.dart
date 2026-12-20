@@ -1,3 +1,6 @@
+import '../../../assistant/presentation/assistant_view.dart';
+import '../../../../core/router/navigation.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/constants/app_routes.dart';
+import '../../../../core/network/marketplace_revision.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
@@ -47,6 +51,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
   @override
   void initState() {
     super.initState();
+    MarketplaceRevision.changes.addListener(_refreshProductSnapshot);
     _freshnessTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted &&
           TickerMode.valuesOf(context).enabled &&
@@ -60,6 +65,16 @@ class _HomeViewContentState extends State<_HomeViewContent> {
       final products = context.read<ProductsViewModel>();
       products.loadCatalogue();
     });
+  }
+
+  // Actualiza el saldo mostrado después de operaciones locales de stock.
+  void _refreshProductSnapshot() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && TickerMode.valuesOf(context).enabled) {
+        unawaited(context.read<ProductsViewModel>().loadCatalogue());
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
@@ -82,6 +97,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
 
   @override
   void dispose() {
+    MarketplaceRevision.changes.removeListener(_refreshProductSnapshot);
     _refreshRegistry?.unregister(AppRoutes.home);
     _freshnessTimer?.cancel();
     _searchController.dispose();
@@ -111,11 +127,22 @@ class _HomeViewContentState extends State<_HomeViewContent> {
   Widget build(BuildContext context) {
     final home = context.watch<HomeViewModel>();
     final auth = context
-        .select<AuthViewModel, ({UserRole role, String? id, String name})>(
+        .select<
+          AuthViewModel,
+          ({
+            bool isProducer,
+            bool isAdminProducerMode,
+            String? id,
+            String name,
+            UserRole role,
+          })
+        >(
           (a) => (
-            role: a.selectedRole,
+            isProducer: a.showsProducerNavigation,
+            isAdminProducerMode: a.isAdminProducerMode,
             id: a.currentUser?.id,
             name: a.displayName,
+            role: a.selectedRole,
           ),
         );
     final products = context.read<ProductsViewModel>();
@@ -132,12 +159,13 @@ class _HomeViewContentState extends State<_HomeViewContent> {
             p.categoryError,
           ),
         );
-    final isProducer = auth.role == UserRole.producer;
+    final isProducer = auth.isProducer;
     final userId = auth.id;
     final discoverProducts = catalogue.$2
         .where(
           (product) =>
               product.isPublished &&
+              !product.isOrganic &&
               (!isProducer || product.producerId != userId),
         )
         .toList();
@@ -162,9 +190,40 @@ class _HomeViewContentState extends State<_HomeViewContent> {
               24,
             ),
             children: [
-              _buildHeader(context, auth, isProducer: isProducer),
+              _buildHeader(context, auth.name, isProducer: isProducer),
               const SizedBox(height: 20),
               _buildMarketplaceHero(context, isProducer: isProducer),
+              if (!auth.isAdminProducerMode && auth.role != UserRole.admin) ...[
+                const SizedBox(height: 16),
+                AgroPanel(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  onTap: () => pushPageOnce(
+                    context,
+                    AgroPageRoute(builder: (_) => const AssistantView()),
+                  ),
+                  child: const ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      Icons.auto_awesome_outlined,
+                      color: AppColors.primary,
+                    ),
+                    title: Text('Asistente AGRO+'),
+                    subtitle: Text('Consultas agrícolas por texto'),
+                    trailing: Icon(Icons.chevron_right),
+                  ),
+                ),
+              ],
+              // El administrador puede consultar el mercado mientras se validan las escrituras.
+              if (auth.isAdminProducerMode)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Modo productor · Consulta. Las acciones comerciales se habilitarán en una próxima etapa.',
+                  ),
+                ),
               if (isProducer) ...[
                 const SizedBox(height: 16),
                 const WeatherSummaryCard(),
@@ -262,7 +321,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
 
   Widget _buildHeader(
     BuildContext context,
-    ({UserRole role, String? id, String name}) auth, {
+    String name, {
     required bool isProducer,
   }) {
     final theme = Theme.of(context);
@@ -273,7 +332,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Hola, ${auth.name}',
+                'Hola, $name',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleLarge?.copyWith(

@@ -1,3 +1,5 @@
+import '../../../../core/router/navigation.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -12,8 +14,11 @@ import 'public_profile_avatar.dart';
 /// Presenta los accesos de la cuenta en el menu lateral.
 class AccountNavigationDrawer extends StatelessWidget {
   const AccountNavigationDrawer({super.key});
+  static bool _visible = false;
 
   static void open(BuildContext context) {
+    if (_visible) return;
+    _visible = true;
     showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -23,7 +28,7 @@ class AccountNavigationDrawer extends StatelessWidget {
         alignment: AlignmentDirectional.centerEnd,
         child: AccountNavigationDrawer(),
       ),
-    );
+    ).whenComplete(() => _visible = false);
   }
 
   @override
@@ -31,8 +36,8 @@ class AccountNavigationDrawer extends StatelessWidget {
     final auth = context.watch<AuthViewModel>();
     final role = auth.selectedRole;
     final isMarketplaceUser =
-        role == UserRole.buyer || role == UserRole.producer;
-    final isProducer = role == UserRole.producer;
+        role == UserRole.buyer || auth.showsProducerNavigation;
+    final isProducer = auth.showsProducerNavigation;
     final width = math.min(MediaQuery.sizeOf(context).width * .88, 360.0);
 
     return Drawer(
@@ -102,7 +107,54 @@ class AccountNavigationDrawer extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 children: [
-                  if (auth.isVerifiedAdministrator) ...[
+                  // Cambia la navegación sin tocar el perfil ni la sesión.
+                  if (auth.canSwitchAdminMode)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _sectionLabel(context, 'MODO ACTIVO'),
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              for (final (mode, label, icon) in [
+                                (
+                                  AdminNavigationMode.administrator,
+                                  'Administrador',
+                                  Icons.admin_panel_settings_outlined,
+                                ),
+                                (
+                                  AdminNavigationMode.producer,
+                                  'Productor',
+                                  Icons.agriculture_outlined,
+                                ),
+                              ])
+                                ChoiceChip(
+                                  key: ValueKey(mode),
+                                  label: Text(label),
+                                  avatar: Icon(icon, size: 18),
+                                  selected: auth.adminMode == mode,
+                                  onSelected: (selected) {
+                                    if (!selected) return;
+                                    final router = GoRouter.of(context);
+                                    final navigator = Navigator.of(context);
+                                    navigator.pop();
+                                    if (!auth.switchAdminMode(mode)) return;
+                                    router.go(
+                                      mode == AdminNavigationMode.administrator
+                                          ? AppRoutes.adminHome
+                                          : AppRoutes.home,
+                                    );
+                                  },
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (auth.isVerifiedAdministrator &&
+                      !auth.isAdminProducerMode) ...[
                     _sectionLabel(context, 'SUPERVISIÓN'),
                     _destination(
                       context,
@@ -160,7 +212,7 @@ class AccountNavigationDrawer extends StatelessWidget {
                     _destination(
                       context,
                       icon: Icons.place_outlined,
-                      label: 'Mi zona publica',
+                      label: 'Mi ubicación comercial',
                       route: AppRoutes.publicLocation,
                     ),
                   ],
@@ -235,9 +287,10 @@ class AccountNavigationDrawer extends StatelessWidget {
 }
 
 void _openDestination(BuildContext context, String route) {
+  if (ModalRoute.of(context)?.isCurrent != true) return;
   final router = GoRouter.of(context);
   Navigator.of(context).pop();
-  router.push(route);
+  router.pushOnce(route);
 }
 
 Future<void> confirmSignOut(BuildContext context) async {

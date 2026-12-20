@@ -68,6 +68,7 @@ abstract class AppTheme {
       ),
       bodySmall: GoogleFonts.inter(
         textStyle: baseTextTheme.bodySmall,
+        fontSize: 14,
         color: AppColors.textSecondary,
       ),
       labelLarge: GoogleFonts.inter(
@@ -88,6 +89,60 @@ abstract class AppTheme {
       ),
       scaffoldBackgroundColor: AppColors.background,
       iconTheme: const IconThemeData(size: 24),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          foregroundColor: AppColors.primary,
+          side: const BorderSide(color: AppColors.inputBorder),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+      iconButtonTheme: const IconButtonThemeData(
+        style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: AgroUi.panelShape,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        showDragHandle: true,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.primary,
+        linearTrackColor: AppColors.primarySurface,
+        linearMinHeight: 3,
+      ),
+      dividerTheme: const DividerThemeData(
+        color: AppColors.divider,
+        thickness: 1,
+        space: 24,
+      ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           side: const WidgetStatePropertyAll(AgroUi.outline),
@@ -112,7 +167,7 @@ abstract class AppTheme {
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
         titleTextStyle: GoogleFonts.plusJakartaSans(
           color: Colors.white,
           fontSize: 18,
@@ -134,11 +189,11 @@ abstract class AppTheme {
             return AppColors.primary;
           }),
           foregroundColor: const WidgetStatePropertyAll<Color>(Colors.white),
-          minimumSize: const WidgetStatePropertyAll<Size>(
-            Size(double.infinity, 54),
-          ),
+          minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
           elevation: const WidgetStatePropertyAll<double>(0),
-          shape: const WidgetStatePropertyAll<OutlinedBorder>(StadiumBorder()),
+          shape: WidgetStatePropertyAll<OutlinedBorder>(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
           textStyle: WidgetStatePropertyAll<TextStyle>(
             GoogleFonts.inter(
               fontSize: 16,
@@ -151,6 +206,11 @@ abstract class AppTheme {
 
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           foregroundColor: AppColors.primary,
           textStyle: GoogleFonts.inter(fontWeight: FontWeight.w600),
         ),
@@ -158,10 +218,18 @@ abstract class AppTheme {
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? AppColors.surfaceVariant
+              : AppColors.surface,
+        ),
+        disabledBorder: const OutlineInputBorder(
+          borderRadius: AgroUi.corners,
+          borderSide: BorderSide(color: AppColors.divider),
+        ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
-          vertical: 15,
+          vertical: 16,
         ),
         border: OutlineInputBorder(
           borderRadius: AgroUi.corners,

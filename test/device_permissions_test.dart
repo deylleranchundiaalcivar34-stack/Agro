@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:proyecto_agro/core/notifications/push_notifications_service.dart';
+import 'package:proyecto_agro/core/behavior/device_permissions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
@@ -14,11 +17,16 @@ class _TestLocation extends GeolocatorPlatform {
   int openedSettings = 0;
   int permissionRequests = 0;
   int permissionChecks = 0;
+  LocationPermission permission = LocationPermission.whileInUse;
+  bool gps = true;
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => gps;
 
   @override
   Future<LocationPermission> checkPermission() async {
     permissionChecks++;
-    return LocationPermission.whileInUse;
+    return permission;
   }
 
   @override
@@ -47,6 +55,129 @@ class _PhotoPickerSpy extends ProductStorageService {
 }
 
 void main() {
+  test('FCM requiere autorización y respeta la revocación nativa', () {
+    for (final state in DevicePermissionState.values) {
+      expect(
+        PushNotificationsService.hasSystemAuthorization(
+          AuthorizationStatus.authorized,
+          state,
+        ),
+        state == DevicePermissionState.granted ||
+            state == DevicePermissionState.unavailable,
+      );
+      expect(
+        PushNotificationsService.hasSystemAuthorization(
+          AuthorizationStatus.denied,
+          state,
+        ),
+        isFalse,
+      );
+      expect(
+        PushNotificationsService.hasSystemAuthorization(
+          AuthorizationStatus.notDetermined,
+          state,
+        ),
+        isFalse,
+      );
+    }
+    expect(
+      PushNotificationsService.hasSystemAuthorization(
+        AuthorizationStatus.provisional,
+        DevicePermissionState.granted,
+      ),
+      isTrue,
+    );
+    expect(
+      PushNotificationsService.hasSystemAuthorization(
+        AuthorizationStatus.authorized,
+        null,
+      ),
+      isTrue,
+    );
+  });
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          DevicePermissions.channel,
+          (_) async => <String, String>{},
+        );
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(DevicePermissions.channel, null);
+  });
+  testWidgets(
+    'distingue GPS apagado, permiso denegado y actualización al regresar',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      SharedPreferences.setMockInitialValues({});
+      await DeviceFeatures.instance.load();
+      final location = _TestLocation()
+        ..permission = LocationPermission.denied
+        ..gps = false;
+      final previous = GeolocatorPlatform.instance;
+      GeolocatorPlatform.instance = location;
+      addTearDown(() => GeolocatorPlatform.instance = previous);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var state = 'restricted';
+      messenger.setMockMethodCallHandler(
+        DevicePermissions.channel,
+        (_) async => {'location': state},
+      );
+      addTearDown(
+        () =>
+            messenger.setMockMethodCallHandler(DevicePermissions.channel, null),
+      );
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: DevicePermissionsSection()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Restringido por el dispositivo'), findsOneWidget);
+      expect(find.text('GPS apagado · Configurar'), findsOneWidget);
+      expect(location.permissionRequests, 0);
+      await tester.tap(find.text('Ubicación'));
+      await tester.pumpAndSettle();
+      expect(location.openedSettings, 1);
+      expect(location.permissionRequests, 0);
+      state = 'granted';
+      location.permission = LocationPermission.whileInUse;
+      location.gps = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Permitido'), findsOneWidget);
+      expect(find.text('GPS apagado · Configurar'), findsNothing);
+      expect(location.permissionRequests, 0);
+      semantics.dispose();
+    },
+  );
+
+  test('la ubicación solo se solicita mediante una acción explícita', () async {
+    final location = _TestLocation()..permission = LocationPermission.denied;
+    final previous = GeolocatorPlatform.instance;
+    GeolocatorPlatform.instance = location;
+    addTearDown(() => GeolocatorPlatform.instance = previous);
+    expect(await DevicePermissions.location(), LocationPermission.denied);
+    expect(location.permissionRequests, 0);
+    expect(
+      await DevicePermissions.location(request: true),
+      LocationPermission.whileInUse,
+    );
+    expect(location.permissionRequests, 1);
+    location.permission = LocationPermission.deniedForever;
+    expect(
+      await DevicePermissions.location(request: true),
+      LocationPermission.deniedForever,
+    );
+    expect(location.permissionRequests, 1);
+  });
+
   testWidgets(
     'Cámara y galería apagadas muestran el aviso en las dos acciones',
     (tester) async {
@@ -100,7 +231,7 @@ void main() {
   );
 
   testWidgets(
-    'las viñetas guardan cambios sin abrir ajustes ni pedir permisos',
+    'los interruptores no simulan revocación y conservan la preferencia de fotos',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       await DeviceFeatures.instance.load();
@@ -110,23 +241,28 @@ void main() {
       addTearDown(() => GeolocatorPlatform.instance = previous);
 
       await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: DevicePermissionsSection())),
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: DevicePermissionsSection()),
+          ),
+        ),
       );
       await tester.pumpAndSettle();
 
       for (final label in ['Ubicación', 'Cámara y galería']) {
+        await tester.ensureVisible(find.text(label));
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         final tile = find.widgetWithText(SwitchListTile, label);
-        expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+        expect(tester.widget<SwitchListTile>(tile).value, label == 'Ubicación');
       }
-      expect(location.openedSettings, 0);
+      expect(location.openedSettings, 1);
       expect(location.permissionRequests, 0);
 
       final reloaded = DeviceFeatures();
       addTearDown(reloaded.dispose);
       await reloaded.load();
-      expect(reloaded.isEnabled(DeviceFeature.location), isFalse);
+      expect(reloaded.isEnabled(DeviceFeature.location), isTrue);
       expect(reloaded.isEnabled(DeviceFeature.photos), isFalse);
       expect(
         await ProductStorageService().seleccionarImagen(
@@ -138,41 +274,47 @@ void main() {
       expect(await ProductStorageService().seleccionarImagen(), isNull);
       expect(await ProductStorageService().seleccionarAvatar(), isNull);
 
-      await tester.tap(find.text('Abrir ajustes del teléfono'));
+      await tester.ensureVisible(
+        find.text('Administrar permisos del dispositivo'),
+      );
+      await tester.tap(find.text('Administrar permisos del dispositivo'));
       await tester.pumpAndSettle();
-      expect(location.openedSettings, 1);
+      expect(location.openedSettings, 2);
       expect(location.permissionRequests, 0);
     },
   );
-  testWidgets(
-    'los permisos administrativos conservan fotos y ajustes sin consultar GPS',
-    (tester) async {
-      final location = _TestLocation();
-      final previous = GeolocatorPlatform.instance;
-      GeolocatorPlatform.instance = location;
-      addTearDown(() => GeolocatorPlatform.instance = previous);
+  testWidgets('administración comparte estados reales sin solicitar permisos', (
+    tester,
+  ) async {
+    final location = _TestLocation();
+    final previous = GeolocatorPlatform.instance;
+    GeolocatorPlatform.instance = location;
+    addTearDown(() => GeolocatorPlatform.instance = previous);
 
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: DevicePermissionsSection(isAdministrator: true)),
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DevicePermissionsSection(isAdministrator: true),
+          ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      expect(find.text('Ubicación'), findsNothing);
-      expect(find.text('Cámara y galería'), findsOneWidget);
-      expect(
-        find.text('Elige una foto para tu perfil administrativo.'),
-        findsOneWidget,
-      );
-      expect(location.permissionChecks, 0);
-      expect(location.permissionRequests, 0);
+    expect(find.text('Ubicación'), findsOneWidget);
+    expect(find.text('Cámara y galería'), findsOneWidget);
+    expect(find.text('Foto del perfil'), findsOneWidget);
+    expect(location.permissionChecks, greaterThan(0));
+    expect(location.permissionRequests, 0);
 
-      await tester.tap(find.text('Abrir ajustes del teléfono'));
-      await tester.pumpAndSettle();
-      expect(location.openedSettings, 1);
-      expect(location.permissionChecks, 0);
-      expect(location.permissionRequests, 0);
-    },
-  );
+    await tester.ensureVisible(
+      find.text('Administrar permisos del dispositivo'),
+    );
+    await tester.tap(find.text('Administrar permisos del dispositivo'));
+    await tester.pumpAndSettle();
+    expect(location.openedSettings, 1);
+    expect(location.permissionChecks, greaterThan(0));
+    expect(location.permissionRequests, 0);
+  });
 }

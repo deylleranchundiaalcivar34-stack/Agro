@@ -60,6 +60,53 @@ void main() {
     await repository.close();
   });
 
+  test('marcar todas sincroniza el contador y conserva las leídas', () async {
+    inbox.setAccount('one');
+    repository.channel('one').add([
+      _item('a'),
+      _item('b'),
+      _item('c', read: true),
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    await inbox.markAllAsRead();
+    expect(inbox.unreadCount, 0);
+    expect(inbox.notifications.length, 3);
+    expect(repository.read, ['one:b', 'one:a']);
+  });
+
+  testWidgets('centro filtra pendientes y conserva el historial leído', (
+    tester,
+  ) async {
+    inbox.setAccount('one');
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: inbox,
+        child: const MaterialApp(home: ProfileNotificationsView()),
+      ),
+    );
+    repository.channel('one').add([
+      _item('Pendiente'),
+      _item('Historial', read: true),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Leídas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Historial'), findsOneWidget);
+    expect(find.text('Pendiente'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Pendientes · 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pendiente'), findsOneWidget);
+    expect(find.text('Historial'), findsNothing);
+    await tester.tap(find.text('Marcar todas como leídas'));
+    await tester.pumpAndSettle();
+    expect(inbox.unreadCount, 0);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Leídas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pendiente'), findsOneWidget);
+    expect(find.text('Historial'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('la campana y la lista comparten las lecturas y el orden', (
     tester,
   ) async {

@@ -125,6 +125,27 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
     }
   }
 
+  bool markingAll = false;
+  Future<void> markAllAsRead() async {
+    if (markingAll || isLoading) return;
+    final account = _accountVersion;
+    markingAll = true;
+    notifyListeners();
+    try {
+      final pending = notifications
+          .where((item) => !item.isRead)
+          .map((item) => item.id)
+          .toList();
+      for (final id in pending) {
+        if (_disposed || account != _accountVersion) return;
+        await markAsRead(id);
+      }
+    } finally {
+      markingAll = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
   void _finishFirstResult() {
     _initialTimeout?.cancel();
     _firstResult?.complete();

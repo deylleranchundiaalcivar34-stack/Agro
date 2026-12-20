@@ -1,5 +1,3 @@
-import '../../../../core/network/marketplace_revision.dart';
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -7,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/network/marketplace_revision.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../products/data/models/direct_purchase.dart';
 import 'chat_realtime.dart';
@@ -56,6 +55,7 @@ class CanonicalPurchasesRepository {
     final raw = await SharedPreferencesAsync().getString(
       _key(account, product),
     );
+    _requireAccount(account);
     return raw == null ? null : jsonDecode(raw) as Map<String, dynamic>;
   }
 
@@ -72,6 +72,7 @@ class CanonicalPurchasesRepository {
       throw StateError('Ya se está enviando la solicitud.');
     }
     final storage = SharedPreferencesAsync();
+    var firstAttempt = false;
     try {
       final saved = await pending(account, product);
       if (saved == null &&
@@ -88,7 +89,10 @@ class CanonicalPurchasesRepository {
             'p_unidad': unit,
             'p_precio_visto': seenPrice,
           };
-      if (saved == null) await storage.setString(key, jsonEncode(args));
+      if (saved == null) {
+        await storage.setString(key, jsonEncode(args));
+        firstAttempt = true;
+      }
       _requireAccount(account);
       final result =
           await service.client.rpc('comp01_operar', params: args) as Map;
@@ -105,7 +109,9 @@ class CanonicalPurchasesRepository {
       _requireAccount(account);
       return result['id_conversacion'] as String;
     } on PostgrestException catch (e) {
-      if (const {'22023', '42501', '23514', 'P0001'}.contains(e.code)) {
+      // Una denegación al verificar un intento previo no demuestra que nunca se confirmó.
+      if (firstAttempt &&
+          const {'22023', '42501', '23514', 'P0001'}.contains(e.code)) {
         await _clear(storage, key);
       }
       rethrow;
@@ -144,7 +150,8 @@ class CanonicalPurchasesRepository {
 
   Future<List<CanonicalPurchase>> read(String account, String room) async {
     _requireAccount(account);
-    final rows = <Map<String, dynamic>>[];
+    final rows = <String, Map<String, dynamic>>{};
+    final cursors = <(Object?, Object?)>{};
     const limit = 100;
     Map<String, dynamic>? cursor;
     while (true) {
@@ -157,12 +164,18 @@ class CanonicalPurchasesRepository {
           if (cursor != null) 'p_antes_id': cursor['id_negociacion'],
         },
       ) as List).cast<Map<String, dynamic>>();
-      rows.addAll(page);
+      _requireAccount(account);
+      for (final row in page) {
+        rows[row['id_negociacion'] as String] = row;
+      }
       if (page.length < limit) break;
       cursor = page.last;
+      if (!cursors.add((cursor['creado_en'], cursor['id_negociacion']))) {
+        throw const FormatException('Cursor de compras repetido.');
+      }
     }
     final photos = <String, String>{};
-    final ids = rows
+    final ids = rows.values
         .map((row) => row['id_producto'] as String)
         .toSet()
         .toList();
@@ -185,7 +198,7 @@ class CanonicalPurchasesRepository {
       }
     }
     _requireAccount(account);
-    return rows
+    return rows.values
         .map((row) => CanonicalPurchase(row, photos[row['id_producto']]))
         .toList();
   }

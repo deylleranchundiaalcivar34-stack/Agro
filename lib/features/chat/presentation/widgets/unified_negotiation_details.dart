@@ -8,7 +8,9 @@ import '../../../products/data/models/direct_purchase.dart';
 import '../../../products/data/models/product_quantity.dart';
 import '../../../products/data/models/product_unit.dart';
 import '../../data/models/contact_request.dart';
+import '../../data/models/unified_chat.dart' show ped01Enabled;
 import '../../data/repositories/unified_negotiations_repository.dart';
+import 'chat_order_section.dart';
 import 'commercial_chat_panel.dart' show commercialActions;
 
 /// Agrega las propuestas dentro de la tarjeta que ya identifica el producto.
@@ -38,6 +40,7 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
   Map<String, Object?>? _retry;
   String? _error;
   bool _busy = false;
+  bool _journalReady = false;
 
   bool get _canWrite =>
       !widget.readOnly &&
@@ -48,6 +51,7 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
   @override
   void initState() {
     super.initState();
+    unawaited(_loadJournal());
     _events = _repository
         .watch(widget.account, widget.request.id)
         .listen(
@@ -55,7 +59,7 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
             if (mounted) {
               setState(() {
                 _snapshot = snapshot;
-                if (_retry == null) _error = null;
+                if (_journalReady && _retry == null) _error = null;
               });
             }
           },
@@ -63,6 +67,26 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
             if (mounted) setState(() => _error = _messageFor(failure));
           },
         );
+  }
+
+  // Al abrir se lee el diario; el envío solo ocurre al pulsar reintentar.
+  Future<void> _loadJournal() async {
+    try {
+      final pending = await _repository.pending(
+        widget.account,
+        widget.request.id,
+      );
+      if (mounted) {
+        setState(() {
+          _retry = pending;
+          _journalReady = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'No se pudo revisar la propuesta guardada.');
+      }
+    }
   }
 
   @override
@@ -85,7 +109,8 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
 
   // Los reintentos explícitos conservan los datos y la clave de la operación.
   Future<void> _send(Map<String, Object?> arguments) async {
-    if (!_canWrite || _busy) return;
+    if (!_canWrite || !_journalReady || _busy) return;
+    final retrying = _retry != null;
     setState(() {
       _busy = true;
       _error = null;
@@ -101,23 +126,22 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
     } catch (failure) {
       if (!mounted) return;
       final code = failure is PostgrestException ? failure.code : null;
+      final rejectedInitialAttempt =
+          !retrying &&
+          const {
+            'PGRST202',
+            '42883',
+            '42501',
+            'P0001',
+            '23514',
+            '22023',
+            '23505',
+          }.contains(code);
       setState(() {
         _error = confirmed
             ? 'Operación confirmada. Falta actualizar el historial.'
             : _messageFor(failure);
-        _retry =
-            confirmed ||
-                {
-                  'PGRST202',
-                  '42883',
-                  '42501',
-                  'P0001',
-                  '23514',
-                  '22023',
-                  '23505',
-                }.contains(code)
-            ? null
-            : arguments;
+        _retry = confirmed || rejectedInitialAttempt ? null : arguments;
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -129,7 +153,13 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
     CommercialNegotiation? deal,
     CommercialProposal? proposal,
   ]) async {
-    if (!_canWrite || _busy || _retry != null || _snapshot == null) return;
+    if (!_canWrite ||
+        !_journalReady ||
+        _busy ||
+        _retry != null ||
+        _snapshot == null) {
+      return;
+    }
     final snapshot = _snapshot!;
     final unit = ProductUnit.fromValue(snapshot.unit);
     final args = <String, Object?>{
@@ -242,21 +272,34 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
           ),
         if (_canOffer && _canWrite)
           OutlinedButton(
-            onPressed: _busy || retry != null ? null : () => _act('crear'),
+            onPressed: !_journalReady || _busy || retry != null
+                ? null
+                : () => _act('crear'),
             child: const Text('Proponer condiciones'),
           ),
         if (snapshot != null)
           for (final deal in snapshot.negotiations.where(
             (deal) =>
                 widget.negotiationId == null || deal.id == widget.negotiationId,
-          ))
+          )) ...[
             CommercialProposalHistory(
               deal: deal,
               account: widget.account,
               canOffer: _canOffer,
-              writable: _canWrite && !_busy && retry == null,
+              writable: _canWrite && _journalReady && !_busy && retry == null,
               onAction: (action, proposal) => _act(action, deal, proposal),
             ),
+            if (ped01Enabled && deal.status == 'aceptada')
+              ChatOrderSection(
+                key: ValueKey((widget.account, deal.id)),
+                deal: deal,
+                account: widget.account,
+                name: widget.request.productName,
+                readOnly: !_canWrite,
+                isProducer: widget.account == widget.request.recipientId,
+                showAmounts: false,
+              ),
+          ],
       ],
     );
   }

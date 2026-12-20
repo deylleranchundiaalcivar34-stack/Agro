@@ -1,5 +1,6 @@
+import '../../../../core/router/navigation.dart';
+
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/constants/app_routes.dart';
@@ -16,10 +17,12 @@ class CanonicalPurchaseEntry extends StatefulWidget {
     required this.account,
     required this.productId,
     this.product,
+    this.allowNew = true,
   });
   final String account;
   final String productId;
   final AgriculturalProduct? product;
+  final bool allowNew;
 
   @override
   State<CanonicalPurchaseEntry> createState() => _CanonicalPurchaseEntryState();
@@ -41,7 +44,8 @@ class _CanonicalPurchaseEntryState extends State<CanonicalPurchaseEntry> {
       String? quantity;
       String? price;
       if (!recover) {
-        if (product == null ||
+        if (!widget.allowNew ||
+            product == null ||
             !product.isDirectSale ||
             !canRequestDirectPurchase(product, widget.account)) {
           return;
@@ -57,7 +61,7 @@ class _CanonicalPurchaseEntryState extends State<CanonicalPurchaseEntry> {
         seenPrice: price,
         unit: product?.unit?.value,
       );
-      if (mounted) context.push('${AppRoutes.chatList}/$room');
+      if (mounted) context.pushOnce('${AppRoutes.chatList}/$room');
     } catch (error) {
       if (!mounted) return;
       final code = error is PostgrestException ? error.code : null;
@@ -101,12 +105,13 @@ class _CanonicalPurchaseEntryState extends State<CanonicalPurchaseEntry> {
       final product = widget.product;
       if (snapshot.connectionState != ConnectionState.done ||
           snapshot.hasError ||
+          !widget.allowNew ||
           product == null ||
           !product.isDirectSale ||
           !canRequestDirectPurchase(product, widget.account)) {
         return const SizedBox.shrink();
       }
-      return OutlinedButton(
+      return FilledButton(
         onPressed: _busy ? null : () => _open(false),
         child: const Text('Solicitar compra'),
       );

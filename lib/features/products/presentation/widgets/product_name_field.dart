@@ -14,11 +14,13 @@ class ProductNameField extends StatefulWidget {
     required this.onSearchingChanged,
     required this.onNameChanged,
     this.onSuggestionSelected,
+    this.readOnly = false,
   });
 
   final TextEditingController controller;
   final ProductNameSearch search;
   final bool enabled;
+  final bool readOnly;
   final ValueChanged<int> onCategoryResolved;
   final ValueChanged<bool> onSearchingChanged;
   final VoidCallback onNameChanged;
@@ -49,6 +51,7 @@ class _ProductNameFieldState extends State<ProductNameField> {
   Future<Iterable<ProductNameSuggestion>> _search(
     TextEditingValue value,
   ) async {
+    if (widget.readOnly) return const [];
     final query = ProductNameSuggestion.normalizeQuery(value.text);
     final requestId = ++_requestId;
     _setSearching(query.length >= 3);
@@ -67,9 +70,9 @@ class _ProductNameFieldState extends State<ProductNameField> {
     _helper = query.length < 3
         ? 'Obligatorio'
         : failed
-        ? 'No se pudo consultar. Puedes elegir la categoría manualmente.'
+        ? 'Sin conexión al catálogo. Puedes registrar el producto manualmente.'
         : options.isEmpty
-        ? 'Sin coincidencias. Elige la categoría manualmente.'
+        ? 'Sin coincidencias. Puedes registrar el producto manualmente.'
         : 'Selecciona una sugerencia para usar su categoría.';
     _setSearching(false);
     final exact = options
@@ -102,12 +105,14 @@ class _ProductNameFieldState extends State<ProductNameField> {
         _setSearching(false);
         widget.onCategoryResolved(option.category.id);
         widget.onSuggestionSelected?.call();
+        _focusNode.unfocus();
       },
       fieldViewBuilder: (context, controller, focusNode, submit) =>
           TextFormField(
             controller: controller,
             focusNode: focusNode,
             enabled: widget.enabled,
+            readOnly: widget.readOnly,
             textCapitalization: TextCapitalization.words,
             onChanged: (_) => widget.onNameChanged(),
             onFieldSubmitted: (_) {
@@ -115,7 +120,11 @@ class _ProductNameFieldState extends State<ProductNameField> {
             },
             decoration: InputDecoration(
               labelText: 'Nombre del producto',
-              helperText: _searching
+              filled: widget.readOnly,
+              fillColor: AppColors.surfaceVariant,
+              helperText: widget.readOnly
+                  ? 'Producto confirmado · usa Corregir para cambiarlo'
+                  : _searching
                   ? 'Buscando en el catálogo agrícola…'
                   : _helper,
               helperMaxLines: 2,
@@ -130,6 +139,8 @@ class _ProductNameFieldState extends State<ProductNameField> {
                         ),
                       ),
                     )
+                  : widget.readOnly
+                  ? const Icon(Icons.lock_outline, size: 18)
                   : null,
               hintText: 'Ej. Aguacate Hass',
               prefixIcon: const Icon(Icons.eco_outlined),
@@ -139,6 +150,7 @@ class _ProductNameFieldState extends State<ProductNameField> {
                 : null,
           ),
       optionsViewBuilder: (context, select, options) {
+        if (widget.readOnly) return const SizedBox.shrink();
         final highlighted = AutocompleteHighlightedOption.of(context);
         final displayedQuery = _optionsQuery;
         return ValueListenableBuilder(

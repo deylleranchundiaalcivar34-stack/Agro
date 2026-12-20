@@ -1,4 +1,11 @@
 import 'auth_transition.dart';
+import 'navigation.dart';
+import '../../features/products/data/models/product_result_filter.dart';
+import '../../features/producer_routes/presentation/views/journey_planner_view.dart';
+
+import 'package:latlong2/latlong.dart';
+
+import '../../features/producer_routes/presentation/views/frequent_point_create_view.dart';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -9,7 +16,6 @@ import '../widgets/agro_page_app_bar.dart';
 import '../../features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../features/auth/presentation/views/login_view.dart';
 import '../../features/auth/presentation/views/register_view.dart';
-import '../../features/auth/presentation/views/profile_selection_view.dart';
 import '../../features/auth/presentation/views/forgot_password_view.dart';
 import '../../features/auth/presentation/views/reset_password_view.dart';
 import '../../features/auth/presentation/views/email_confirmed_view.dart';
@@ -23,6 +29,7 @@ import '../../features/map/presentation/views/map_view.dart';
 import '../../features/map/presentation/views/public_location_edit_view.dart';
 import '../../features/producer_routes/presentation/views/frequent_points_view.dart';
 import '../../features/producer_routes/presentation/views/producer_routes_view.dart';
+import '../../features/producer_routes/presentation/views/visit_requests_view.dart';
 import '../../features/chat/presentation/views/chat_list_view.dart';
 import '../../features/chat/presentation/views/chat_room_view.dart';
 import '../../features/profile/presentation/views/profile_orders_view.dart';
@@ -44,7 +51,11 @@ import '../../features/admin/presentation/widgets/admin_navigation.dart';
 
 class AppRouter {
   /// Resuelve las restricciones de navegación para el rol autenticado.
-  static String? roleRedirect(UserRole role, Uri uri) {
+  static String? roleRedirect(
+    UserRole role,
+    Uri uri, {
+    AdminNavigationMode mode = AdminNavigationMode.administrator,
+  }) {
     final location = uri.path;
     final adminRoute =
         location == AppRoutes.adminHome ||
@@ -57,18 +68,23 @@ class AppRouter {
       '/producer',
       AppRoutes.publicLocation,
       AppRoutes.producerRoutes,
+      AppRoutes.visitRequests,
       AppRoutes.profileOrders,
       AppRoutes.profileFavorites,
     ].any((path) => location == path || location.startsWith('$path/'));
     if (role == UserRole.admin) {
-      return marketRoute ||
-              location == AppRoutes.profileSelection ||
-              location == AppRoutes.login ||
-              location == AppRoutes.register
-          ? AppRoutes.adminHome
-          : null;
+      final producerMode = mode == AdminNavigationMode.producer;
+      if (location == AppRoutes.profileSelection ||
+          location == AppRoutes.login ||
+          location == AppRoutes.register) {
+        return producerMode ? AppRoutes.home : AppRoutes.adminHome;
+      }
+      if (producerMode && adminRoute) return AppRoutes.home;
+      if (!producerMode && marketRoute) return AppRoutes.adminHome;
+      return null;
     }
-    if (role != UserRole.admin && adminRoute) return AppRoutes.home;
+    if (location == AppRoutes.profileSelection) return AppRoutes.home;
+    if (adminRoute) return AppRoutes.home;
     if (role != UserRole.producer &&
         (location == AppRoutes.publicLocation ||
             location == AppRoutes.producerRoutes ||
@@ -88,7 +104,9 @@ class AppRouter {
 
   AppRouter({required this.authViewModel, required this.initialLocation});
 
-  String get _roleHome => authViewModel.isVerifiedAdministrator
+  String get _modeHome =>
+      authViewModel.isVerifiedAdministrator &&
+          !authViewModel.isAdminProducerMode
       ? AppRoutes.adminHome
       : AppRoutes.home;
 
@@ -122,12 +140,16 @@ class AppRouter {
             role == UserRole.admin && !authViewModel.isVerifiedAdministrator
             ? UserRole.buyer
             : role;
-        final destination = roleRedirect(verifiedRole, state.uri);
+        final destination = roleRedirect(
+          verifiedRole,
+          state.uri,
+          mode: authViewModel.adminMode,
+        );
         if (destination != null) return destination;
       }
 
       if (isAuthenticated && location == AppRoutes.welcome) {
-        return _roleHome;
+        return _modeHome;
       }
 
       if (!isAuthenticated && !isPublicRoute) {
@@ -138,7 +160,7 @@ class AppRouter {
           ((location == AppRoutes.login &&
                   state.uri.queryParameters['mode'] != 'admin') ||
               location == AppRoutes.register)) {
-        return _roleHome;
+        return _modeHome;
       }
 
       return null;
@@ -222,11 +244,9 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.profileSelection,
-        pageBuilder: (context, state) => _slideTransition(
-          context: context,
-          state: state,
-          child: const ProfileSelectionView(),
-        ),
+        // La elección del rol público pertenece al formulario de registro.
+        redirect: (_, _) =>
+            authViewModel.isAuthenticated ? _modeHome : AppRoutes.register,
       ),
       GoRoute(
         path: AppRoutes.forgotPassword,
@@ -271,26 +291,62 @@ class AppRouter {
         pageBuilder: (context, state) => _accountTransition(
           context: context,
           state: state,
-          child: const PublicLocationEditView(),
+          child: authViewModel.isAdminProducerMode
+              ? const _PendingProducerAction(title: 'Mi ubicación comercial')
+              : const PublicLocationEditView(),
+        ),
+      ),
+      // Los recorridos privados conservan la restricción del rol productor.
+      GoRoute(
+        path: AppRoutes.visitRequests,
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: VisitRequestsView(
+            requestId: state.uri.queryParameters['solicitud'],
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.frequentPoints,
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: const FrequentPointsView(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.newFrequentPoint,
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: FrequentPointCreateView(
+            coordinates: state.extra is LatLng ? state.extra as LatLng : null,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.journeyPlanner,
+        pageBuilder: (context, state) => _accountTransition(
+          context: context,
+          state: state,
+          child: JourneyPlannerView(
+            initialPoint: state.extra is LatLng ? state.extra as LatLng : null,
+          ),
         ),
       ),
       GoRoute(
         path: AppRoutes.producerRoutes,
+        redirect: (_, state) => state.uri.queryParameters['crear'] == '1'
+            ? AppRoutes.journeyPlanner
+            : null,
         pageBuilder: (context, state) => _accountTransition(
           context: context,
           state: state,
-          child: const ProducerRoutesView(),
-        ),
-        routes: [
-          GoRoute(
-            path: 'puntos-frecuentes',
-            pageBuilder: (context, state) => _accountTransition(
-              context: context,
-              state: state,
-              child: const FrequentPointsView(),
-            ),
+          child: ProducerRoutesView(
+            initialPoint: state.extra is LatLng ? state.extra as LatLng : null,
           ),
-        ],
+        ),
       ),
       GoRoute(
         path: AppRoutes.profileOrders,
@@ -298,6 +354,20 @@ class AppRouter {
           context: context,
           state: state,
           child: const ProfileOrdersView(),
+        ),
+      ),
+      // Mis pedidos ya está sobre el shell principal. Abre el chat en la
+      // raíz para conservar Atrás sin apilar otra página del mismo shell.
+      GoRoute(
+        path: AppRoutes.profileOrderChat,
+        pageBuilder: (context, state) => _slideTransition(
+          context: context,
+          state: state,
+          child: ChatRoomView(
+            roomId: state.pathParameters['roomId']!,
+            readOnly: authViewModel.isAdminProducerMode,
+            standalone: true,
+          ),
         ),
       ),
       GoRoute(
@@ -371,6 +441,9 @@ class AppRouter {
                   initialQuery: state.uri.queryParameters['q'] ?? '',
                   initialCategory: state.uri.queryParameters['category'],
                   initialMine: state.uri.queryParameters['mine'] == 'true',
+                  initialProductIds: ProductResultFilter.parse(
+                    state.uri.queryParameters['results'],
+                  ),
                 ),
                 routes: [
                   GoRoute(
@@ -378,7 +451,11 @@ class AppRouter {
                     pageBuilder: (context, state) => _slideTransition(
                       context: context,
                       state: state,
-                      child: const ProductCreateView(),
+                      child: authViewModel.isAdminProducerMode
+                          ? const _PendingProducerAction(
+                              title: 'Publicar producto',
+                            )
+                          : const ProductCreateView(),
                     ),
                   ),
                   GoRoute(
@@ -389,11 +466,21 @@ class AppRouter {
                         pageBuilder: (context, state) => _slideTransition(
                           context: context,
                           state: state,
-                          child: ProductEditView(
-                            productId: state.pathParameters['id']!,
-                            quantityOnly:
-                                state.uri.queryParameters['quantity'] == '1',
-                          ),
+                          child: authViewModel.isAdminProducerMode
+                              ? const _PendingProducerAction(
+                                  title: 'Editar producto',
+                                )
+                              : ProductEditView(
+                                  productId: state.pathParameters['id']!,
+                                  informationOnly:
+                                      state
+                                          .uri
+                                          .queryParameters['information'] ==
+                                      '1',
+                                  quantityOnly:
+                                      state.uri.queryParameters['quantity'] ==
+                                      '1',
+                                ),
                         ),
                       ),
                     ],
@@ -423,15 +510,17 @@ class AppRouter {
             routes: [
               GoRoute(
                 path: AppRoutes.chatList,
-                builder: (context, state) => const ChatListView(),
+                builder: (context, state) =>
+                    ChatListView(readOnly: authViewModel.isAdminProducerMode),
                 routes: [
                   GoRoute(
                     path: 'requests',
                     pageBuilder: (context, state) => _slideTransition(
                       context: context,
                       state: state,
-                      child: const ChatListView(
-                        key: ValueKey('contact-requests-route'),
+                      child: ChatListView(
+                        key: const ValueKey('contact-requests-route'),
+                        readOnly: authViewModel.isAdminProducerMode,
                         showRequestsInitially: true,
                       ),
                     ),
@@ -444,6 +533,7 @@ class AppRouter {
                       child: ChatRoomView(
                         roomId: state.pathParameters['roomId']!,
                         requestId: state.uri.queryParameters['solicitud'],
+                        readOnly: authViewModel.isAdminProducerMode,
                         purchaseId: state.uri.queryParameters['compra'],
                         negotiationId: state.uri.queryParameters['negociacion'],
                       ),
@@ -492,14 +582,8 @@ class AppRouter {
     return CustomTransitionPage(
       key: state.pageKey,
       child: child,
-      transitionDuration: AppDurations.resolve(
-        context,
-        AppDurations.routeTransition,
-      ),
-      reverseTransitionDuration: AppDurations.resolve(
-        context,
-        AppDurations.routeTransition,
-      ),
+      transitionDuration: AppDurations.resolve(context, Duration.zero),
+      reverseTransitionDuration: AppDurations.resolve(context, Duration.zero),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         if (MediaQuery.disableAnimationsOf(context)) return child;
         return FadeTransition(opacity: animation, child: child);
@@ -522,22 +606,7 @@ class AppRouter {
       transitionDuration: duration,
       reverseTransitionDuration: duration,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (MediaQuery.disableAnimationsOf(context)) return child;
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(.025, 0),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          ),
-        );
+        return agroPageTransition(context, animation, child);
       },
     );
   }
@@ -559,23 +628,26 @@ class AppRouter {
         AppDurations.routeTransition,
       ),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (MediaQuery.disableAnimationsOf(context)) return child;
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(.035, 0),
-              end: Offset.zero,
-            ).animate(curved),
-            child: child,
-          ),
-        );
+        return agroPageTransition(context, animation, child);
       },
     );
   }
+}
+
+/// Mantiene navegable un destino cuya escritura depende de RF-ADM06.3.
+class _PendingProducerAction extends StatelessWidget {
+  const _PendingProducerAction({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AgroPageAppBar(title: title),
+    body: const Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Text(adminCommercialWriteNotice, textAlign: TextAlign.center),
+      ),
+    ),
+  );
 }

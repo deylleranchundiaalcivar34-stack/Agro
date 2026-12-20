@@ -26,6 +26,7 @@ class _BiometricLockGateState extends State<BiometricLockGate>
   bool _unlockedForCurrentForeground = false;
   String? _observedUserId;
   bool? _observedEnabled;
+  int _accountRevision = 0;
 
   @override
   void initState() {
@@ -64,6 +65,7 @@ class _BiometricLockGateState extends State<BiometricLockGate>
     if (userId == _observedUserId) return;
     if (userId != _observedUserId) {
       _observedUserId = userId;
+      _accountRevision++;
       _observedEnabled = null;
       _locked = false;
       _unlockedForCurrentForeground = false;
@@ -83,15 +85,27 @@ class _BiometricLockGateState extends State<BiometricLockGate>
       if (mounted) setState(() => _locked = false);
       return;
     }
-    setState(() => _locked = true);
-    _authenticating = true;
+    final revision = _accountRevision;
+    final account = auth.currentUser?.id;
+    if (account == null || lock.userId != account) return;
+    setState(() {
+      _locked = true;
+      _authenticating = true;
+    });
     final accepted = await lock.authenticate();
-    _authenticating = false;
     if (!mounted) return;
-    if (accepted) {
-      _unlockedForCurrentForeground = true;
-      setState(() => _locked = false);
-    }
+    setState(() {
+      _authenticating = false;
+      // Una respuesta de biometría anterior no desbloquea la cuenta actual.
+      if (accepted &&
+          revision == _accountRevision &&
+          auth.isAuthenticated &&
+          auth.currentUser?.id == account &&
+          lock.userId == account) {
+        _unlockedForCurrentForeground = true;
+        _locked = false;
+      }
+    });
   }
 
   @override

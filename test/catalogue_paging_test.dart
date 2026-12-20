@@ -30,6 +30,7 @@ class Pages extends ProductsRepository {
   @override
   String? get currentUserId => account;
   final calls = <(int, String, String?, String?)>[];
+  final resultFilters = <List<String>?>[];
   Future<List<AgriculturalProduct>> Function(int, String)? response;
   @override
   Future<List<AgriculturalProduct>> getCataloguePage({
@@ -37,8 +38,10 @@ class Pages extends ProductsRepository {
     String query = '',
     String? category,
     String? excludedProducer,
+    List<String>? productIds,
   }) async {
     calls.add((offset, query, category, excludedProducer));
+    resultFilters.add(productIds);
     if (response != null) return response!(offset, query);
     return List.generate(61, product).skip(offset).take(25).toList();
   }
@@ -51,6 +54,34 @@ class Service extends SupabaseService {
 }
 
 void main() {
+  test('resultados del asistente no usan la página general en caché', () async {
+    const id = '00000000-0000-0000-0000-000000000002';
+    final repo = Pages()..response = ((_, _) async => []);
+    final vm = CataloguePagingViewModel(repo, seed: [product(0)], productIds: const [id]);
+    addTearDown(vm.dispose);
+    expect(vm.items, isEmpty);
+    await vm.load();
+    expect(repo.resultFilters.single, [id]);
+    expect(vm.items, isEmpty);
+  });
+
+  test('reconsulta solo IDs validados sin ampliar filtros inválidos al catálogo', () async {
+    const id = '00000000-0000-0000-0000-000000000002';
+    var calls = 0;
+    final client = SupabaseClient('https://supabase.example', 'test', httpClient: MockClient((request) async {
+      calls++;
+      expect(request.url.queryParameters['id_producto'], 'in.("$id")');
+      expect(request.url.queryParameters['estado_publicacion'], 'eq.true');
+      return http.Response('[]', 200, request: request);
+    }));
+    addTearDown(client.dispose);
+    final repo = ProductsRepository(supabaseService: Service(client));
+    await repo.getCataloguePage(productIds: const [id]);
+    expect(await repo.getCataloguePage(productIds: const []), isEmpty);
+    expect(await repo.getCataloguePage(productIds: const ['/admin']), isEmpty);
+    expect(calls, 1);
+  });
+
   test('pagina 24 filas, deduplica cargas y conserva filtros en las siguientes paginas', () async {
     final repo = Pages();
     final vm = CataloguePagingViewModel(repo);
@@ -122,6 +153,28 @@ void main() {
     expect(vm.items.length, 24);
     expect(vm.error, isNotNull);
   });
+  test('una escritura invalida la página y reemplaza una consulta anterior en curso', () async {
+    final repo = Pages();
+    final stale = Completer<List<AgriculturalProduct>>();
+    final vm = CataloguePagingViewModel(repo, seed: [product(1)]);
+    addTearDown(vm.dispose);
+    repo.response = (_, _) => stale.future;
+    final previous = vm.load(excludedProducer: 'a', force: true);
+    MarketplaceRevision.invalidate();
+    expect(vm.items, isEmpty);
+    repo.response = (_, _) async => [product(2)];
+    await vm.load(excludedProducer: 'a');
+    stale.complete([product(1)]);
+    await previous;
+    expect(vm.items.single.id, 'p2');
+    expect(vm.hasMore, isFalse);
+    MarketplaceRevision.invalidate();
+    repo.response = (_, _) async => [product(3)];
+    await vm.next();
+    expect(vm.items.single.id, 'p3');
+    expect(repo.calls.last.$1, 0);
+  });
+
   test('categorias y publicaciones fallan por separado; categorias comparten solicitudes', () async {
     var categoryCalls = 0, productCalls = 0;
     var failCategories = true, failProducts = false;

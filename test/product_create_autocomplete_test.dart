@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -37,10 +40,13 @@ class _ProductNameRepository extends ProductsRepository {
 void main() {
   late SupabaseClient client;
   Map<String, dynamic>? publication;
+  bool online = true;
   final queries = <String>[];
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     publication = null;
+    online = true;
     queries.clear();
     client = SupabaseClient(
       'https://example.supabase.co',
@@ -183,7 +189,7 @@ void main() {
       expect(category, isNull);
       expect(
         find.text(
-          'No se pudo consultar. Puedes elegir la categoría manualmente.',
+          'Sin conexión al catálogo. Puedes registrar el producto manualmente.',
         ),
         findsOneWidget,
       );
@@ -211,7 +217,8 @@ void main() {
       routes: [
         GoRoute(
           path: AppRoutes.productCreate,
-          builder: (_, _) => const ProductCreateView(),
+          builder: (_, _) =>
+              ProductCreateView(connectionCheck: () async => online),
         ),
         GoRoute(
           path: AppRoutes.products,
@@ -244,6 +251,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pumpAndSettle();
     expect(queries, ['mora']);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Volver'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar cambios?'), findsOneWidget);
+    await tester.tap(find.text('Seguir editando'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(name).controller!.text, 'Mora');
     expect(
       find.descendant(of: category, matching: find.text('Frutas')),
       findsOneWidget,
@@ -253,7 +268,7 @@ void main() {
     await tester.enterText(name, 'pa');
     await tester.pump(const Duration(milliseconds: 450));
     expect(queries, isEmpty);
-    expect(tester.widget<AgroSelectField<int>>(category).enabled, isTrue);
+    expect(tester.widget<AgroSelectField<int>>(category).enabled, isFalse);
     expect(
       find.descendant(of: category, matching: find.text('Frutas')),
       findsNothing,
@@ -282,16 +297,39 @@ void main() {
       findsOneWidget,
     );
 
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: name, matching: find.byType(TextField)),
+          )
+          .readOnly,
+      isTrue,
+    );
+    await tester.tap(find.text('Corregir producto'));
+    await tester.pumpAndSettle();
     await tester.enterText(name, 'Cosecha familiar de ensayo');
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('Aguacate'), findsNothing);
     expect(queries.last, 'cosecha familiar de ensayo');
-    expect(tester.widget<AgroSelectField<int>>(category).enabled, isTrue);
-    await tester.tap(category);
+    expect(tester.widget<AgroSelectField<int>>(category).enabled, isFalse);
+    await tester.ensureVisible(find.text('Mi producto no está en el catálogo'));
+    await tester.tap(find.text('Mi producto no está en el catálogo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(AgroSelectField<int>).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tuberculos').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar producto'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: name, matching: find.byType(TextField)),
+          )
+          .readOnly,
+      isTrue,
+    );
 
     final quantity = find.widgetWithText(TextFormField, 'Cantidad disponible');
     final unit = find.byType(AgroSelectField<ProductUnit>);
@@ -313,6 +351,19 @@ void main() {
     await scrollTo(price);
     await tester.enterText(price, '2');
     await scrollTo(submit);
+    online = false;
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(publication, isNull);
+    expect(
+      find.text(
+        'Sin conexión. Conservamos tus datos; vuelve a intentar publicar cuando tengas internet.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    online = true;
     await tester.tap(submit);
     await tester.pumpAndSettle();
 

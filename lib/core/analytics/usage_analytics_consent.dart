@@ -26,7 +26,7 @@ class UsageAnalyticsConsentBanner extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      color: AppColors.primarySurface,
+      color: AppColors.surface,
       elevation: 0,
       shape: AgroUi.panelShape,
       child: Padding(
@@ -36,12 +36,12 @@ class UsageAnalyticsConsentBanner extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              _title,
+              'Ayúdanos a mejorar AGRO+',
               style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
             Text(
-              '$_purpose Cambia la elección de este dispositivo en Seguridad.',
+              'Compartir estadísticas es opcional. Ayuda a mejorar AGRO+ y puedes cambiar tu elección en Seguridad.',
               style: theme.bodyMedium,
             ),
             const SizedBox(height: 8),
@@ -139,13 +139,13 @@ class _ConsentActions extends StatelessWidget {
             onPressed: analytics.changing
                 ? null
                 : () => _saveConsent(context, analytics, false),
-            child: const Text('Rechazar'),
+            child: const Text('Continuar sin compartir'),
           ),
-          OutlinedButton(
+          FilledButton(
             onPressed: analytics.changing
                 ? null
                 : () => _saveConsent(context, analytics, true),
-            child: const Text('Aceptar'),
+            child: const Text('Permitir estadísticas'),
           ),
         ],
       ),

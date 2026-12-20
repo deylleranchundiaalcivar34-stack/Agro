@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-type EventType = "contact_request" | "contact_response" | "message" | "negotiation" | "purchase";
+type EventType = "contact_request" | "contact_response" | "message" | "negotiation" | "purchase" | "visit_request";
 
 type RestRow = Record<string, unknown>;
 
@@ -177,7 +177,7 @@ Deno.serve(async (request: Request) => {
   const eventType = payload.event_type;
   const referenceId = payload.reference_id;
   if (typeof referenceId !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(referenceId) ||
-      !["contact_request", "contact_response", "message", "negotiation", "purchase"].includes(eventType ?? "")) {
+      !["contact_request", "contact_response", "message", "negotiation", "purchase", "visit_request"].includes(eventType ?? "")) {
     return jsonResponse(400, { error: "Evento de aviso no valido." });
   }
 
@@ -188,9 +188,9 @@ Deno.serve(async (request: Request) => {
     let body = "";
     let data: Record<string, string>;
     // El identificador del actor viene de Auth, nunca del cuerpo de la solicitud.
-    const commercial = eventType === "negotiation" || eventType === "purchase";
+    const commercial = eventType === "negotiation" || eventType === "purchase" || eventType === "visit_request";
     const claim = await postRpc(supabaseUrl, serviceKey,
-      commercial ? "chat06_autorizar_push" : "chat05_autorizar_push_v2",
+      eventType === "visit_request" ? "rec06_autorizar_push" : commercial ? "chat06_autorizar_push" : "chat05_autorizar_push_v2",
       { p_actor: caller.id, p_evento: eventType, p_referencia: referenceId });
     const decision = await claim.json();
     if (claim.ok) {
@@ -199,11 +199,13 @@ Deno.serve(async (request: Request) => {
       if (decision.delivery_reference) deliveryReference = String(decision.delivery_reference);
       title = String(decision.titulo);
       body = "Abre Agro+ para consultar la novedad.";
-      data = { kind: eventType!, chat_id: String(decision.chat_id), event_id: `${eventType}:${referenceId}` };
+      data = { kind: eventType!, event_id: `${eventType}:${referenceId}` };
+      if (decision.chat_id) data.chat_id = String(decision.chat_id);
       data.event_id = eventType + ":" + deliveryReference;
       if (decision.request_id) data.request_id = String(decision.request_id);
       if (decision.purchase_id) data.purchase_id = String(decision.purchase_id);
       if (decision.negotiation_id) data.negotiation_id = String(decision.negotiation_id);
+      if (decision.visit_request_id) data.visit_request_id = String(decision.visit_request_id);
     } else if (decision.code !== "PGRST202" || payload.contract === "chat05" || commercial) {
       if (decision.code === "42501") return jsonResponse(403, { error: "Evento no autorizado." });
       if (decision.code === "PGRST202") return jsonResponse(503, { error: "Contrato de avisos pendiente." });

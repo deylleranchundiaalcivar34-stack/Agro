@@ -46,8 +46,8 @@ void main() {
       await tester.pumpWidget(
         _app(analytics, const UsageAnalyticsConsentBanner()),
       );
-      expect(find.text('Aceptar'), findsOneWidget);
-      await tester.tap(find.text('Rechazar'));
+      expect(find.text('Permitir estadísticas'), findsOneWidget);
+      await tester.tap(find.text('Continuar sin compartir'));
       await tester.pumpAndSettle();
       expect(analytics.consent, isFalse);
       expect(collectionStates, [false]);
@@ -80,11 +80,11 @@ void main() {
       _app(analytics, const UsageAnalyticsConsentBanner()),
     );
 
-    await tester.tap(find.text('Aceptar'));
+    await tester.tap(find.text('Permitir estadísticas'));
     await tester.pumpAndSettle();
     expect(analytics.consent, isNull);
     expect(collectionStates, [false]);
-    expect(find.text('Rechazar'), findsOneWidget);
+    expect(find.text('Continuar sin compartir'), findsOneWidget);
     expect(find.text(_saveError), findsOneWidget);
   });
 
@@ -101,7 +101,7 @@ void main() {
       _app(analytics, const UsageAnalyticsConsentBanner()),
     );
 
-    await tester.tap(find.text('Rechazar'));
+    await tester.tap(find.text('Continuar sin compartir'));
     await tester.pump();
     expect(find.text('Estadísticas de uso'), findsNothing);
     storedChoice.completeError(StateError('Sin almacenamiento'));

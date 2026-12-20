@@ -1,3 +1,5 @@
+import '../../../../core/router/navigation.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -269,8 +271,9 @@ class _ChatListViewState extends State<ChatListView> {
               final isImage = chat.lastMessageContentType == 'imagen';
               final preview = isImage ? 'Imagen adjunta' : messagePreview;
               return AgroPanel(
-                onTap: () =>
-                    context.push('${AppRoutes.chatList}/${chat.id}').then((_) {
+                onTap: () => context
+                    .pushOnce('${AppRoutes.chatList}/${chat.id}')
+                    .then((_) {
                       if (mounted) _load();
                     }),
                 child: Row(

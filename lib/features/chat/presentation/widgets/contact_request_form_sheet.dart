@@ -13,10 +13,14 @@ class ContactRequestFormSheet extends StatefulWidget {
     super.key,
     required this.product,
     required this.repository,
+    this.account,
+    this.closeOnDuplicate = false,
   });
 
   final AgriculturalProduct product;
   final ContactRequestsRepository repository;
+  final String? account;
+  final bool closeOnDuplicate;
 
   @override
   State<ContactRequestFormSheet> createState() =>
@@ -170,6 +174,12 @@ class _ContactRequestFormSheetState extends State<ContactRequestFormSheet> {
     );
     setState(() => _sending = true);
     try {
+      // Una hoja abierta conserva la cuenta con la que se inició.
+      if (widget.account != null &&
+          widget.account != widget.repository.currentUserId) {
+        Navigator.pop(context);
+        return;
+      }
       final request = unifiedChatEnabled
           ? await widget.repository.createWithRetry(
               productId: widget.product.id,
@@ -189,6 +199,10 @@ class _ContactRequestFormSheetState extends State<ContactRequestFormSheet> {
           : 'No se pudo enviar la consulta. Intenta de nuevo.';
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
+      if (error.code == '23505' && widget.closeOnDuplicate) {
+        Navigator.pop(context);
+        return;
+      }
       setState(() => _sending = false);
     } catch (_) {
       if (!mounted) return;

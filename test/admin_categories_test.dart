@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:proyecto_agro/core/constants/app_colors.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
@@ -205,6 +206,13 @@ void main() {
         'recomendaciones': 0,
         'referencias': 0,
       });
+    service.categories.add({
+      'id': 4,
+      'nombre': 'Catálogo agrícola',
+      'productos': 0,
+      'recomendaciones': 0,
+      'referencias': 1,
+    });
     final model = AdminCategoriesViewModel(AdminCategoriesRepository(service));
     addTearDown(model.dispose);
     await tester.pumpWidget(
@@ -228,6 +236,7 @@ void main() {
     for (final entry in {
       'Frutas': 'publicaciones comerciales',
       'Granos': 'recomendaciones',
+      'Catálogo agrícola': 'referencias del catálogo agrícola',
     }.entries) {
       final reason = find.text('Eliminación bloqueada por ${entry.value}.');
       await tester.scrollUntilVisible(reason, 180, scrollable: listScroll);
@@ -243,6 +252,7 @@ void main() {
     final trash = trashFor('Hortalizas de temporada');
     await tester.ensureVisible(trash);
     expect(tester.widget<IconButton>(trash).onPressed, isNotNull);
+    expect(tester.widget<IconButton>(trash).color, AppColors.error);
     await tester.tap(trash);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancelar'));
@@ -257,9 +267,9 @@ void main() {
     expect(find.text('hort'), findsOneWidget);
     expect(find.text('Categoría eliminada.'), findsOneWidget);
     expect(find.text('No se encontraron categorías.'), findsOneWidget);
-    expect(model.result!.total, 2);
+    expect(model.result!.total, 3);
     expect(model.result!.withProducts, 1);
-    expect(model.result!.withoutProducts, 1);
+    expect(model.result!.withoutProducts, 2);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
