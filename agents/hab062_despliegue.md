@@ -1,8 +1,10 @@
 # HAB-06.2 · Registro del despliegue y controles comerciales
 
+**Actualización del 16 de diciembre.** El generador exige 59 versiones para activar, incluidas Gemini y las dos correcciones de precisión de visitas. Las 52 y 55 de los pasos históricos corresponden a la instalación original. Inventario y ventas externas ya están activos según el equipo. Usar la función de la sección 2 y continuar en [conciliación y confirmación de pedidos](hab062_ventas_pedidos.md). No repetir instalación, registro ni aperturas anteriores.
+
 **Corte de instalación confirmado por el equipo el 15 de diciembre de 2026.** Instalación mediante REGISTRADOS, 55 versiones registradas sin pendientes ni diferencias, 18 funciones, siete productos conciliados, 19 movimientos, cero sin libro y cero por revisar. Corte inicial conforme con los tres controles apagados. Se aprobó la regresión Android con usuarios reales (14/14). Posteriormente se habilitó exclusivamente inventario. Ver [evidencia consolidada](hab01_habilitacion_general.md) y [movimientos de Mora](hab062_activacion_inventario.md).
 
-**No repetir los pasos 3 y 4.** Son el registro histórico del procedimiento. La base previa tenía 52 versiones, dos productos incorporados, cinco pendientes, 14 movimientos, tres pedidos canónicos y tres reservas cerradas. Se aceptaron las cantidades registradas de esos cinco productos de prueba, sin conteo físico. La incorporación automática permanece vigente. La sección 2 contiene la función de PowerShell reutilizable. Para la situación actual solo corresponde preparar la verificación y revisar la sección 5 sin ejecutar cambios.
+**No repetir los pasos 3 y 4.** Son el registro histórico del procedimiento. La base previa tenía 52 versiones, dos productos incorporados, cinco pendientes, 14 movimientos, tres pedidos canónicos y tres reservas cerradas. Se aceptaron las cantidades registradas de esos cinco productos de prueba, sin conteo físico. La incorporación automática permanece vigente. La sección 2 contiene la función de PowerShell reutilizable.
 
 ## 1. Contraste con GitHub
 
@@ -123,7 +125,7 @@ El bloque debe empezar con `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;` y 
 
 | Campo | Requisito de paso |
 | --- | --- |
-| Historial | `total=55`, `registradas=3`, `pendientes` y `diferencias` nulos. |
+| Historial en la apertura original | `total=55`, `registradas=3`, `pendientes` y `diferencias` nulos. Para pedidos se exigen ahora 59 y `historial_conforme=true`. |
 | Funciones y tabla | `instaladas=18`, `tablas=1`, `previas=0`, `nuevas=0`, `errores` nulo. |
 | Seguridad | `corte`, `rls_control`, `resumen_instalado` y `ejecucion_correcta` verdaderos. `algun_acceso_control=false`. Revisar privilegios por rol. |
 | Controles | `tres_cerrados=true`. El objeto controles contiene exactamente inventario, ventas_externas y confirmar_pedidos en false. |
@@ -140,7 +142,7 @@ Un indicador conforme por sí solo admite un registro parcial. Cualquier diferen
 Copiar-Hab062 activar inventario
 ```
 
-Pegar en **ACTIVAR INVENTARIO**. Comprobar una única transacción, `lock_timeout` de 10 segundos, bloqueo de `private.agro_operaciones_comerciales`, validación de las 55 versiones y tres registros HAB, controles inicialmente cerrados y un único UPDATE. El fragmento que sigue es solo para cotejo. No ejecutarlo aislado.
+La apertura original de inventario requería una única transacción, `lock_timeout` de 10 segundos, bloqueo de `private.agro_operaciones_comerciales`, validación de las 55 versiones de aquel corte y tres registros HAB, controles inicialmente cerrados y un único UPDATE. El fragmento que sigue es solo para cotejo. No ejecutarlo aislado.
 
 ```sql
 UPDATE private.agro_operaciones_comerciales SET habilitada=true

@@ -28,8 +28,31 @@ const anteriores = [...leer('hab061_01_historial.sql').matchAll(/\('(\d{14})','(
   .map(m => m[1] + '_' + m[2]);
 assert.equal(anteriores.length, 46);
 const locales = readdirSync(join(__dirname, origen)).filter(x => x.endsWith('.sql'));
-const nombres = [...anteriores, ...mapas, ...fuentes.map(([n]) => n.slice(0,-4))];
-assert.equal(new Set(nombres.map(n => n.slice(0,14))).size, 55);
+// La instalación histórica partía de 52 versiones y añadía las tres HAB.
+const inicial = [
+  ...anteriores.map(n => [n, 'base']),
+  ...mapas.map(n => [n, 'mapas']),
+  ...fuentes.map(([n]) => [n.slice(0,-4), 'hab']),
+];
+// Ambas versiones de reconocimiento se cotejan por nombre exacto y no cuentan como HAB.
+const vigente = [
+  ...inicial,
+  ['20261216170405_limitar_reconocimiento_producto', 'reconocimiento'],
+  ['20261216175927_validar_fotos_y_presupuesto_gemini', 'reconocimiento'],
+  // Cambios de precisión de REC06 posteriores a la instalación. Solo se reconocen estos dos.
+  ['20261216220439_preservar_precision_incorporacion_visitas', 'mapas'],
+  ['20261216221007_conservar_coordenadas_visitas_al_guardar', 'mapas'],
+  // Automatización asistida de fases (FASE-02.1..02.5). Reconocidas sin habilitar confirmar_pedidos.
+  ['20261218000001_fase021_motor_evaluacion', 'fase02'],
+  ['20261218000002_fase022_cosecha_periodos', 'fase02'],
+  ['20261218000003_fase023_propuestas_asistidas', 'fase02'],
+  ['20261218000004_fase024_programacion_control', 'fase02'],
+  ['20261218000005_fase025_notificaciones_avisos', 'fase02'],
+];
+const nombres = vigente.map(([n]) => n);
+const totalEsperado = 64;
+assert.equal(nombres.length, totalEsperado);
+assert.equal(new Set(nombres.map(n => n.slice(0,14))).size, totalEsperado);
 assert(anteriores.every(n => locales.includes(n + '.sql')));
 assert(locales.every(n => nombres.includes(n.slice(0,-4))), 'Revisar migraciones adicionales');
 
@@ -88,16 +111,21 @@ function saldosIniciales() {
 }
 
 // Comparar el conjunto completo, sin insertar ni reparar historial desde SQL Editor.
-const historial = `WITH esperado(version,nombre,grupo) AS (VALUES
-${nombres.map((n,i) => `  ('${n.slice(0,14)}','${n.slice(15)}','${i<46?'base':i<52?'mapas':'hab'}')`).join(',\n')})
+function historialPara(filas) {
+  return `WITH esperado(version,nombre,grupo) AS (VALUES
+${filas.map(([n,grupo]) => `  ('${n.slice(0,14)}','${n.slice(15)}','${grupo}')`).join(',\n')})
 SELECT count(r.version) AS total,
   count(*) FILTER (WHERE grupo='hab' AND r.version IS NOT NULL) AS registradas,
   array_agg(e.version ORDER BY e.version) FILTER (WHERE grupo='hab' AND r.version IS NULL) AS pendientes,
   array_agg(coalesce(r.version,e.version)) FILTER (WHERE e.version IS NULL
     OR (grupo<>'hab' AND r.version IS NULL)
-    OR (grupo='mapas' AND r.name IS DISTINCT FROM e.nombre)
-    OR (grupo='hab' AND nullif(r.name,'') IS NOT NULL AND r.name<>e.nombre)) AS diferencias
+    OR (grupo IN ('mapas','reconocimiento') AND r.name IS DISTINCT FROM e.nombre)
+    OR (grupo IN ('hab','fase02') AND nullif(r.name,'') IS NOT NULL AND r.name<>e.nombre)) AS diferencias
 FROM esperado e FULL JOIN supabase_migrations.schema_migrations r ON r.version=e.version`;
+}
+const historial = historialPara(vigente);
+// Verificar y activar exigen el mismo conjunto, incluso si una sustitución conserva el total.
+const registroVigente = `v_h.total=${totalEsperado} AND v_h.registradas=3 AND v_h.pendientes IS NULL AND v_h.diferencias IS NULL`;
 const estadoEsquema = `SELECT count(*) FILTER (WHERE estado='BASE COINCIDE') AS previas,
   count(*) FILTER (WHERE estado='POR CREAR') AS nuevas,
   count(*) FILTER (WHERE estado='CUERPO HAB') AS instaladas,
@@ -134,6 +162,7 @@ const lotes = `SELECT p.id_producto,p.id_productor,p.id_fase_actual,p.unidad_med
   WHERE lower(btrim(f.nombre_fase)) IN ('venta directa','canales alternativos')`;
 
 function instalar() {
+  const historialInicial = historialPara(inicial);
   return `${inicio}
 -- Origen de los saldos iniciales. ${origenSaldos()}
 -- Conservar el orden de bloqueo comercial. Detenerse si cambió la inspección.
@@ -148,7 +177,7 @@ CREATE TEMP TABLE hab_saldos_iniciales ON COMMIT DROP AS
 DO $previo$
 DECLARE v_h record; v_e record; v_d record;
 BEGIN
-  SELECT * INTO STRICT v_h FROM (${historial}) q;
+  SELECT * INTO STRICT v_h FROM (${historialInicial}) q;
   SELECT * INTO STRICT v_e FROM (${estadoEsquema}) q;
   SELECT * INTO STRICT v_d FROM (${datos}) q;
   IF (v_h.total=52 AND v_h.registradas=0 AND v_h.diferencias IS NULL) IS NOT TRUE THEN
@@ -179,7 +208,7 @@ BEGIN
   SELECT * INTO STRICT v_e FROM (${estadoEsquema}) q;
   SELECT * INTO STRICT v_d FROM (${datos}) q;
   SELECT * INTO STRICT v_c FROM (${permisos}) q;
-  SELECT * INTO STRICT v_h FROM (${historial}) q;
+  SELECT * INTO STRICT v_h FROM (${historialInicial}) q;
   IF (${sano} AND v_c.tres_cerrados AND ${base} AND v_d.sin_libro=0 AND v_d.movimientos=19
       AND v_h.total=52 AND v_h.registradas=0 AND v_h.diferencias IS NULL) IS NOT TRUE THEN
     RAISE EXCEPTION 'Resultado HAB inesperado. Revisar esquema %, saldos, registro y controles.',v_e.errores;
@@ -210,6 +239,7 @@ SET LOCAL row_security = off;
 SET LOCAL statement_timeout = '45s';
 SELECT v_h.*,v_e.*,v_c.*,v_d.comerciales,v_d.sin_libro,v_d.por_revisar,v_d.movimientos,v_d.pedidos_canonicos,
   v_d.total_reservas,v_d.reservas_sin_cerrar,v_d.historicos,v_d.detalles,v_d.eventos,v_d.recibos,v_d.ventas,
+  (${registroVigente}) IS TRUE AS historial_conforme,
   (${sano} AND ${base} AND v_d.sin_libro=0 AND v_d.movimientos=19 AND v_c.tres_cerrados
     AND v_h.diferencias IS NULL AND v_h.total=52+v_h.registradas) IS TRUE AS corte_inicial_conforme
 FROM (${historial}) v_h CROSS JOIN (${estadoEsquema}) v_e
@@ -230,7 +260,7 @@ BEGIN
   ${activar ? `SELECT * INTO STRICT v_h FROM (${historial}) q;
   SELECT * INTO STRICT v_e FROM (${estadoEsquema}) q;
   SELECT * INTO STRICT v_c FROM (${permisos}) q;
-  IF (${sano} AND v_h.total=55 AND v_h.registradas=3 AND v_h.diferencias IS NULL
+  IF (${sano} AND ${registroVigente}
     AND v_c.controles='${estado(indice)}'::jsonb) IS NOT TRUE THEN
     RAISE EXCEPTION 'Verificar registro, esquema, permisos y orden de activación.';
   END IF;` : '-- La pausa solo afecta a la operación indicada.'}

@@ -1,5 +1,41 @@
 # HAB-06.2 · Ventas externas y confirmación de pedidos
 
+## Conciliación del 16 de diciembre de 2026
+
+**Manifiesto vigente de 59 versiones.** Se contrastaron los 59 identificadores del panel con la salida generada. El conjunto incluye 46 versiones base, seis de mapas anteriores a HAB, tres HAB, dos de reconocimiento y dos posteriores de visitas. La comparación exige los nombres exactos de las ocho de mapas y visitas y las dos de reconocimiento. Ante otra diferencia, detener la apertura. Descartar los bloques generados para 55, 56 o 57 versiones. No borrar ni registrar versiones.
+
+**Estado comunicado al corte de 57.** Inventario y ventas externas activos, ventas validadas, confirmación apagada. Tres registros HAB, 18 funciones sin errores, 26 movimientos, cinco registros de ventas y correcciones, cero productos por revisar y cero reservas abiertas. No repetir ventas ni asumir el saldo anterior de Mora. Comprobar el acuerdo de V04 y el saldo vigente antes de confirmar.
+
+### Versiones 58 y 59 · Precisión de visitas
+
+Se leyeron las dos definiciones en el visor de migraciones de Supabase y se contrastó la vinculación del trigger con [la migración original REC06 en GitHub](https://github.com/deylleranchundiaalcivar34-stack/Agro/blob/bcb093324874d9c06d3e2811db9e20201c7d0e74/supabase/migrations/20261212221824_solicitudes_visita_comercial.sql).
+
+- `20261216220439_preservar_precision_incorporacion_visitas` fija `extra_float_digits=3` solo en `public.rec06_incorporar(uuid,integer,uuid)`. No altera su cuerpo ni cambia el parámetro global.
+- `20261216221007_conservar_coordenadas_visitas_al_guardar` reemplaza `private.rec06_validar_parada()`, función del trigger BEFORE INSERT OR UPDATE en `public.recorrido_paradas`. Conserva SECURITY DEFINER, fija `search_path` vacío y `extra_float_digits=0`. Al incorporar o cambiar una parada vinculada exige una visita aceptada del productor autenticado y bloquea su fila en `public.solicitudes_visita`. Acepta las coordenadas originales o su conversión por texto a doble precisión y guarda las originales. Si falla la comprobación lanza `23514`.
+- Son compatibles con HAB. Ninguna cambia permisos, políticas RLS ni triggers de productos, fotografías, publicaciones, inventario, ventas, reservas o pedidos. La verificación de HAB sigue exigiendo las 18 funciones comerciales. No se probaron operaciones de visitas en producción.
+
+### Versión 57 · Validación de fotos y presupuesto de Gemini
+
+Se leyó el SQL de `20261216175927_validar_fotos_y_presupuesto_gemini` en el [historial del proyecto](https://supabase.com/dashboard/project/tatxjpawpldvlfsxozxd/database/migrations). El encabezado «PENDIENTE DE APROBACIÓN» es un comentario del SQL que figura registrado en el panel. La revisión cubre el SQL registrado, sin ejecutar las funciones ni verificar el servicio externo.
+
+- Crea e inicializa una fila en `public.gemini_presupuesto_global`. Habilita RLS en esa tabla, revoca el acceso directo a PUBLIC, anon y authenticated y no crea políticas. La función `public.agro_reservar_llamada_gemini()` usa SECURITY DEFINER y actualiza únicamente esa fila. Limita a 30 llamadas por ventana de un minuto y 500 por día UTC. Revoca ejecución a PUBLIC, anon y authenticated y la otorga a service_role.
+- `public.agro_resolver_producto_imagen(text)` es STABLE y SECURITY INVOKER. Busca un nombre de 3 a 80 caracteres o su alias normalizado en `productos_referencia`, `alias_producto_referencia` y `categorias_agricolas`. Solo devuelve referencias aprobadas, hasta dos coincidencias. Revoca ejecución a PUBLIC y anon y la concede a authenticated. Respeta los permisos y RLS del invocador. Ambas funciones fijan `search_path` vacío.
+- Compatible con HAB. No escribe en `public.productos`, fotografías, almacenamiento, publicación, inventario, ventas, pedidos ni reservas. No añade validaciones de fotos al guardar o publicar, triggers ni cambios de políticas o permisos comerciales.
+
+### Antecedente · Versión 56
+
+**Inspección anterior.** En el corte anterior se contrastaron las 56 versiones y se leyó «Ver migración SQL» de `20261216170405_limitar_reconocimiento_producto`. El cotejo automático valida versión y nombre de ambas entradas de reconocimiento, sin atribuirles una huella de contenido.
+
+- La tabla nueva `public.reconocimiento_producto_limites` usa `usuario_id` como clave y referencia a `auth.users` con borrado en cascada. Activa RLS y revoca acceso directo a PUBLIC, anon y authenticated.
+- La función nueva `public.agro_reservar_reconocimiento_producto()` es SECURITY DEFINER con `search_path` vacío. Devuelve false sin `auth.uid()`. Un INSERT con ON CONFLICT limita a cinco análisis por usuario en una ventana de un minuto. Revoca ejecución a PUBLIC, anon y authenticated y vuelve a otorgarla a authenticated.
+- La reserva es de cupo de análisis de imágenes. No se modifican productos, stock, ventas, reservas de pedido, pedidos, controles, RPC ni permisos comerciales. La migración es compatible con HAB. No copiarla al lote ni registrar de nuevo ninguna versión.
+
+### Validación del manifiesto de 59 y siguiente paso
+
+Usar las lecturas de esta guía y después la etapa 2. Preparar en otra pestaña `Copiar-Hab062 pausar confirmar_pedidos` antes de activar. Las pausas no dependen del recuento remoto.
+
+**Regresión específica.** [25 casos aprobados](pruebas_hab062_local.cjs) en PostgreSQL 17 local desechable con el manifiesto final de 59. El ensayo previo de 57 rechazó correctamente la llegada de dos versiones sin revisar. El final acepta las 59 exactas y rechaza el corte anterior, sustituciones que conservan el total, nombres nulos o incorrectos, filas faltantes o adicionales y apertura fuera de orden. Las tres pausas cambiaron solo su fila sin historial disponible. Una segunda pausa del mismo control se rechazó. El esquema y los permisos se simularon. Queda pendiente verificar el estado real con el bloque actualizado.
+
 **Preparación del 16 de diciembre de 2026.** La responsable autorizó avanzar por etapas. Producción comunicada al iniciar la revisión: inventario activo, ventas externas y confirmación apagadas. Mora tiene 12 kg libres después de los movimientos 20 a 23. La referencia anterior de Flutter es 519 aprobadas, dos omitidas y cero fallidas. No se ejecutó SQL remoto ni se instaló un APK en esta revisión.
 
 ## Evidencia de la preparación local
@@ -51,7 +87,7 @@ Actualizar el teléfono participante `28cfed8e` sin desinstalar. Usar únicament
 
 Cargar una vez la función **Copiar-Hab062** de la [sección 2 del despliegue](hab062_despliegue.md). No repetir instalación ni registro. Cada comando siguiente sustituye el portapapeles. Revisar y ejecutar manualmente **un bloque por vez** en una pestaña nueva del SQL Editor de `tatxjpawpldvlfsxozxd`. No pegar un bloque anterior si falla la generación. Esperar a que termine y conservar el resultado antes de copiar el siguiente.
 
-1. `Copiar-Hab062 verificar` debe producir una transacción READ ONLY con ROLLBACK. Exigir total 55, registradas 3, pendientes y diferencias nulas, instaladas 18, tablas 1, errores nulos, corte, RLS del control, resumen y ejecución correcta verdaderos, sin acceso directo al control. Cero sin libro o por revisar. Conciliar todos los cambios desde el corte. Con inventario activo se espera `corte_inicial_conforme=false`. El contador `recibos` es de pedidos. `ventas` cuenta fichas de ventas y correcciones. Una reserva abierta es válida mientras exista un pedido activo coherente.
+1. `Copiar-Hab062 verificar` debe producir una transacción READ ONLY con ROLLBACK. Exigir `historial_conforme=true`, total 64 (59 base previas + 5 migraciones formales `20261218000001..000005` comprobadas previamente con `fase051_inspeccion_previa.sql`), registradas 3, pendientes y diferencias nulas, instaladas 18, tablas 1, errores nulos, corte, RLS del control, resumen y ejecución correcta verdaderos, sin acceso directo al control. Cero sin libro o por revisar. Conciliar todos los cambios desde el corte. Con inventario activo se espera `corte_inicial_conforme=false`. El contador `recibos` es de pedidos. `ventas` cuenta fichas de ventas y correcciones. Una reserva abierta es válida mientras exista un pedido activo coherente. (No habilitar `confirmar_pedidos` durante FASE-05.1).
 2. Comprobar las [firmas y privilegios](hab062_permisos_comerciales.sql) complementarios. Cada fila debe existir, permitir ejecución a authenticated y denegarla a anon. La prueba del actor real corresponde a Android.
 
 ```powershell
