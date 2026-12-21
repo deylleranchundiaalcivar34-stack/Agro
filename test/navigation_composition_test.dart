@@ -68,125 +68,140 @@ void main() {
       expect(route.parentNavigatorKey, same(root));
     }
   });
-  testWidgets(
-    'catálogo → detalle → perfil → otro detalle no monta otro shell',
-    (tester) async {
-      final shell = app.router.configuration.routes
-          .whereType<StatefulShellRoute>()
-          .single;
-      final catalog = shell.branches
-          .expand((b) => b.routes)
-          .whereType<GoRoute>()
-          .firstWhere((r) => r.path == '/products');
-      final detail = catalog.routes.whereType<GoRoute>().firstWhere(
-        (r) => r.path == ':id',
-      );
-      final chat = shell.branches
-          .expand((branch) => branch.routes)
-          .whereType<GoRoute>()
-          .singleWhere((route) => route.path == '/chat')
-          .routes
-          .whereType<GoRoute>()
-          .singleWhere((route) => route.path == ':roomId');
-      final root = GlobalKey<NavigatorState>();
-      CustomTransitionPage<void> page(GoRouterState state, Widget child) =>
-          CustomTransitionPage(
-            key: state.pageKey,
-            child: child,
-            transitionDuration: const Duration(milliseconds: 240),
-            reverseTransitionDuration: const Duration(milliseconds: 240),
-            transitionsBuilder: (context, a, s, child) =>
-                agroPageTransition(context, a, child),
-          );
-      final router = GoRouter(
-        navigatorKey: root,
-        initialLocation: '/products',
-        routes: [
-          StatefulShellRoute.indexedStack(
-            builder: (_, _, nav) => _Shell(nav),
-            branches: [
-              StatefulShellBranch(
-                routes: [
-                  GoRoute(
-                    path: '/products',
-                    builder: (_, _) => const Scaffold(body: Text('Catálogo')),
-                    routes: [
-                      GoRoute(
-                        path: ':id',
-                        parentNavigatorKey: detail.parentNavigatorKey == null
-                            ? null
-                            : root,
-                        pageBuilder: (_, s) => page(
-                          s,
-                          Scaffold(
-                            appBar: AppBar(
-                              title: Text('Detalle ${s.pathParameters['id']}'),
+  for (final secondProduct in ['a', 'b']) {
+    testWidgets(
+      'catálogo → detalle → perfil → producto $secondProduct no monta otro shell',
+      (tester) async {
+        final shell = app.router.configuration.routes
+            .whereType<StatefulShellRoute>()
+            .single;
+        final catalog = shell.branches
+            .expand((b) => b.routes)
+            .whereType<GoRoute>()
+            .firstWhere((r) => r.path == '/products');
+        final detail = catalog.routes.whereType<GoRoute>().firstWhere(
+          (r) => r.path == ':id',
+        );
+        final chat = shell.branches
+            .expand((branch) => branch.routes)
+            .whereType<GoRoute>()
+            .singleWhere((route) => route.path == '/chat')
+            .routes
+            .whereType<GoRoute>()
+            .singleWhere((route) => route.path == ':roomId');
+        final root = GlobalKey<NavigatorState>();
+        CustomTransitionPage<void> page(GoRouterState state, Widget child) =>
+            CustomTransitionPage(
+              key: state.pageKey,
+              child: child,
+              transitionDuration: const Duration(milliseconds: 240),
+              reverseTransitionDuration: const Duration(milliseconds: 240),
+              transitionsBuilder: (context, a, s, child) =>
+                  agroPageTransition(context, a, child),
+            );
+        final router = GoRouter(
+          navigatorKey: root,
+          initialLocation: '/products',
+          routes: [
+            StatefulShellRoute.indexedStack(
+              builder: (_, _, nav) => _Shell(nav),
+              branches: [
+                StatefulShellBranch(
+                  routes: [
+                    GoRoute(
+                      path: '/products',
+                      builder: (_, _) => const Scaffold(body: Text('Catálogo')),
+                      routes: [
+                        GoRoute(
+                          path: ':id',
+                          parentNavigatorKey: detail.parentNavigatorKey == null
+                              ? null
+                              : root,
+                          pageBuilder: (_, s) => page(
+                            s,
+                            Scaffold(
+                              appBar: AppBar(
+                                title: Text(
+                                  'Detalle ${s.pathParameters['id']}',
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              StatefulShellBranch(
-                routes: [
-                  GoRoute(
-                    path: '/chat',
-                    builder: (_, _) => const Scaffold(body: Text('Mensajes')),
-                    routes: [
-                      GoRoute(
-                        path: ':roomId',
-                        parentNavigatorKey: chat.parentNavigatorKey == null
-                            ? null
-                            : root,
-                        pageBuilder: (_, s) => page(
-                          s,
-                          Scaffold(
-                            appBar: AppBar(title: const Text('Conversación')),
+                      ],
+                    ),
+                  ],
+                ),
+                StatefulShellBranch(
+                  routes: [
+                    GoRoute(
+                      path: '/chat',
+                      builder: (_, _) => const Scaffold(body: Text('Mensajes')),
+                      routes: [
+                        GoRoute(
+                          path: ':roomId',
+                          parentNavigatorKey: chat.parentNavigatorKey == null
+                              ? null
+                              : root,
+                          pageBuilder: (_, s) => page(
+                            s,
+                            Scaffold(
+                              appBar: AppBar(title: const Text('Conversación')),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            GoRoute(
+              path: '/producer/:id',
+              pageBuilder: (_, s) => page(
+                s,
+                Scaffold(appBar: AppBar(title: const Text('Perfil'))),
               ),
-            ],
-          ),
-          GoRoute(
-            path: '/producer/:id',
-            pageBuilder: (_, s) =>
-                page(s, Scaffold(appBar: AppBar(title: const Text('Perfil')))),
-          ),
-        ],
-      );
-      addTearDown(router.dispose);
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-      await tester.pumpAndSettle();
-      for (final path in ['/products/a', '/producer/p', '/products/b']) {
-        router.push(path);
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(MaterialApp.router(routerConfig: router));
         await tester.pumpAndSettle();
+        final shellElement = tester.element(find.byType(_Shell));
+        for (final path in [
+          '/products/a',
+          '/producer/p',
+          '/products/$secondProduct',
+        ]) {
+          router.push(path);
+          await tester.pumpAndSettle();
+          expect(find.byType(AppBar), findsOneWidget);
+        }
+        expect(find.byType(_Shell, skipOffstage: false), findsOneWidget);
+        expect(
+          tester.element(find.byType(_Shell, skipOffstage: false)),
+          same(shellElement),
+        );
+        router.push('/chat/c');
+        await tester.pumpAndSettle();
+        expect(find.byType(_Shell, skipOffstage: false), findsOneWidget);
         expect(find.byType(AppBar), findsOneWidget);
-      }
-      expect(find.byType(_Shell, skipOffstage: false), findsOneWidget);
-      router.push('/chat/c');
-      await tester.pumpAndSettle();
-      expect(find.byType(_Shell, skipOffstage: false), findsOneWidget);
-      expect(find.byType(AppBar), findsOneWidget);
-      router.pop();
-      await tester.pumpAndSettle();
-      expect(find.text('Detalle b'), findsOneWidget);
-      router.pop();
-      await tester.pumpAndSettle();
-      expect(find.text('Perfil'), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('Detalle a'), findsOneWidget);
-      router.pop();
-      await tester.pumpAndSettle();
-      expect(find.text('Catálogo'), findsOneWidget);
-    },
-  );
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Detalle $secondProduct'), findsOneWidget);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Perfil'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Detalle a'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Catálogo'), findsOneWidget);
+      },
+    );
+  }
   testWidgets('el fade intermedio no mezcla el fondo de la página anterior', (
     tester,
   ) async {
@@ -216,7 +231,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     final render =
         boundary.currentContext!.findRenderObject() as RenderRepaintBoundary;
-    final green = await tester.runAsync(() async {
+    Future<int?> green() => tester.runAsync(() async {
       final image = await render.toImage(pixelRatio: 1);
       final bytes = (await image.toByteData(
         format: ui.ImageByteFormat.rawRgba,
@@ -226,7 +241,25 @@ void main() {
       image.dispose();
       return value;
     });
-    expect(green, 255, reason: 'El rojo anterior no debe transparentarse');
+    expect(
+      await green(),
+      255,
+      reason: 'El rojo anterior no debe transparentarse',
+    );
     await tester.pumpAndSettle();
+    Navigator.of(origin).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      await green(),
+      255,
+      reason: 'Regresar tampoco debe mezclar superficies',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      await green(),
+      closeTo(Colors.red.g * 255, .5),
+      reason: 'La página anterior reaparece al terminar el regreso',
+    );
   });
 }

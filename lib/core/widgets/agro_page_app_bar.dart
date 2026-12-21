@@ -52,6 +52,7 @@ class AgroPageAppBar extends StatelessWidget implements PreferredSizeWidget {
     foregroundColor: neutral ? AppColors.textPrimary : AppColors.surface,
     surfaceTintColor: Colors.transparent,
     elevation: 0,
+    scrolledUnderElevation: 0,
     systemOverlayStyle: SystemUiOverlayStyle(
       statusBarColor: neutral ? AppColors.surface : AppColors.primary,
       statusBarIconBrightness: neutral ? Brightness.dark : Brightness.light,

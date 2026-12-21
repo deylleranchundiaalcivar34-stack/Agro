@@ -78,6 +78,13 @@ abstract class AppTheme {
       ),
     );
 
+    final chipForeground = WidgetStateColor.resolveWith((states) {
+      if (states.contains(WidgetState.disabled)) return AppColors.textSecondary;
+      return states.contains(WidgetState.selected)
+          ? AppColors.surface
+          : AppColors.primaryDark;
+    });
+
     return ThemeData(
       pageTransitionsTheme: PageTransitionsTheme(
         builders: {
@@ -174,6 +181,8 @@ abstract class AppTheme {
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         centerTitle: false,
         titleTextStyle: GoogleFonts.plusJakartaSans(
           color: Colors.white,
@@ -277,13 +286,11 @@ abstract class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.primarySurface,
         selectedColor: AppColors.primary,
-        labelStyle: GoogleFonts.inter(
-          fontSize: 14,
-          color: AppColors.primaryDark,
-        ),
+        checkmarkColor: chipForeground,
+        labelStyle: GoogleFonts.inter(fontSize: 14, color: chipForeground),
         secondaryLabelStyle: GoogleFonts.inter(
           fontSize: 14,
-          color: AppColors.surface,
+          color: chipForeground,
           fontWeight: FontWeight.w600,
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

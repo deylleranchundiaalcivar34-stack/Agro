@@ -977,6 +977,11 @@ class _AdminScopeRulesDialogState extends State<_AdminScopeRulesDialog> {
         child: Scaffold(
           appBar: AppBar(
             toolbarHeight: 60,
+            backgroundColor: AppColors.surface,
+            foregroundColor: AppColors.textPrimary,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
             leading: const CloseButton(),
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

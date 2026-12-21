@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:proyecto_agro/core/constants/app_routes.dart';
+import 'package:proyecto_agro/core/theme/app_theme.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/core/router/app_router.dart';
 import 'package:proyecto_agro/features/admin/data/models/admin_commercial_rule.dart';
@@ -613,6 +614,38 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Regla comercial efectiva'), findsNothing);
       expect(gw.calls, isEmpty);
+    });
+
+    testWidgets('calendario administrativo mantiene contraste y cierre sin otro encabezado', (tester) async {
+      final gw = _MemoryRulesGateway();
+      final testSupabase = _TestSupabase(Supabase.instance.client);
+      final model = AdminCommercialRulesViewModel(
+        AdminCommercialRulesRepository(gw.buildService(testSupabase)));
+      addTearDown(model.dispose);
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.lightTheme,
+        home: Scaffold(body: Builder(builder: (context) => TextButton(
+          onPressed: () => showAdminScopeRulesDialog(context,
+            scope: const AdminRuleScope.category(id: 2, label: 'Tubérculos'),
+            viewModel: model, enabled: true), child: const Text('Abrir calendario'))))));
+      await tester.tap(find.text('Abrir calendario'));
+      await tester.pumpAndSettle();
+      final bar = find.byType(AppBar);
+      expect(bar, findsOneWidget);
+      final surface = tester.widget<Material>(find.descendant(of: bar,
+        matching: find.byType(Material)).first).color!;
+      for (final text in tester.widgetList<RichText>(find.descendant(of: bar,
+        matching: find.byType(RichText)))) {
+        final color = text.text.style?.color;
+        if (color == null) {
+          continue;
+        }
+        final a = color.computeLuminance(), b = surface.computeLuminance();
+        expect(((a > b ? a : b) + .05) / ((a > b ? b : a) + .05), greaterThanOrEqualTo(4.5));
+      }
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('Abrir calendario'), findsOneWidget);
     });
 
     testWidgets('lista categorías, sugiere 15/7 para nuevas reglas, edita y retira versiones sin uso', (tester) async {
