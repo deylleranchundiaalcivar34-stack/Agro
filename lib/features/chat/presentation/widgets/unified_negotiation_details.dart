@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/network/supabase_service.dart';
@@ -25,12 +26,18 @@ class UnifiedNegotiationDetails extends StatefulWidget {
     required this.account,
     required this.readOnly,
     this.negotiationId,
+    this.supabaseService,
+    this.storage,
+    this.changes,
   });
 
   final ContactRequest request;
   final String account;
   final bool readOnly;
   final String? negotiationId;
+  final SupabaseService? supabaseService;
+  final SharedPreferencesAsync? storage;
+  final Stream<void>? changes;
 
   @override
   State<UnifiedNegotiationDetails> createState() =>
@@ -38,7 +45,10 @@ class UnifiedNegotiationDetails extends StatefulWidget {
 }
 
 class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
-  final _repository = UnifiedNegotiationsRepository(SupabaseService());
+  late final _repository = UnifiedNegotiationsRepository(
+    widget.supabaseService ?? SupabaseService(),
+    storage: widget.storage,
+  );
   StreamSubscription<UnifiedNegotiationsSnapshot>? _events;
   UnifiedNegotiationsSnapshot? _snapshot;
   Map<String, Object?>? _retry;
@@ -57,7 +67,11 @@ class _UnifiedNegotiationDetailsState extends State<UnifiedNegotiationDetails> {
     super.initState();
     unawaited(_loadJournal());
     _events = _repository
-        .watch(widget.account, widget.request.id)
+        .watch(
+          widget.account,
+          widget.request.id,
+          changes: widget.changes,
+        )
         .listen(
           (snapshot) {
             if (mounted) {

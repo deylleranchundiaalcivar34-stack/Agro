@@ -39,6 +39,7 @@ class ChatRepository {
   }
 
   final SupabaseService _service;
+  SupabaseService get supabaseService => _service;
   final PublicContactProfileRepository _contactProfiles;
 
   static const _maxCachedConversations = 40;

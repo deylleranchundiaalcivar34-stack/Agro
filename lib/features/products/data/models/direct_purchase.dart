@@ -245,6 +245,16 @@ class CommercialNegotiation {
   final String? currentProposalId;
   final bool canAccept;
   final List<CommercialProposal> proposals;
+
+  CommercialProposal? get currentProposal {
+    if (proposals.isEmpty) return null;
+    if (currentProposalId != null) {
+      for (final proposal in proposals) {
+        if (proposal.id == currentProposalId) return proposal;
+      }
+    }
+    return proposals.last;
+  }
 }
 
 String _nonEmpty(Object? value) {

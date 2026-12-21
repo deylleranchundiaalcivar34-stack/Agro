@@ -1,0 +1,104 @@
+[
+    {
+        "tipo":  "chat",
+        "id":  "f5af5365-531a-4251-9e94-0988887abc6b",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 2: titular actual corroborado por remitentes_historicos, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "92ba1fb0-7b32-4cce-8dbc-08a4843e5817",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 3: titular actual corroborado por remitentes_historicos, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "f2f68488-dfb0-49e9-95e5-670eec763866",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 4: titular actual corroborado por remitentes_historicos, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "81fd029b-afbd-4502-9c92-28f9b39b4aa2",
+        "propietario_historico":  "178b5eeb-937b-460b-8378-86a5595deae4",
+        "evidencia":  "Inspección reconstruida, fila 5: titular actual corroborado por remitentes_historicos, participantes_lecturas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "8cdcc254-96d1-4db4-8335-a469ec53a52c",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 7: titular actual corroborado por participantes_lecturas, receptores_alertas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "71b1f996-e7d0-4d1c-b8c9-5c524c4a3873",
+        "propietario_historico":  "63716cfd-2a64-414c-93d3-5f094b21fccc",
+        "evidencia":  "Inspección reconstruida, fila 8: titular actual corroborado por remitentes_historicos, participantes_lecturas, receptores_alertas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "805662bf-3a82-4587-abf6-81e62cd0dd18",
+        "propietario_historico":  "178b5eeb-937b-460b-8378-86a5595deae4",
+        "evidencia":  "Inspección reconstruida, fila 9: titular actual corroborado por remitentes_historicos, participantes_lecturas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "c6ef334b-4de0-4b96-96be-92fe490cd5ab",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 10: titular actual corroborado por remitentes_historicos, participantes_lecturas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "8020cee7-9094-4cde-9e3b-3f830915ae32",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 11: titular actual corroborado por participantes_lecturas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "969e114b-dfb4-4d86-a1b7-159a7958d48a",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 12: titular actual corroborado por remitentes_historicos, participantes_lecturas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "chat",
+        "id":  "c6689f36-3c81-4abb-aab2-74bc50997fd4",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 13: titular actual corroborado por remitentes_historicos, participantes_lecturas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "solicitud",
+        "id":  "8e49ea27-038e-4bb5-88ef-a7ab6e0629b3",
+        "propietario_historico":  "178b5eeb-937b-460b-8378-86a5595deae4",
+        "evidencia":  "Inspección reconstruida, fila 14: titular actual corroborado por receptores_alertas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "solicitud",
+        "id":  "2e323591-f808-4417-8127-0a41248a1d8d",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 15: titular actual corroborado por receptores_alertas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "solicitud",
+        "id":  "aa9cf270-40d8-4d2a-96f8-95e6043887d9",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 16: titular actual corroborado por receptores_alertas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "solicitud",
+        "id":  "975098d9-7a65-479f-a1ce-effb3c94ad0a",
+        "propietario_historico":  "073ea751-680f-4ef1-ac70-568f88dc275c",
+        "evidencia":  "Inspección reconstruida, fila 17: titular actual corroborado por receptores_alertas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "solicitud",
+        "id":  "ec89ded4-c760-4b20-bd6e-cb0dcd21592a",
+        "propietario_historico":  "178b5eeb-937b-460b-8378-86a5595deae4",
+        "evidencia":  "Inspección reconstruida, fila 18: titular actual corroborado por receptores_alertas, compatibles con el contrato histórico."
+    },
+    {
+        "tipo":  "solicitud",
+        "id":  "87764b17-1fb4-4c24-814e-3786e9abbf45",
+        "propietario_historico":  "178b5eeb-937b-460b-8378-86a5595deae4",
+        "evidencia":  "Inspección reconstruida, fila 19: titular actual corroborado por receptores_alertas, compatibles con el contrato histórico."
+    }
+]

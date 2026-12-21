@@ -8,6 +8,8 @@ import '../../../../core/widgets/agro_ui.dart';
 import '../../../products/presentation/widgets/product_photo_gallery.dart';
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
 import '../../data/models/admin_product.dart';
+import '../viewmodels/admin_commercial_rules_viewmodel.dart';
+import 'admin_commercial_rules_view.dart';
 
 Uri? _securePhotoUri(String? url) {
   final uri = Uri.tryParse(url ?? '');
@@ -56,9 +58,20 @@ class AdminProductImage extends StatelessWidget {
 
 /// Presenta los datos autorizados de la publicación.
 class AdminProductDetailView extends StatelessWidget {
-  const AdminProductDetailView({super.key, required this.product});
+  const AdminProductDetailView({
+    super.key,
+    required this.product,
+    this.categoryId,
+    this.rulesViewModel,
+    this.rulesEnabled,
+    this.typesEnabled,
+  });
 
   final AdminProduct product;
+  final int? categoryId;
+  final AdminCommercialRulesViewModel? rulesViewModel;
+  final bool? rulesEnabled;
+  final bool? typesEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -214,6 +227,14 @@ class AdminProductDetailView extends StatelessWidget {
                     if (product.organic)
                       const Text('Publicación fuera del catálogo de ventas.'),
                   ],
+                ),
+                const SizedBox(height: 8),
+                AdminProductRulesSection(
+                  product: product,
+                  categoryId: categoryId ?? product.categoryId,
+                  viewModel: rulesViewModel,
+                  enabled: rulesEnabled,
+                  typesEnabled: typesEnabled,
                 ),
                 if (product.organic) ...[
                   const SizedBox(height: 8),

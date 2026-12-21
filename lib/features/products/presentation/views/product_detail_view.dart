@@ -33,6 +33,12 @@ import '../../../profile/data/repositories/public_contact_profile_repository.dar
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
 import '../../../profile/presentation/views/profile_orders_view.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/phase_proposal.dart';
+import '../viewmodels/organic_offers_viewmodel.dart';
+import '../viewmodels/phase_viewmodel.dart';
+import '../widgets/organic_offer_management_panel.dart';
+import '../widgets/phase_proposal_panel.dart';
+import '../widgets/product_commercial_indicators_card.dart';
 import '../../data/models/product_inventory.dart';
 import '../../data/models/product_inventory_history.dart';
 import 'product_inventory_view.dart';
@@ -45,15 +51,23 @@ class ProductDetailView extends StatefulWidget {
   const ProductDetailView({
     super.key,
     required this.productId,
+    this.proposalId,
+    this.phaseTarget,
     this.preview = false,
     this.producerLocation,
     this.producerAvatar,
+    this.typesEnabled,
+    this.organicEnabled,
   });
   final String productId;
+  final String? proposalId;
+  final PhaseTarget? phaseTarget;
   final bool preview;
   // Permite controlar las consultas publicas al verificar el detalle de productos.
   final Future<PublicProducerLocation?>? producerLocation;
   final Future<String?>? producerAvatar;
+  final bool? typesEnabled;
+  final bool? organicEnabled;
   @override
   State<ProductDetailView> createState() => _ProductDetailViewState();
 }
@@ -62,6 +76,18 @@ class ProductDetailView extends StatefulWidget {
 class _ProductDetailViewState extends State<ProductDetailView> {
   // La misma Future se conserva entre reconstrucciones para no repetir consultas involuntarias.
   late Future<AgriculturalProduct?> _product;
+  @override
+  void didUpdateWidget(covariant ProductDetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.productId != oldWidget.productId ||
+        widget.proposalId != oldWidget.proposalId) {
+      final model = context.read<ProductsViewModel>();
+      _product = widget.preview
+          ? model.getPublishedProduct(widget.productId)
+          : _loadViewedProduct(model);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -75,10 +101,21 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     ProductsViewModel model,
   ) async {
     final product = await model.getProduct(widget.productId);
-    if (mounted &&
-        product != null &&
-        ModalRoute.isCurrentOf(context) != false) {
+    if (!mounted || product == null) return product;
+    if (ModalRoute.isCurrentOf(context) != false) {
       context.read<UsageAnalytics?>()?.record(UsageEvent.productView);
+    }
+    final currentUserId = context.read<AuthViewModel?>()?.currentUser?.id;
+    final isBuyerView =
+        currentUserId != null && currentUserId != product.producerId;
+    if (isBuyerView &&
+        product.isPublished &&
+        !product.isOrganic &&
+        product.realHarvestDate == null) {
+      final realDate = await model.readPublicRealHarvestDate(product.id);
+      if (mounted && realDate != null) {
+        return product.withRealHarvestDate(realDate);
+      }
     }
     return product;
   }
@@ -163,11 +200,24 @@ class _ProductDetailViewState extends State<ProductDetailView> {
         }
         return _Detail(
           product: product,
+          proposalId: widget.proposalId,
+          phaseTarget: widget.phaseTarget,
+          typesEnabled: widget.typesEnabled,
+          organicEnabled: widget.organicEnabled,
+          reload: () {
+            context.read<PhaseViewModel?>()?.refresh();
+            setState(() {
+              _product = context.read<ProductsViewModel>().getProduct(
+                product.id,
+              );
+            });
+          },
           preview: widget.preview,
           producerLocation: widget.producerLocation,
           producerAvatar: widget.producerAvatar,
           // La fase confirmada actualiza el detalle sin otra consulta.
           onPhaseChanged: (updated) {
+            context.read<PhaseViewModel?>()?.refresh();
             setState(() {
               _product = Future.value(updated);
             });
@@ -186,11 +236,11 @@ class _ProductDetailViewState extends State<ProductDetailView> {
               '${AppRoutes.products}/${product.id}/edit?information=1',
             );
             if (!context.mounted) return;
-            setState(
-              () => _product = context.read<ProductsViewModel>().getProduct(
+            setState(() {
+              _product = context.read<ProductsViewModel>().getProduct(
                 widget.productId,
-              ),
-            );
+              );
+            });
           },
         );
       },
@@ -203,11 +253,9 @@ class _ProductDetailViewState extends State<ProductDetailView> {
       '${AppRoutes.products}/$productId/edit?quantity=1',
     );
     if (!mounted) return;
-    setState(
-      () => _product = context.read<ProductsViewModel>().getProduct(
-        widget.productId,
-      ),
-    );
+    setState(() {
+      _product = context.read<ProductsViewModel>().getProduct(widget.productId);
+    });
   }
 }
 
@@ -215,6 +263,9 @@ class _ProductDetailViewState extends State<ProductDetailView> {
 class _Detail extends StatefulWidget {
   const _Detail({
     required this.product,
+    required this.proposalId,
+    required this.phaseTarget,
+    required this.reload,
     required this.onEdit,
     required this.onQuantity,
     required this.onPhaseChanged,
@@ -222,15 +273,22 @@ class _Detail extends StatefulWidget {
     required this.preview,
     this.producerLocation,
     this.producerAvatar,
+    this.typesEnabled,
+    this.organicEnabled,
   });
   final Future<PublicProducerLocation?>? producerLocation;
   final Future<String?>? producerAvatar;
   final ValueChanged<AgriculturalProduct> onPhaseChanged;
+  final String? proposalId;
+  final PhaseTarget? phaseTarget;
+  final VoidCallback reload;
   final ValueChanged<AgriculturalProduct> onVisibilityChanged;
   final bool preview;
   final VoidCallback onEdit;
   final VoidCallback onQuantity;
   final AgriculturalProduct product;
+  final bool? typesEnabled;
+  final bool? organicEnabled;
 
   @override
   State<_Detail> createState() => _DetailState();
@@ -238,6 +296,65 @@ class _Detail extends StatefulWidget {
 
 /// Compone la informacion y acciones disponibles para el producto.
 class _DetailState extends State<_Detail> {
+  String? _latchedProposalId;
+  OrganicOfferDetailViewModel? _organicVm;
+  final _recommendationsKey = GlobalKey();
+
+  void _syncOrganicVm() {
+    final vm = context.read<ProductsViewModel>();
+    final auth = context.read<AuthViewModel>();
+    final enabled = widget.organicEnabled ?? vm.organicEnabled;
+    final readOnly = widget.preview || auth.isAdminProducerMode;
+    final canManage =
+        auth.currentUser?.id == widget.product.producerId &&
+        auth.selectedRole == UserRole.producer &&
+        !readOnly;
+    final shouldLoad = enabled && canManage && widget.product.isOrganic;
+    if (!shouldLoad) {
+      _organicVm?.dispose();
+      _organicVm = null;
+      return;
+    }
+    if (_organicVm?.productId == widget.product.id &&
+        _organicVm?.ownerId == widget.product.producerId &&
+        _organicVm?.isEnabled == enabled) {
+      return;
+    }
+    _organicVm?.dispose();
+    _organicVm = vm.createOrganicDetailViewModel(
+      widget.product,
+      enabledOverride: enabled,
+    )..load();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncOrganicVm();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Detail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.product.id != oldWidget.product.id ||
+        widget.product.phaseId != oldWidget.product.phaseId ||
+        widget.proposalId != oldWidget.proposalId) {
+      _latchedProposalId = widget.proposalId;
+    }
+    if (widget.product.id != oldWidget.product.id ||
+        widget.product.phaseId != oldWidget.product.phaseId ||
+        widget.organicEnabled != oldWidget.organicEnabled ||
+        widget.preview != oldWidget.preview) {
+      _syncOrganicVm();
+    }
+  }
+
+  @override
+  void dispose() {
+    _organicVm?.dispose();
+    super.dispose();
+  }
+
   late final Future<PublicProducerLocation?> _producerLocation =
       widget.producerLocation ??
       PublicLocationRepository(supabaseService: SupabaseService())
@@ -275,6 +392,40 @@ class _DetailState extends State<_Detail> {
     final vm = context.read<ProductsViewModel>();
     final commercial = product.isDirectSale || product.isAlternativeChannels;
     final inventory = canManage && commercial ? vm.inventoryFor(product) : null;
+    final phases = canManage ? context.watch<PhaseViewModel?>() : null;
+    final pendingProposal = phases?.pending[product.id];
+    if (widget.proposalId == null &&
+        pendingProposal != null &&
+        _latchedProposalId != pendingProposal) {
+      _latchedProposalId = pendingProposal;
+    }
+    final proposal = widget.proposalId ?? pendingProposal ?? _latchedProposalId;
+    Widget review() {
+      final stock = inventory?.stock;
+      final effectiveProduct = stock == null
+          ? product
+          : product.withQuantity(stock.quantity, unit: stock.unit);
+      return PhaseProposalPanel(
+        key: ValueKey((
+          product.id,
+          proposal,
+          widget.phaseTarget?.notificationId,
+        )),
+        product: effectiveProduct,
+        proposalId: proposal!,
+        target: widget.phaseTarget,
+        inventoryNotice: inventory == null ? null : _phaseNotice(inventory),
+        reload: () {
+          setState(() => _latchedProposalId = null);
+          widget.reload();
+        },
+        onChanged: (updated) {
+          _latchedProposalId = null;
+          widget.onPhaseChanged(updated);
+        },
+      );
+    }
+
     final canReadContact =
         !readOnly &&
         !owner &&
@@ -293,6 +444,16 @@ class _DetailState extends State<_Detail> {
                 padding: const EdgeInsets.all(16),
                 sliver: SliverList.list(
                   children: [
+                    // Mostrar la propuesta enlazada primero, únicamente en el detalle de su titular.
+                    if (proposal != null &&
+                        phases?.owns(product.producerId) == true)
+                      if (inventory == null)
+                        review()
+                      else
+                        ListenableBuilder(
+                          listenable: inventory,
+                          builder: (_, _) => review(),
+                        ),
                     ProductPhotoGallery(
                       images: product.fotografias.isNotEmpty
                           ? product.fotografias
@@ -389,10 +550,38 @@ class _DetailState extends State<_Detail> {
                               : null,
                         ),
                     ],
+                    if (canManage &&
+                        _organicVm != null &&
+                        product.isOrganic) ...[
+                      const SizedBox(height: 16),
+                      OrganicOfferManagementPanel(
+                        product: product,
+                        viewModel: _organicVm!,
+                        onShowRecommendations: () {
+                          final target = _recommendationsKey.currentContext;
+                          if (target != null) {
+                            Scrollable.ensureVisible(
+                              target,
+                              duration: const Duration(milliseconds: 280),
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    if (canManage &&
+                        (widget.typesEnabled ?? agriculturalTypesEnabled)) ...[
+                      ProductCommercialIndicatorsCard(
+                        product: product,
+                        enabled: widget.typesEnabled,
+                        onUpdated: widget.reload,
+                      ),
+                      const SizedBox(height: 18),
+                    ],
                     // Las recomendaciones y transiciones respetan la fase del producto.
                     if (product.isOrganic)
                       OrganicRecommendations(
-                        key: ValueKey(product.id),
+                        key: _recommendationsKey,
                         categoryId: product.categoryId,
                       ),
                     if (canManage)
@@ -489,9 +678,8 @@ class _DetailState extends State<_Detail> {
     );
   }
 
-  Widget _commercialPhaseSection(ProductInventoryViewModel inventory) {
+  String? _phaseNotice(ProductInventoryViewModel inventory) {
     final stock = inventory.stock;
-    final product = widget.product;
     final String? notice;
     if (inventory.pending != null || inventory.submitting) {
       notice = 'Resuelve el movimiento pendiente antes de cambiar la fase.';
@@ -506,13 +694,19 @@ class _DetailState extends State<_Detail> {
     } else {
       notice = null;
     }
+    return notice;
+  }
+
+  Widget _commercialPhaseSection(ProductInventoryViewModel inventory) {
+    final stock = inventory.stock;
+    final product = widget.product;
     return ProductPhaseSection(
       product: stock == null
           ? product
           : product.withQuantity(stock.quantity, unit: stock.unit),
       onChanged: widget.onPhaseChanged,
       incorporated: stock?.incorporated != false,
-      inventoryNotice: notice,
+      inventoryNotice: _phaseNotice(inventory),
     );
   }
 }
@@ -678,12 +872,29 @@ class _ProductFacts extends StatelessWidget {
               ?.copyWith(color: AppColors.textSecondary),
         ),
       ],
+      if (!product.isOrganic) ...[
+        const SizedBox(height: 8),
+        _FactCard(
+          icon: Icons.payments_outlined,
+          label: 'Precio unitario publicado',
+          value: product.priceWithUnit,
+        ),
+      ],
       if (product.estimatedHarvestDate != null && !product.isOrganic) ...[
         if (showQuantity) const SizedBox(height: 8),
         _FactCard(
           icon: Icons.calendar_month_outlined,
-          label: 'Cosecha estimada para',
+          label: 'Fecha estimada de cosecha',
           value: product.harvestLabel!,
+        ),
+      ],
+      if (product.realHarvestDate != null && !product.isOrganic) ...[
+        const SizedBox(height: 12),
+        _FactCard(
+          icon: Icons.event_available_outlined,
+          label: 'Cosecha real confirmada',
+          value:
+              '${product.realHarvestDate!.day.toString().padLeft(2, '0')}/${product.realHarvestDate!.month.toString().padLeft(2, '0')}/${product.realHarvestDate!.year}',
         ),
       ],
     ],

@@ -65,9 +65,15 @@ extension UnifiedChatQueries on ChatRepository {
         pending: requests
             .where((request) => request.canRespond(currentUserId))
             .length,
+        hasCommercialRequests: requests.any((request) => request.isCommercial),
+        hasOrganicRequests: requests.any((request) => request.isOrganic),
+        hasUnknownContextRequests: requests.any(
+          (request) => request.isUnknownContext,
+        ),
       ),
       lastMessagePreview: showRequest && recentRequest != null
-          ? 'Consulta ${recentRequest.status} · ${recentRequest.productName}'
+          ? '${recentRequest.isOrganic ? 'Consulta orgánica' : 'Consulta'} '
+                '${recentRequest.status} · ${recentRequest.productName}'
           : latest?.content,
       lastMessageAt: showRequest ? event : latest?.sentAt,
       lastMessageSenderId: showRequest ? null : latest?.senderId,

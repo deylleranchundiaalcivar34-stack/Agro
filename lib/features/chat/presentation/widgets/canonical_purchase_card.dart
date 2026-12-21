@@ -143,8 +143,10 @@ class CanonicalPurchaseCard extends StatelessWidget {
                       )
                     else if (action == 'contraofertar')
                       OutlinedButton(
-                        onPressed: busy || onCounterOffer == null
+                        onPressed: busy
                             ? null
+                            : onCounterOffer == null
+                            ? () => onAction!('contraofertar')
                             : () async {
                                 final terms = await showCommercialTermsSheet(
                                   context,

@@ -27,6 +27,9 @@ class CanonicalPurchase {
   final DateTime createdAt;
   final String? photo;
 
+  CommercialProposal get currentProposal =>
+      deal.currentProposal ?? deal.proposals.last;
+
   List<String> actionsFor(String account) {
     if (deal.status != 'pendiente') return const [];
     if (account != producer && account != buyer) return const [];
@@ -34,6 +37,12 @@ class CanonicalPurchase {
         .where((p) => p.id == deal.currentProposalId)
         .firstOrNull;
     if (current == null || current.status != 'pendiente') return const [];
+    if (current.authorId == null) {
+      if (current.version > 1) return const [];
+      return account == producer
+          ? const ['aceptar', 'rechazar']
+          : const ['cancelar'];
+    }
     if (current.authorId == account) return const ['cancelar'];
     return const ['aceptar', 'rechazar', 'contraofertar'];
   }
@@ -134,24 +143,41 @@ class CanonicalPurchasesRepository {
 
   Future<void> respond(
     String account,
-    String purchase,
+    Object purchase,
     String action, {
-    required CommercialProposal proposal,
+    CommercialProposal? proposal,
     Map<String, String>? terms,
+    String? quantity,
+    String? price,
   }) async {
     _requireAccount(account);
+    final explicitVersion = proposal != null;
+    if (purchase is CanonicalPurchase) {
+      if (!purchase.actionsFor(account).contains(action))
+        throw StateError('Operación comercial no autorizada.');
+      proposal ??= purchase.currentProposal;
+    }
+    if (proposal == null) throw StateError('Falta la propuesta vigente.');
+    final purchaseId = purchase is CanonicalPurchase
+        ? purchase.deal.id
+        : purchase as String;
+    terms ??= action == 'contraofertar'
+        ? {'p_cantidad': quantity!, 'p_precio': price!}
+        : null;
+    final versioned =
+        explicitVersion || proposal.version > 1 || action == 'contraofertar';
     final key = const Uuid().v5(
       Namespace.url.value,
-      'comp01:$account:$purchase:${proposal.id}:${proposal.version}:$action:${jsonEncode(terms)}',
+      'comp01:$account:$purchaseId:${proposal.id}:${proposal.version}:$action:${jsonEncode(terms)}',
     );
     await service.client.rpc(
-      'comp01_responder_versionado',
+      versioned ? 'comp01_responder_versionado' : 'comp01_operar',
       params: {
         'p_accion': action,
-        'p_referencia': purchase,
+        'p_referencia': purchaseId,
         'p_clave': key,
-        'p_propuesta': proposal.id,
-        'p_version': proposal.version,
+        if (versioned) 'p_propuesta': proposal.id,
+        if (versioned) 'p_version': proposal.version,
         if (terms != null) ...terms,
       },
     );
@@ -159,11 +185,14 @@ class CanonicalPurchasesRepository {
     unawaited(sendCommercialPush(service, account, 'purchase', key));
   }
 
-  Stream<List<CanonicalPurchase>> watch(String account, String room) =>
-      liveChatSnapshots(
-        ChatRealtime.changes(service, account),
-        () => read(account, room),
-      );
+  Stream<List<CanonicalPurchase>> watch(
+    String account,
+    String room, {
+    Stream<void>? changes,
+  }) => liveChatSnapshots(
+    changes ?? ChatRealtime.changes(service, account),
+    () => read(account, room),
+  );
 
   Future<List<CanonicalPurchase>> read(String account, String room) async {
     _requireAccount(account);
@@ -171,16 +200,29 @@ class CanonicalPurchasesRepository {
     final cursors = <(Object?, Object?)>{};
     const limit = 100;
     Map<String, dynamic>? cursor;
+    var rpcName = 'comp01_listar_versionado';
     while (true) {
-      final page = (await service.client.rpc(
-        'comp01_listar_versionado',
-        params: {
-          'p_conversacion': room,
-          'p_limite': limit,
-          if (cursor != null) 'p_antes': cursor['creado_en'],
-          if (cursor != null) 'p_antes_id': cursor['id_negociacion'],
-        },
-      ) as List).cast<Map<String, dynamic>>();
+      List<dynamic> rawPage;
+      try {
+        rawPage = await service.client.rpc(
+          rpcName,
+          params: {
+            'p_conversacion': room,
+            'p_limite': limit,
+            if (cursor != null) 'p_antes': cursor['creado_en'],
+            if (cursor != null) 'p_antes_id': cursor['id_negociacion'],
+          },
+        ) as List;
+      } on PostgrestException catch (error) {
+        if (rpcName == 'comp01_listar_versionado' &&
+            cursor == null &&
+            const {'PGRST202', '42883'}.contains(error.code)) {
+          rpcName = 'comp01_listar';
+          continue;
+        }
+        rethrow;
+      }
+      final page = rawPage.cast<Map<String, dynamic>>();
       _requireAccount(account);
       for (final row in page) {
         rows[row['id_negociacion'] as String] = row;

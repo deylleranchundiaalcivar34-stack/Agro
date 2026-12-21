@@ -22,6 +22,7 @@ import 'features/chat/data/models/unified_chat.dart';
 import 'features/chat/data/repositories/contact_requests_repository.dart';
 import 'features/chat/utils/chat_notification_route.dart';
 import 'features/producer_routes/presentation/viewmodels/journey_foreground_session.dart';
+import 'features/products/presentation/viewmodels/phase_viewmodel.dart';
 
 class AgroApp extends StatefulWidget {
   const AgroApp({super.key});
@@ -122,6 +123,34 @@ class _AgroAppState extends State<AgroApp> {
     await _auth.initialLoad;
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !_auth.isAuthenticated) return;
+    // Resolver el aviso FCM con la identidad actual, sin confiar en rutas externas.
+    if (kind == 'phase_proposal') {
+      if (_auth.isVerifiedAdministrator && !_auth.isAdminProducerMode) {
+        _scaffoldMessengerKey.currentState
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Abre el modo Productor desde el menú de cuenta para consultar el aviso.',
+              ),
+            ),
+          );
+        return;
+      }
+      final ref = data['notification_id'] ?? data['proposal_id'];
+      if (ref is! String || ref.trim().isEmpty) return;
+      final phases = context.read<PhaseViewModel?>();
+      if (phases == null) return;
+      if (_auth.selectedRole == UserRole.producer &&
+          !_auth.isVerifiedAdministrator) {
+        phases.setAccount(_auth.currentUser?.id);
+      }
+      final target = await phases.open(ref);
+      if (mounted && target != null) {
+        _appRouter.router.go(target.location, extra: target);
+      }
+      return;
+    }
     // Los avisos respetan la sesión hidratada y el modo seleccionado por la cuenta.
     if (_auth.isVerifiedAdministrator &&
         !_auth.isAdminProducerMode &&
@@ -172,8 +201,8 @@ class _AgroAppState extends State<AgroApp> {
       for (final item
           in inbox.notifications
               .where(
-            (item) =>
-                reference.$1 != null &&
+                (item) =>
+                    reference.$1 != null &&
                     !item.isRead &&
                     item.referenceType == reference.$1 &&
                     item.referenceId == reference.$2,

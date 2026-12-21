@@ -9,6 +9,8 @@ import '../models/product_initial_phase.dart';
 import '../models/product_inventory.dart';
 import '../models/product_inventory_history.dart';
 import '../services/product_inventory_service.dart';
+import '../services/organic_offers_service.dart';
+import 'organic_offers_repository.dart';
 import '../services/direct_purchase_service.dart';
 import '../services/direct_purchase_slot.dart';
 import '../services/direct_purchase_pending_platform.dart'
@@ -68,6 +70,12 @@ class ProductsRepository {
 
   // La negociación solo reutiliza conversaciones autorizadas; su diario es independiente.
   late final directPurchases = DirectPurchaseService(_supabaseService);
+
+  // Las ofertas orgánicas operan exclusivamente mediante las RPC de ORG-03 cuando el flag está activo.
+  late final organicOffers = OrganicOffersRepository(
+    supabaseService: _supabaseService,
+    service: OrganicOffersService(_supabaseService),
+  );
 
   DirectPurchaseSlot purchaseJournal(String account, String productId) =>
       directPurchaseSlot(account, productId);
@@ -703,7 +711,37 @@ class ProductsRepository {
             row['id_productor'] != _supabaseService.currentUser?.id)) {
       return null;
     }
-    return AgriculturalProduct.fromMap(row);
+    final base = AgriculturalProduct.fromMap(row);
+    if (!publishedOnly || base.isOrganic || base.realHarvestDate != null) {
+      return base;
+    }
+    final realHarvestDate = await readPublicRealHarvestDate(base.id);
+    return realHarvestDate == null
+        ? base
+        : base.withRealHarvestDate(realHarvestDate);
+  }
+
+  /// Consulta acotada de fecha_real_cosecha confirmada (segura si la RPC aún no existe).
+  Future<DateTime?> readPublicRealHarvestDate(String productId) async {
+    try {
+      final raw = await _supabaseService.client
+          .rpc(
+            'agro_consultar_fecha_cosecha_publica',
+            params: {'p_producto': productId},
+          )
+          .timeout(const Duration(seconds: 5));
+      if (raw is Map && raw['fecha_real_cosecha'] is String) {
+        return DateTime.tryParse(raw['fecha_real_cosecha'] as String);
+      }
+      return null;
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202' || error.code == '42883') return null;
+      debugReadError('fecha real de cosecha', error);
+      return null;
+    } on Object catch (error) {
+      debugReadError('fecha real de cosecha', error);
+      return null;
+    }
   }
 
   /// Delega la retirada logica en el servicio que comprueba sesion, rol y propiedad.
@@ -781,7 +819,7 @@ class ProductsRepository {
   }
 
   /// Valida, resuelve la fase inicial, sube la imagen y registra producto y URL en ese orden.
-  Future<void> createPreorderProduct({
+  Future<String> createPreorderProduct({
     ProductInitialPhase initialPhase = ProductInitialPhase.preorder,
     required String name,
     String? description,
@@ -909,6 +947,7 @@ class ProductsRepository {
         );
       }
     }
+    return productId;
   }
 
   /// Impide realizar operaciones de escritura cuando ya no hay una sesion disponible.

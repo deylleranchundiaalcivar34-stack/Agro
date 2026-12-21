@@ -3,21 +3,27 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/behavior/device_features.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/permission_notice.dart';
+import '../../../../core/network/module_controls.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
+import '../../../products/data/models/direct_purchase.dart';
+import '../../../products/data/models/organic_offer.dart';
+import '../../../products/data/models/product_quantity.dart';
 import '../../../profile/data/models/public_contact_profile.dart';
 import '../../../profile/presentation/widgets/public_profile_avatar.dart';
 import '../../data/models/chat_conversation.dart';
 import '../../data/models/chat_message.dart';
+import '../../data/models/consultation_context.dart';
 import '../../data/models/contact_request.dart';
 import '../../data/models/unified_chat.dart';
 import '../../data/repositories/chat_repository.dart';
@@ -29,6 +35,7 @@ import '../widgets/chat_contact_dialog.dart';
 import '../widgets/conversation_request_card.dart';
 import '../widgets/quick_reply_bar.dart';
 import '../widgets/canonical_purchase_card.dart';
+import '../widgets/organic_delivery_section.dart';
 import '../widgets/unified_negotiation_details.dart';
 
 /// Presenta los mensajes de una conversacion.
@@ -40,6 +47,8 @@ class ChatRoomView extends StatefulWidget {
     this.purchaseId,
     this.negotiationId,
     this.repository,
+    this.requestsRepository,
+    this.unifiedChanges,
     this.readOnly = false,
     this.standalone = false,
   });
@@ -48,6 +57,8 @@ class ChatRoomView extends StatefulWidget {
   final String? purchaseId;
   final String? negotiationId;
   final ChatRepository? repository;
+  final ContactRequestsRepository? requestsRepository;
+  final Stream<void>? unifiedChanges;
   final bool readOnly;
   final bool standalone;
 
@@ -77,21 +88,27 @@ class _ChatRoomViewState extends State<ChatRoomView>
   List<ContactRequest> _requests = const [];
   List<CanonicalPurchase> _purchases = const [];
   StreamSubscription<List<CanonicalPurchase>>? _purchaseEvents;
-  final _purchaseRepository = CanonicalPurchasesRepository(SupabaseService());
+  late final _purchaseRepository = CanonicalPurchasesRepository(
+    _repository.supabaseService,
+  );
   final _respondingPurchases = <String>{};
   bool _purchasesFailed = false;
   Map<String, DateTime> _unifiedReads = const {};
   final _markedThreads = <String, DateTime>{};
   final _responding = <String>{};
+  final _organicContexts = <String, ConsultationContext>{};
+  final _organicContextLoading = <String>{};
+  final _organicContextErrors = <String, String>{};
+  final _organicContextRevision = ValueNotifier<int>(0);
   String? _shownNotice;
   bool _unifiedWritable = false;
   bool get _canWrite =>
       !widget.readOnly &&
       _chat != null &&
       (_chat!.unified == null || _unifiedWritable);
-  late final _requestRepository = ContactRequestsRepository(
-    supabaseService: SupabaseService(),
-  );
+  late final _requestRepository =
+      widget.requestsRepository ??
+      ContactRequestsRepository(supabaseService: SupabaseService());
   bool _loading = true;
   bool _sending = false;
   bool _sendingImage = false;
@@ -168,6 +185,10 @@ class _ChatRoomViewState extends State<ChatRoomView>
           _unifiedReads = const {};
           _markedThreads.clear();
           _responding.clear();
+          _organicContexts.clear();
+          _organicContextLoading.clear();
+          _organicContextErrors.clear();
+          _organicContextRevision.value++;
           _unifiedWritable = false;
           _loading = cachedMessages.isEmpty;
           _remoteTyping = false;
@@ -216,7 +237,11 @@ class _ChatRoomViewState extends State<ChatRoomView>
 
       if (comp01Enabled && chat.unified != null) {
         _purchaseEvents = _purchaseRepository
-            .watch(_repository.currentUserId, chat.id)
+            .watch(
+              _repository.currentUserId,
+              chat.id,
+              changes: widget.unifiedChanges,
+            )
             .listen(
               (purchases) {
                 if (!mounted || generation != _generation) return;
@@ -235,12 +260,19 @@ class _ChatRoomViewState extends State<ChatRoomView>
       }
       final stream = chat.unified == null
           ? _repository.watchMessages(chat.id)
-          : _repository.watchUnified(chat).map((snapshot) {
+          : _repository.watchUnified(chat, changes: widget.unifiedChanges).map((
+              snapshot,
+            ) {
               if (mounted && generation == _generation) {
                 final connect = !_unifiedWritable && snapshot.canWrite;
                 _requests = snapshot.requests;
                 _unifiedReads = snapshot.participantReads;
                 _unifiedWritable = snapshot.canWrite;
+                _syncOrganicContexts(
+                  snapshot.requests,
+                  generation,
+                  force: true,
+                );
                 if (connect && !widget.readOnly) _connectTyping(generation);
               }
               return snapshot.messages;
@@ -296,8 +328,14 @@ class _ChatRoomViewState extends State<ChatRoomView>
 
   void _connectTyping(int generation) {
     final chat = _chat;
-    if (chat == null || _typingService != null) return;
-    final service = ChatTypingService(supabaseService: SupabaseService());
+    if (chat == null ||
+        _typingService != null ||
+        widget.unifiedChanges != null) {
+      return;
+    }
+    final service = ChatTypingService(
+      supabaseService: _repository.supabaseService,
+    );
     _typingService = service;
     service.connect(
       chatId: chat.id,
@@ -604,8 +642,60 @@ class _ChatRoomViewState extends State<ChatRoomView>
     unawaited(_typingService?.dispose() ?? Future<void>.value());
     _draft.dispose();
     _draftFocus.dispose();
+    _organicContextRevision.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _syncOrganicContexts(
+    List<ContactRequest> requests,
+    int generation, {
+    bool force = false,
+  }) {
+    if (!_requestRepository.isOrganicEnabled) return;
+    for (final request in requests) {
+      if (!request.isOrganic) continue;
+      if (!force &&
+          (_organicContexts.containsKey(request.id) ||
+              _organicContextErrors.containsKey(request.id))) {
+        continue;
+      }
+      unawaited(_loadOrganicContext(request.id, generation, force: force));
+    }
+  }
+
+  Future<void> _loadOrganicContext(
+    String requestId,
+    int generation, {
+    bool force = false,
+  }) async {
+    if (!_requestRepository.isOrganicEnabled) return;
+    if (!force && _organicContexts.containsKey(requestId)) return;
+    if (!_organicContextLoading.add(requestId)) return;
+    _organicContextErrors.remove(requestId);
+    _organicContextRevision.value++;
+    if (mounted) setState(() {});
+    try {
+      final ctx = await _requestRepository.readOrganicContext(requestId);
+      if (!mounted || generation != _generation) return;
+      if (ctx != null) {
+        _organicContexts[requestId] = ctx;
+      }
+      _organicContextErrors.remove(requestId);
+    } on OrganicOfferException catch (error) {
+      if (!mounted || generation != _generation) return;
+      _organicContextErrors[requestId] = error.message;
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      _organicContextErrors[requestId] =
+          'No se pudo verificar la disponibilidad orgánica.';
+    } finally {
+      _organicContextLoading.remove(requestId);
+      if (mounted && generation == _generation) {
+        _organicContextRevision.value++;
+        setState(() {});
+      }
+    }
   }
 
   @override
@@ -982,27 +1072,62 @@ class _ChatRoomViewState extends State<ChatRoomView>
         continue;
       }
       final request = entry.request;
-      items.add(
-        request == null
-            ? _buildMessage(entry.index!)
-            : ConversationRequestCard(
-                key: ValueKey(request.id),
-                request: request,
-                responding: _responding.contains(request.id),
-                commercialDetails: neg01Enabled && request.isAccepted
-                    ? UnifiedNegotiationDetails(
-                        request: request,
-                        account: _repository.currentUserId,
-                        readOnly: widget.readOnly,
-                      )
-                    : null,
-                onRespond:
-                    !widget.readOnly &&
-                        request.canRespond(_repository.currentUserId)
-                    ? (accept) => _respondInRoom(request, accept)
-                    : null,
-              ),
-      );
+      if (request == null) {
+        items.add(_buildMessage(entry.index!));
+      } else {
+        final ctx = _organicContexts[request.id];
+        final showCommercial =
+            neg01Enabled &&
+            request.isAccepted &&
+            request.allowsCommercialOperations &&
+            (ctx?.allowsCommercialOperations ?? true);
+        final showOrganicDeliveries =
+            organicDeliveriesEnabled && request.isAccepted && request.isOrganic;
+        items.add(
+          ConversationRequestCard(
+            key: ValueKey(request.id),
+            request: request,
+            responding: _responding.contains(request.id),
+            organicContext: ctx,
+            organicContextLoading: _organicContextLoading.contains(request.id),
+            organicContextError: _organicContextErrors[request.id],
+            onRetryOrganicContext: () => unawaited(
+              _loadOrganicContext(request.id, _generation, force: true),
+            ),
+            commercialDetails: showCommercial
+                ? UnifiedNegotiationDetails(
+                    request: request,
+                    account: _repository.currentUserId,
+                    readOnly: widget.readOnly,
+                    supabaseService: _repository.supabaseService,
+                    changes: widget.unifiedChanges,
+                  )
+                : null,
+            organicDeliverySection: showOrganicDeliveries
+                ? OrganicDeliverySection(
+                    request: request,
+                    conversationId: _chat?.id ?? request.chatId ?? '',
+                    account: _repository.currentUserId,
+                    readOnly: widget.readOnly,
+                    organicContext: ctx,
+                    organicContextLoading: _organicContextLoading.contains(
+                      request.id,
+                    ),
+                    supabaseService: _repository.supabaseService,
+                    changes: widget.unifiedChanges,
+                    onDeliveryChanged: () => unawaited(
+                      _loadOrganicContext(request.id, _generation, force: true),
+                    ),
+                  )
+                : null,
+            onRespond:
+                !widget.readOnly &&
+                    request.canRespond(_repository.currentUserId)
+                ? (accept) => _respondInRoom(request, accept)
+                : null,
+          ),
+        );
+      }
     }
     if (_purchasesFailed) {
       items.add(
@@ -1034,6 +1159,19 @@ class _ChatRoomViewState extends State<ChatRoomView>
     final id = purchase.deal.id;
     if (widget.readOnly ||
         !purchase.actionsFor(account).contains(action) ||
+        _respondingPurchases.contains(id)) {
+      return;
+    }
+    String? counterQuantity;
+    String? counterPrice;
+    if (action == 'contraofertar' && terms == null) {
+      final values = await _showCounterofferDialog(purchase);
+      if (!mounted || values == null) return;
+      counterQuantity = values.$1;
+      counterPrice = values.$2;
+      terms = {'p_cantidad': counterQuantity, 'p_precio': counterPrice};
+    }
+    if (!purchase.actionsFor(account).contains(action) ||
         !_respondingPurchases.add(id)) {
       return;
     }
@@ -1050,6 +1188,44 @@ class _ChatRoomViewState extends State<ChatRoomView>
         proposal: proposal,
         terms: terms,
       );
+      try {
+        final refreshed = await _purchaseRepository.read(
+          account,
+          purchase.deal.chatId,
+        );
+        if (mounted && generation == _generation) {
+          setState(() {
+            _purchases = refreshed;
+            _purchasesFailed = false;
+          });
+        }
+      } catch (_) {}
+    } on PostgrestException catch (error) {
+      if (mounted && generation == _generation) {
+        final message = switch (error.code) {
+          'PGRST202' ||
+          '42883' => 'Las contraofertas todavía no están disponibles.',
+          '42501' => 'Tu cuenta no puede responder esta compra.',
+          'P0001' =>
+            'La propuesta cambió o ya no es vigente. Actualiza el chat.',
+          '23514' => 'La disponibilidad o la fase del producto cambiaron.',
+          '22023' || '23505' => 'Revisa la cantidad y el precio ingresados.',
+          _ => 'No se pudo confirmar. Revisa el estado y la disponibilidad.',
+        };
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+        if (error.code == 'P0001' || error.code == '23514') {
+          try {
+            final refreshed = await _purchaseRepository.read(
+              account,
+              purchase.deal.chatId,
+            );
+            if (mounted && generation == _generation) {
+              setState(() => _purchases = refreshed);
+            }
+          } catch (_) {}
+        }
+      }
     } catch (_) {
       if (mounted && generation == _generation) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1077,12 +1253,110 @@ class _ChatRoomViewState extends State<ChatRoomView>
     }
   }
 
+  Future<(String, String)?> _showCounterofferDialog(
+    CanonicalPurchase purchase,
+  ) {
+    final proposal = purchase.currentProposal;
+    final unit = proposal.unit;
+    final form = GlobalKey<FormState>();
+    var quantity = proposal.quantity;
+    var price = proposal.price;
+    String normalize(String input) => input.trim().replaceAll(',', '.');
+    return showDialog<(String, String)>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: const Text('Contraoferta de compra'),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(purchase.name),
+              const SizedBox(height: 8),
+              TextFormField(
+                key: const ValueKey('comp01-counteroffer-quantity'),
+                initialValue: quantity,
+                decoration: InputDecoration(
+                  labelText: 'Cantidad (${unit.symbol})',
+                ),
+                keyboardType: TextInputType.numberWithOptions(
+                  decimal: unit.value != 'unidad',
+                ),
+                validator: (value) {
+                  final normalized = normalize(value ?? '');
+                  final qtyError = ProductQuantity.validate(
+                    normalized,
+                    unit: unit,
+                  );
+                  if (qtyError != null) return qtyError;
+                  final normalizedPrice = normalize(price);
+                  if (isCommercialPrice(normalizedPrice)) {
+                    final cents = estimatePurchaseCents(
+                      normalized,
+                      normalizedPrice,
+                    );
+                    if (cents < BigInt.one || cents > BigInt.from(9999999999)) {
+                      return 'El total debe estar entre \$0.01 y \$99999999.99.';
+                    }
+                  }
+                  return null;
+                },
+                onChanged: (value) => quantity = value,
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                key: const ValueKey('comp01-counteroffer-price'),
+                initialValue: price,
+                decoration: const InputDecoration(
+                  labelText: 'Precio unitario (USD)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                validator: (value) => isCommercialPrice(normalize(value ?? ''))
+                    ? null
+                    : 'Ingresa un precio positivo con hasta 4 decimales.',
+                onChanged: (value) => price = value,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!form.currentState!.validate()) return;
+              final cleanQty = normalize(quantity);
+              final cleanPrice = normalize(price);
+              Navigator.of(dialog).pop((cleanQty, cleanPrice));
+            },
+            child: const Text('Enviar contraoferta'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _respondInRoom(ContactRequest request, bool accept) async {
-    if (widget.readOnly ||
-        !request.canRespond(_repository.currentUserId) ||
-        !_responding.add(request.id)) {
+    if (widget.readOnly || !request.canRespond(_repository.currentUserId)) {
       return;
     }
+    if (accept &&
+        request.isOrganic &&
+        _organicContexts[request.id]?.offerAvailable == false) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('La oferta orgánica ya no está disponible.'),
+        ),
+      );
+      return;
+    }
+    if (!_responding.add(request.id)) return;
     final generation = _generation;
     setState(() {});
     try {
@@ -1096,7 +1370,39 @@ class _ChatRoomViewState extends State<ChatRoomView>
         _requests = refreshed;
         if (accept) _unifiedWritable = true;
       });
+      if (request.isOrganic && _requestRepository.isOrganicEnabled) {
+        unawaited(_loadOrganicContext(request.id, generation, force: true));
+      }
       if (_canWrite) _connectTyping(generation);
+    } on PostgrestException catch (error) {
+      if (!mounted || generation != _generation) return;
+      final lower = error.message.toLowerCase();
+      final unavailable =
+          error.code == '42501' ||
+          lower.contains('no disponible') ||
+          lower.contains('retirada') ||
+          lower.contains('disponibilidad');
+      // La pausa de ORG-03 bloquea la aceptación, sin cerrar una sala ya habilitada.
+      final message =
+          request.isOrganic && ModuleControls.organicOffersDisabled(error)
+          ? ModuleControls.organicMessage
+          : unavailable && request.isOrganic
+          ? 'Esta oferta orgánica ya no está disponible para aceptar.'
+          : 'No se pudo confirmar la respuesta. Actualiza la conversación.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+      if (request.isOrganic && _requestRepository.isOrganicEnabled) {
+        unawaited(_loadOrganicContext(request.id, generation, force: true));
+      }
+      try {
+        final refreshed = await _requestRepository.unifiedRequests(
+          conversationId: request.chatId,
+          includePhotos: true,
+        );
+        if (mounted && generation == _generation) {
+          setState(() => _requests = refreshed);
+        }
+      } catch (_) {}
     } catch (_) {
       if (!mounted || generation != _generation) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1175,26 +1481,80 @@ class _ChatRoomViewState extends State<ChatRoomView>
           context: context,
           useSafeArea: true,
           isScrollControlled: true,
-          builder: (sheet) => SingleChildScrollView(
-            child: ConversationRequestCard(
-              request: request,
-              commercialDetails: neg01Enabled && request.isAccepted
-                  ? UnifiedNegotiationDetails(
-                      request: request,
-                      account: _repository.currentUserId,
-                      readOnly: widget.readOnly,
-                      negotiationId: widget.negotiationId,
-                    )
-                  : null,
-              onRespond:
-                  !widget.readOnly &&
-                      request.canRespond(_repository.currentUserId)
-                  ? (accept) {
-                      Navigator.of(sheet).pop();
-                      unawaited(_respondInRoom(request, accept));
-                    }
-                  : null,
-            ),
+          builder: (sheet) => ListenableBuilder(
+            listenable: _organicContextRevision,
+            builder: (_, _) {
+              final currentRequest =
+                  _requests.where((item) => item.id == id).firstOrNull ??
+                  request;
+              final ctx = _organicContexts[currentRequest.id];
+              final showCommercial =
+                  neg01Enabled &&
+                  currentRequest.isAccepted &&
+                  currentRequest.allowsCommercialOperations &&
+                  (ctx?.allowsCommercialOperations ?? true);
+              final showOrganicDeliveries =
+                  organicDeliveriesEnabled &&
+                  currentRequest.isAccepted &&
+                  currentRequest.isOrganic;
+              return SingleChildScrollView(
+                child: ConversationRequestCard(
+                  request: currentRequest,
+                  responding: _responding.contains(currentRequest.id),
+                  organicContext: ctx,
+                  organicContextLoading: _organicContextLoading.contains(
+                    currentRequest.id,
+                  ),
+                  organicContextError: _organicContextErrors[currentRequest.id],
+                  onRetryOrganicContext: () => unawaited(
+                    _loadOrganicContext(
+                      currentRequest.id,
+                      generation,
+                      force: true,
+                    ),
+                  ),
+                  commercialDetails: showCommercial
+                      ? UnifiedNegotiationDetails(
+                          request: currentRequest,
+                          account: _repository.currentUserId,
+                          readOnly: widget.readOnly,
+                          negotiationId: widget.negotiationId,
+                          supabaseService: _repository.supabaseService,
+                          changes: widget.unifiedChanges,
+                        )
+                      : null,
+                  organicDeliverySection: showOrganicDeliveries
+                      ? OrganicDeliverySection(
+                          request: currentRequest,
+                          conversationId:
+                              _chat?.id ?? currentRequest.chatId ?? '',
+                          account: _repository.currentUserId,
+                          readOnly: widget.readOnly,
+                          organicContext: ctx,
+                          organicContextLoading: _organicContextLoading
+                              .contains(currentRequest.id),
+                          supabaseService: _repository.supabaseService,
+                          changes: widget.unifiedChanges,
+                          onDeliveryChanged: () => unawaited(
+                            _loadOrganicContext(
+                              currentRequest.id,
+                              generation,
+                              force: true,
+                            ),
+                          ),
+                        )
+                      : null,
+                  onRespond:
+                      !widget.readOnly &&
+                          currentRequest.canRespond(_repository.currentUserId)
+                      ? (accept) {
+                          Navigator.of(sheet).pop();
+                          unawaited(_respondInRoom(currentRequest, accept));
+                        }
+                      : null,
+                ),
+              );
+            },
           ),
         ),
       );

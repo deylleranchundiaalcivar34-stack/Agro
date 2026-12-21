@@ -8,6 +8,9 @@ import 'package:latlong2/latlong.dart';
 import '../../features/producer_routes/presentation/views/frequent_point_create_view.dart';
 
 import 'package:flutter/material.dart';
+
+import '../../features/products/data/models/phase_proposal.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../constants/app_durations.dart';
@@ -498,6 +501,10 @@ class AppRouter {
                       state: state,
                       child: ProductDetailView(
                         productId: state.pathParameters['id']!,
+                        proposalId: state.uri.queryParameters['propuesta'],
+                        phaseTarget: state.extra is PhaseTarget
+                            ? state.extra as PhaseTarget
+                            : null,
                       ),
                     ),
                   ),
