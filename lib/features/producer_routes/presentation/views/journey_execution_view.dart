@@ -593,6 +593,10 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
     builder: (context, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (_sharing.authorization?.location != true)
+          const Text(
+            'GPS privado. Compartir paradas no comparte tu ubicación.',
+          ),
         if (_sharing.authorization?.active == true)
           AgroTag(
             _sharing.sharingLocation

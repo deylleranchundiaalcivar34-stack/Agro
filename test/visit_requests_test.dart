@@ -59,6 +59,11 @@ Map<String, dynamic> row({
 };
 
 class Repo extends VisitRequestsRepository {
+  bool messageSupported = false;
+  @override
+  Future<bool> supportsVisitMessage() async => messageSupported;
+  @override
+  Future<String?> publicBuyerName() async => 'Compradora pública';
   String? publicName = 'Productora pública';
   @override
   Future<String?> publicProducerName(String producer) async => publicName;
@@ -104,6 +109,7 @@ class Repo extends VisitRequestsRepository {
     required double longitude,
     required DateTime time,
     required int minutes,
+    String? message,
   }) async {
     operations++;
     created = {
@@ -114,6 +120,7 @@ class Repo extends VisitRequestsRepository {
       'longitude': longitude,
       'time': time,
       'minutes': minutes,
+      'message': message,
     };
   }
 }
@@ -261,6 +268,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Enviar solicitud').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Enviar solicitud'));
+      await tester.pumpAndSettle();
+      expect(repo.operations, 0);
+      await tester.ensureVisible(find.text('Confirmar solicitud'));
+      await tester.tap(find.text('Confirmar solicitud'));
       await tester.pumpAndSettle();
       expect(repo.operations, 1);
       expect(repo.created!['name'], 'Mi tienda');

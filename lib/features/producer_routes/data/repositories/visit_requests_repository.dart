@@ -14,6 +14,20 @@ class VisitRequestsRepository {
   final SupabaseService _service;
   String? get account => _service.currentUser?.id;
 
+  Future<String?> publicBuyerName() async {
+    final owner = account;
+    return owner == null ? null : publicProducerName(owner);
+  }
+
+  Future<bool> supportsVisitMessage() async {
+    try {
+      final result = await _rpc('rec06_capacidades', {});
+      return result is Map && result['mensaje'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<String?> publicProducerName(String producer) async {
     final owner = account;
     if (owner == null) return null;
@@ -115,7 +129,8 @@ class VisitRequestsRepository {
     required double longitude,
     required DateTime time,
     required int minutes,
-  }) => _mutate('rec06_crear', {
+    String? message,
+  }) => _mutate(message == null ? 'rec06_crear' : 'rec06_crear_con_mensaje', {
     'p_id': id,
     'p_compartido': sharedId,
     'p_nombre': name,
@@ -123,6 +138,7 @@ class VisitRequestsRepository {
     'p_lon': longitude,
     'p_horario': time.toUtc().toIso8601String(),
     'p_minutos': minutes,
+    'p_mensaje': ?message,
   });
   Future<void> respond(VisitRequest request, String action, {DateTime? time}) =>
       _mutate('rec06_responder', {

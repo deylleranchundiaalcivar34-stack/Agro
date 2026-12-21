@@ -7,6 +7,7 @@ class VisitRequest {
       producerId = row['id_productor'],
       buyerName = (row['nombre_comprador'] as String?)?.trim(),
       producerName = (row['nombre_productor'] as String?)?.trim(),
+      message = (row['mensaje'] as String?)?.trim(),
       proposerId = row['id_proponente'],
       name = row['nombre_lugar'],
       state = row['estado'],
@@ -20,6 +21,7 @@ class VisitRequest {
       incorporated = row['incorporada'] == true;
   final String id, buyerId, producerId, proposerId, name, state;
   final String? buyerName, producerName;
+  final String? message;
   final int version, minutes;
   final DateTime time;
   final LatLng point;

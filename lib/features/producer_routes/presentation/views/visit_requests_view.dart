@@ -224,106 +224,120 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
       'alternativa' => (Icons.event_repeat_outlined, AppColors.info),
       _ => (Icons.schedule, AppColors.warningText),
     };
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  name == null || name.isEmpty ? role : '$role · $name',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Opciones de visita ${r.name}',
-                enabled: enabled,
-                onSelected: (action) => _action(r, action),
-                itemBuilder: (_) => [
-                  const PopupMenuItem(
-                    value: 'map',
-                    child: Text('Ver ubicación'),
-                  ),
-                  if (r.canCancel(actor))
-                    const PopupMenuItem(
-                      value: 'cancelar',
-                      child: Text(
-                        'Cancelar solicitud',
-                        style: TextStyle(color: AppColors.error),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-          Text(r.name),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Icon(icon, color: color, size: 20),
-              AgroTag(
-                VisitRequest.labels[r.state] ?? 'Estado no disponible',
-                muted: r.state != 'aceptada',
-                multiline: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text('${journeyNaturalTime(r.time)} · ${r.minutes} min · Ecuador'),
-          if (r.state == 'pendiente' && r.proposerId == actor)
-            const Text('Esperando respuesta'),
-          if (r.state == 'alternativa')
-            Text(
-              r.proposerId == actor
-                  ? 'Esperando respuesta al horario propuesto'
-                  : 'Te han propuesto este horario',
-              style: Theme.of(context).textTheme.labelLarge
-                  ?.copyWith(color: AppColors.info),
-            ),
-          if (r.incorporated) const Text('Incorporada al recorrido guardado.'),
-          if (r.state == 'aceptada' && producer && !r.incorporated)
-            const Text('Lista para incorporar a un recorrido.'),
-          if (responding)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FilledButton(
-                  onPressed: enabled ? () => respond(r, 'aceptar') : null,
+                Expanded(
                   child: Text(
-                    r.state == 'alternativa' ? 'Aceptar horario' : 'Aceptar',
+                    name == null || name.isEmpty ? role : '$role · $name',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                OutlinedButton.icon(
-                  onPressed: enabled ? () => respond(r, 'alternativa') : null,
-                  icon: const Icon(Icons.edit_calendar_outlined),
-                  label: const Text('Proponer otro horario'),
-                ),
-                TextButton(
-                  onPressed: enabled ? () => respond(r, 'rechazar') : null,
-                  style: JourneyDesign.destructive,
-                  child: const Text('Rechazar'),
+                PopupMenuButton<String>(
+                  tooltip: 'Opciones de visita ${r.name}',
+                  enabled: enabled,
+                  onSelected: (action) => _action(r, action),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'map',
+                      child: Text('Ver ubicación'),
+                    ),
+                    if (r.canCancel(actor))
+                      const PopupMenuItem(
+                        value: 'cancelar',
+                        child: Text(
+                          'Cancelar solicitud',
+                          style: TextStyle(color: AppColors.error),
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
-          if (r.state == 'aceptada' && producer && !r.incorporated)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.icon(
-                onPressed: enabled ? () => incorporate(r) : null,
-                icon: const Icon(Icons.add_road),
-                label: const Text('Incorporar al recorrido'),
-              ),
+            Text(r.name),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Icon(icon, color: color, size: 20),
+                AgroTag(
+                  VisitRequest.labels[r.state] ?? 'Estado no disponible',
+                  muted: r.state != 'aceptada',
+                  multiline: true,
+                ),
+              ],
             ),
-          const Divider(),
-        ],
+            const SizedBox(height: 8),
+            Text('${journeyNaturalTime(r.time)} · ${r.minutes} min · Ecuador'),
+            if (r.message?.isNotEmpty == true)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Mensaje del comprador'),
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SelectableText(r.message!),
+                  ),
+                ],
+              ),
+            if (r.state == 'pendiente' && r.proposerId == actor)
+              const Text('Esperando respuesta'),
+            if (r.state == 'alternativa')
+              Text(
+                r.proposerId == actor
+                    ? 'Esperando respuesta al horario propuesto'
+                    : 'Te han propuesto este horario',
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: AppColors.info),
+              ),
+            if (r.incorporated)
+              const Text('Incorporada al recorrido guardado.'),
+            if (r.state == 'aceptada' && producer && !r.incorporated)
+              const Text('Lista para incorporar a un recorrido.'),
+            if (responding)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton(
+                    onPressed: enabled ? () => respond(r, 'aceptar') : null,
+                    child: Text(
+                      r.state == 'alternativa' ? 'Aceptar horario' : 'Aceptar',
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: enabled ? () => respond(r, 'alternativa') : null,
+                    icon: const Icon(Icons.edit_calendar_outlined),
+                    label: const Text('Proponer otro horario'),
+                  ),
+                  TextButton(
+                    onPressed: enabled ? () => respond(r, 'rechazar') : null,
+                    style: JourneyDesign.destructive,
+                    child: const Text('Rechazar'),
+                  ),
+                ],
+              ),
+            if (r.state == 'aceptada' && producer && !r.incorporated)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilledButton.icon(
+                  onPressed: enabled ? () => incorporate(r) : null,
+                  icon: const Icon(Icons.add_road),
+                  label: const Text('Incorporar al recorrido'),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

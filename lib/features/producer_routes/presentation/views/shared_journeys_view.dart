@@ -288,37 +288,23 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
           ),
           AgroMapPanel(
             controller: _panel,
-            title: '${r.producer} · ${executionStateLabel(r.state)}',
-            subtitle: _nextVisit(r) == null
-                ? r.title
-                : 'Próxima visita · ${_nextVisit(r)!.name}',
+            title: r.title,
+            subtitle: '${r.producer} · ${executionStateLabel(r.state)}',
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.all(16),
                 sliver: SliverList.list(
                   children: [
                     Text(
-                      r.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Inicio y finalización del recorrido: no compartidos.',
-                    ),
-                    const Text(
-                      'El mapa muestra paradas publicadas; el trayecto completo no está compartido.',
+                      'Solo paradas públicas. Trayecto e inicio/fin no compartidos.',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                     if (widget.showLiveLocation) locationStatus(r),
                     const SizedBox(height: 8),
-                    if (_nextVisit(r) case final next?) ...[
-                      Text('Próxima visita · ${next.name}'),
-                      Text(
-                        next.arrival == null
-                            ? 'Horario no compartido'
-                            : '${next.timeLabel} · ${EcuadorClock.format(next.arrival)} · Ecuador',
-                      ),
-                      const Divider(),
-                    ],
+                    Text(
+                      'Paradas compartidas · ${r.points.length}',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
                     points(r),
                   ],
                 ),

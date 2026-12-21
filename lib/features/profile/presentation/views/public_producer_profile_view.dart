@@ -502,7 +502,12 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(_journeySummary(journey)),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: Text(
+                        'Ver recorrido',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: AppColors.primary,
+                        ),
+                      ),
                       onTap: () => _openJourney(journey),
                     ),
                   if (rows.length > 3)
