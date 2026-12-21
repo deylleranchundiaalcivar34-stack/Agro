@@ -732,6 +732,8 @@ void main() {
       expect(find.text('Requieren atención: 1'), findsOneWidget);
       expect(find.text('Revisar propuesta'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Revisar propuesta'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Revisar propuesta'));
       await tester.pumpAndSettle();
       expect(find.text('Propuesta de fase'), findsOneWidget);
