@@ -295,8 +295,9 @@ class JourneySharingViewModel extends ChangeNotifier {
 }
 
 class SharedJourneysViewModel extends ChangeNotifier {
-  SharedJourneysViewModel(this.repository);
+  SharedJourneysViewModel(this.repository, {this.producerId});
   final JourneySharingRepository repository;
+  final String? producerId;
   List<SharedJourney> rows = [];
   bool loading = false, unavailable = false, _disposed = false, _active = false;
   String? error;
@@ -331,6 +332,10 @@ class SharedJourneysViewModel extends ChangeNotifier {
         for (final r in data['recorridos'])
           SharedJourney(Map<String, dynamic>.from(r)),
       ];
+      if (producerId != null) {
+        rows = rows.where((r) => r.producerId == producerId &&
+          (r.state == 'programada' || r.state == 'en_curso') && r.points.isNotEmpty).toList();
+      }
       _serverTime = DateTime.parse(data['servidor_at'])
           .add(requestTime.elapsed);
       _elapsed.reset();

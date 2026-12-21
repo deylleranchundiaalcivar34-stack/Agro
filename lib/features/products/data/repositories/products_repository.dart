@@ -687,9 +687,11 @@ class ProductsRepository {
     final rows = await _withOptionalUnit(
       (select) async => await _supabaseService.client
           .from('productos')
-          .select(select)
+          .select(select.replaceFirst('fase:fases_comercializacion(',
+            'fase:fases_comercializacion!inner('))
           .eq('id_productor', producerId)
           .eq('estado_publicacion', true)
+          .inFilter('fase.nombre_fase', ['Preventa','Venta directa','Canales alternativos'])
           .gt('cantidad_disponible', 0)
           .order('created_at', ascending: false),
     );

@@ -25,9 +25,11 @@ import 'visit_request_form.dart';
 import 'visit_requests_view.dart';
 
 class SharedJourneysView extends StatefulWidget {
-  const SharedJourneysView({super.key, this.repository, this.showTiles = true});
+  const SharedJourneysView({super.key, this.repository, this.showTiles = true,
+    this.producerId, this.initialJourneyId});
   final JourneySharingRepository? repository;
   final bool showTiles;
+  final String? producerId, initialJourneyId;
   @override
   State<SharedJourneysView> createState() => _SharedJourneysViewState();
 }
@@ -36,10 +38,11 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
     with WidgetsBindingObserver {
   late final model = SharedJourneysViewModel(
     widget.repository ?? JourneySharingRepository(),
+    producerId: widget.producerId,
   );
   final map = MapController();
   final _panel = DraggableScrollableController();
-  String? selected;
+  late String? selected = widget.initialJourneyId;
   bool foreground = true, visible = true;
   @override
   void initState() {
@@ -351,7 +354,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
     builder: (context, _) {
       final chosen = model.rows.where((r) => r.id == selected).firstOrNull;
       return PopScope<Object?>(
-        canPop: selected == null,
+        canPop: selected == null || widget.initialJourneyId != null,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop && selected != null) setState(() => selected = null);
         },
@@ -360,7 +363,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
             neutral: false,
             title: 'Recorridos compartidos',
             onBack: () {
-              if (selected != null) {
+              if (selected != null && widget.initialJourneyId == null) {
                 setState(() => selected = null);
               } else {
                 Navigator.pop(context);
