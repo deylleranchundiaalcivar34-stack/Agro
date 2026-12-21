@@ -8,6 +8,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/widgets/agro_page_app_bar.dart';
+import '../../../../core/widgets/agro_expansion_tile.dart';
 import '../../../map/presentation/widgets/map_point_picker.dart';
 import '../../data/models/journey_schedule.dart';
 import '../../data/models/shared_journey.dart';
@@ -114,7 +115,9 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
   Future<void> save() async {
     if (model.busy || model.loading || _preparingMessage || _confirming) return;
     if (_senderAccount == null || _senderAccount != model.repository.account) {
-      setState(() => validation = 'La sesión cambió. Vuelve a abrir la solicitud.');
+      setState(
+        () => validation = 'La sesión cambió. Vuelve a abrir la solicitud.',
+      );
       return;
     }
     if (!form.currentState!.validate()) return;
@@ -177,7 +180,9 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
     setState(() => _confirming = false);
     if (confirmed != true) return;
     if (_senderAccount != model.repository.account) {
-      setState(() => validation = 'La sesión cambió. Vuelve a abrir la solicitud.');
+      setState(
+        () => validation = 'La sesión cambió. Vuelve a abrir la solicitud.',
+      );
       return;
     }
     final ok = await model.run(
@@ -301,8 +306,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
                               ? 'Escribe un nombre.'
                               : null,
                         ),
-                        ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
+                        AgroExpansionTile(
                           title: const Text('Mensaje para el productor'),
                           subtitle: Text(
                             _preparingMessage
@@ -328,8 +332,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
                             ),
                           ],
                         ),
-                        ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
+                        AgroExpansionTile(
                           enabled: !model.busy,
                           title: Text('Permanencia · $minutes min'),
                           children: [

@@ -93,6 +93,10 @@ abstract class AppTheme {
         },
       ),
       useMaterial3: true,
+      expansionTileTheme: const ExpansionTileThemeData(
+        shape: Border(),
+        collapsedShape: Border(),
+      ),
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         brightness: Brightness.light,
