@@ -19,9 +19,8 @@ class OrganicChatConsultButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textStyle = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary, height: 1.2);
+    final textStyle = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: AppColors.textSecondary, height: 1.2);
     final caption = onPressed == null ? disabledCaption?.trim() : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,6 +58,8 @@ class OrganicChatConsultButton extends StatelessWidget {
 /// Tarjeta pública de aprovechamiento orgánico (`agro_listar_ofertas_organicas`).
 /// Muestra exclusivamente nombre, fotografía, cantidad, unidad y zona aproximada.
 class OrganicOfferCard extends StatelessWidget {
+  static const purposeNotice =
+      'Aprovechamiento responsable. No se anuncia para consumo.';
   const OrganicOfferCard({
     super.key,
     required this.offer,
@@ -124,6 +125,8 @@ class OrganicOfferCard extends StatelessWidget {
         ) +
         4 +
         textHeight('Disponible: ${offer.quantityWithUnit}', body, 2) +
+        4 +
+        textHeight(purposeNotice, body, null) +
         10 +
         46;
     final trimmedCaption = disabledCaption?.trim();
@@ -170,10 +173,7 @@ class OrganicOfferCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ProductStatusBadge(
-                      'Aprovechamiento orgánico',
-                      style: body,
-                    ),
+                    ProductStatusBadge('Aprovechamiento orgánico', style: body),
                     const SizedBox(height: 6),
                     Text(
                       offer.name,
@@ -191,6 +191,8 @@ class OrganicOfferCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    const SizedBox(height: 4),
+                    Text(purposeNotice, style: body),
                     if (zone != null) ...[
                       const SizedBox(height: 4),
                       Text(

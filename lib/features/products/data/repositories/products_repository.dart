@@ -6,6 +6,7 @@ import '../../../../core/network/marketplace_revision.dart';
 // Acceso a datos del catalogo y coordinacion del alta de preventas con fotografia.
 
 import '../models/product_initial_phase.dart';
+import '../models/product_phase.dart';
 import '../models/preorder_policy.dart';
 import '../models/commercial_period_preview.dart';
 import '../models/product_inventory.dart';
@@ -579,6 +580,7 @@ class ProductsRepository {
     int offset = 0,
     String query = '',
     String? category,
+    ProductPhase? phase,
     String? excludedProducer,
     List<String>? productIds,
   }) async {
@@ -590,12 +592,18 @@ class ProductsRepository {
         ? const <int>[]
         : await _matchingCategoryIds(text);
     final rows = await _withOptionalUnit((select) async {
-      final projection = category == null
+      var projection = category == null
           ? select
           : select.replaceFirst(
               'categoria:categorias_agricolas(',
               'categoria:categorias_agricolas!inner(',
             );
+      if (phase != null) {
+        projection = projection.replaceFirst(
+          'fase:fases_comercializacion(',
+          'fase:fases_comercializacion!inner(',
+        );
+      }
       var request = _supabaseService.client
           .from('productos')
           .select(projection)
@@ -608,6 +616,7 @@ class ProductsRepository {
       if (category != null) {
         request = request.eq('categoria.nombre_categoria', category);
       }
+      if (phase != null) request = request.eq('fase.nombre_fase', phase.label);
       if (text.isNotEmpty) {
         final literal = text
             .replaceAll(r'\', r'\\')

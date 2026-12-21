@@ -14,6 +14,25 @@ class AgriculturalProduct {
       phaseName.trim().toLowerCase() == 'aprovechamiento orgánico';
   String get quantityLabel =>
       isPresale ? 'Cantidad anunciada' : 'Cantidad disponible';
+  String get publicQuantityLabel => isPresale
+      ? 'Cantidad anunciada'
+      : isOrganic
+      ? 'Para aprovechamiento'
+      : 'Cantidad publicada';
+
+  String get phaseNotice {
+    if (isPresale) {
+      return 'Disponibilidad estimada: ${harvestLabel ?? 'por confirmar'}. '
+          'No disponible de inmediato; requiere confirmar la cosecha.';
+    }
+    if (isAlternativeChannels) {
+      return 'Otros aprovechamientos por evaluar. Aptitud de uso por confirmar.';
+    }
+    if (isOrganic) {
+      return 'Aprovechamiento responsable. No se anuncia para consumo.';
+    }
+    return 'Disponibilidad por confirmar con el productor.';
+  }
   String get formattedQuantity => ProductQuantity.format(availableQuantity);
 
   /// Presenta la cantidad sin inventar unidades para registros historicos con NULL.

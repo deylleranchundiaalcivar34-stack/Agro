@@ -44,6 +44,7 @@ import '../../data/models/product_inventory_history.dart';
 import 'product_inventory_view.dart';
 import '../widgets/direct_purchase_entry.dart';
 import '../viewmodels/products_viewmodel.dart';
+import '../widgets/product_status_badge.dart';
 import '../viewmodels/product_inventory_viewmodel.dart';
 
 /// Carga una publicacion por ID y actualiza su lectura al regresar de la edicion.
@@ -785,7 +786,7 @@ class _ProductHeading extends StatelessWidget {
         spacing: 8,
         runSpacing: 8,
         children: [
-          AgroTag(
+          ProductStatusBadge(
             showVisibility
                 ? '${product.phaseName} · ${product.isPublished ? 'Visible' : 'Oculta'}'
                 : product.phaseName,
@@ -801,6 +802,8 @@ class _ProductHeading extends StatelessWidget {
           color: AppColors.textPrimary,
         ),
       ),
+      const SizedBox(height: 4),
+      Text(product.phaseNotice, style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 8),
       Row(
         children: [

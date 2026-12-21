@@ -14,6 +14,7 @@ import 'package:proyecto_agro/features/auth/data/repositories/profile_repository
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:proyecto_agro/features/products/data/models/agricultural_product.dart';
 import 'package:proyecto_agro/features/products/data/models/product_quantity.dart';
+import 'package:proyecto_agro/features/products/data/models/agricultural_category.dart';
 import 'package:proyecto_agro/features/products/data/models/product_unit.dart';
 import 'package:proyecto_agro/features/products/data/models/product_model.dart';
 import 'package:proyecto_agro/features/products/presentation/widgets/product_quantity_fields.dart';
@@ -25,6 +26,12 @@ import 'package:proyecto_agro/features/products/presentation/widgets/product_car
 import 'package:proyecto_agro/features/favorites/data/repositories/favorites_repository.dart';
 import 'package:proyecto_agro/features/favorites/presentation/viewmodels/favorites_viewmodel.dart';
 import 'package:proyecto_agro/features/favorites/presentation/widgets/favorite_toggle_button.dart';
+
+class _QuantityRepository extends ProductsRepository {
+  _QuantityRepository({required super.supabaseService});
+  @override
+  Future<List<AgriculturalCategory>> getCategories() async => const [];
+}
 
 class QuantitySupabase extends SupabaseService {
   QuantitySupabase(this.testClient);
@@ -119,7 +126,7 @@ void main() {
     supabase = QuantitySupabase(client);
     service = ProductService(supabaseService: supabase);
     vm = ProductsViewModel(
-      productsRepository: ProductsRepository(supabaseService: supabase),
+      productsRepository: _QuantityRepository(supabaseService: supabase),
     );
   });
   tearDown(() async {
@@ -413,7 +420,8 @@ void main() {
             ],
             child: MaterialApp(
               home: Scaffold(
-                body: Align(
+                // El grid real permite desplazar tarjetas altas con texto ampliado.
+                body: SingleChildScrollView(child: Align(
                   alignment: Alignment.topLeft,
                   child: MediaQuery(
                     data: MediaQueryData(
@@ -442,7 +450,7 @@ void main() {
                       },
                     ),
                   ),
-                ),
+                )),
               ),
             ),
           ),
@@ -452,7 +460,7 @@ void main() {
         expect(find.byType(IconButton), findsOneWidget);
         expect(find.text('Preventa'), findsOneWidget);
         expect(find.text('99999999,99 libras'), findsOneWidget);
-        expect(find.text('Cosecha: 15/01/2030'), findsOneWidget);
+        expect(find.textContaining('Estimada: 15/01/2030'), findsOneWidget);
         expect(
           tester.getSize(find.byType(ClipRRect)).height,
           width >= 600 ? 160 : 136,
@@ -460,7 +468,7 @@ void main() {
         // El borde inferior debe quedar junto al margen interior, sin una reserva vacia grande.
         final bottomGap =
             tester.getBottomLeft(find.byType(ProductCard)).dy -
-            tester.getBottomLeft(find.text('Cosecha: 15/01/2030')).dy;
+            tester.getBottomLeft(find.textContaining('Estimada: 15/01/2030')).dy;
         expect(bottomGap, inInclusiveRange(10, 14));
         final nameBottom = tester
             .getBottomLeft(find.text(row['nombre_producto'] as String))

@@ -56,9 +56,21 @@ class ProductCard extends StatelessWidget {
 
   // Un lote sin saldo sigue accesible desde la tarjeta y el detalle.
   static String _availability(AgriculturalProduct product) =>
-      inventoryEnabled && product.availableQuantity == 0
+      inventoryEnabled &&
+          !product.isPresale &&
+          !product.isOrganic &&
+          product.availableQuantity == 0
       ? 'Agotado'
       : product.quantityWithUnit;
+
+  static String _phaseNotice(AgriculturalProduct product) {
+    if (product.isPresale) {
+      return 'Estimada: ${product.harvestLabel ?? 'por confirmar'}\nNo disponible aún';
+    }
+    if (product.isAlternativeChannels) return 'Otros usos por evaluar';
+    if (product.isOrganic) return product.phaseNotice;
+    return 'Cantidad publicada · Consultar disponibilidad';
+  }
 
   // Compartir estilos entre la medicion y el dibujo evita reservar alturas arbitrarias.
   static TextStyle? _bodyStyle(TextTheme theme) =>
@@ -77,6 +89,7 @@ class ProductCard extends StatelessWidget {
       return [
         'Cosecha estimada: ${product.quantityWithUnit}',
         if (product.harvestLabel case final date?) 'Fecha estimada: $date',
+        'Requiere confirmar la cosecha; no disponible de inmediato.',
       ];
     }
     final unit = summary?.unit ?? product.unit;
@@ -219,20 +232,19 @@ class ProductCard extends StatelessWidget {
         ) +
         textHeight(_availability(product), body, 2) +
         textHeight(product.categoryName, body, 1) +
+        (product.isOrganic
+            ? 0
+            : textHeight(
+                product.priceWithUnit,
+                title?.copyWith(fontWeight: FontWeight.w800),
+                2,
+              )) +
+        4 +
         textHeight(
-          product.priceWithUnit,
-          title?.copyWith(fontWeight: FontWeight.w800),
-          2,
+          _phaseNotice(product),
+          body?.copyWith(fontSize: 11, height: 1.2),
+          null,
         );
-    if (product.harvestLabel != null) {
-      height +=
-          4 +
-          textHeight(
-            'Cosecha: ${product.harvestLabel}',
-            body?.copyWith(fontSize: 11, height: 1.2),
-            2,
-          );
-    }
     // Un pequeno margen absorbe diferencias de redondeo de los pixeles del navegador.
     return height.ceilToDouble() + 2;
   }
@@ -330,12 +342,17 @@ class ProductCard extends StatelessWidget {
                       style: titleStyle?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      _availability(product),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: bodyStyle?.copyWith(
-                        color: AppColors.textSecondary,
+                    Semantics(
+                      label:
+                          '${product.publicQuantityLabel}: ${_availability(product)}',
+                      excludeSemantics: true,
+                      child: Text(
+                        _availability(product),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: bodyStyle?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -345,26 +362,23 @@ class ProductCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: bodyStyle,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      product.priceWithUnit,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: titleStyle?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    // Conservar la cosecha como dato complementario cuando esta registrada.
-                    if (product.harvestLabel != null) ...[
-                      const SizedBox(height: 4),
+                    if (!product.isOrganic) ...[
+                      const SizedBox(height: 6),
                       Text(
-                        'Cosecha: ${product.harvestLabel}',
+                        product.priceWithUnit,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: bodyStyle?.copyWith(fontSize: 11, height: 1.2),
+                        style: titleStyle?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
                       ),
                     ],
+                    const SizedBox(height: 4),
+                    Text(
+                      _phaseNotice(product),
+                      style: bodyStyle?.copyWith(fontSize: 11, height: 1.2),
+                    ),
                   ],
                 ),
               ),

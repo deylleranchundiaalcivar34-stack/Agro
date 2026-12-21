@@ -24,6 +24,7 @@ import '../../../chat/presentation/widgets/organic_consultation_form_sheet.dart'
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_phase.dart';
 import '../../data/models/organic_offer.dart';
 import '../../data/models/phase_proposal.dart';
 import '../viewmodels/organic_offers_viewmodel.dart';
@@ -71,6 +72,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   // El catalogo pagina en el servidor; las publicaciones privadas conservan sus filtros locales.
   late String _query = widget.initialQuery;
   late String? _category = widget.initialCategory;
+  ProductPhase? _phase;
   late List<String>? _resultIds = widget.initialProductIds;
   final _searchController = TextEditingController();
   Timer? _analyticsSearchTimer, _queryTimer, _freshnessTimer;
@@ -182,6 +184,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     await _paging!.load(
       query: _query,
       category: _category,
+      phase: _phase,
       excludedProducer: !widget.preview && auth.showsProducerNavigation
           ? auth.currentUser?.id
           : null,
@@ -191,6 +194,12 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
 
   void _setCategory(String? category) {
     setState(() => _category = category);
+    _queryTimer?.cancel();
+    unawaited(_loadPage());
+  }
+
+  void _setPhase(ProductPhase? phase) {
+    setState(() => _phase = phase);
     _queryTimer?.cancel();
     unawaited(_loadPage());
   }
@@ -217,6 +226,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       _resultIds = widget.initialProductIds;
       _query = widget.initialQuery;
       _category = widget.initialCategory;
+      _phase = null;
       _mine = widget.initialMine && !widget.preview;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_loadPage());
@@ -380,6 +390,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     );
     if (_observedOwner != ownerId) {
       _observedOwner = ownerId;
+      _phase = null;
       // Recargar la lista privada al cambiar de cuenta, sin mostrar datos de la sesion anterior.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -509,7 +520,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
               ? 'Tus productos'
               : showOrganicCatalog
               ? 'Aprovechamiento orgánico'
-              : 'Productos disponibles';
+              : 'Publicaciones agrícolas';
           final source = mine
               ? vm.myProducts
               : (_paging?.items ?? const <AgriculturalProduct>[]);
@@ -546,6 +557,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                           p.isPublished == _visibility,
                     )
                     .where((p) => !mine || _matches(p))
+                    .where((p) => _phase == null || _phase!.matches(p.phaseName))
                     .toList();
           return RefreshIndicator(
             onRefresh: () => _refresh(vm),
@@ -596,7 +608,12 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                           selected: {mine},
                           onSelectionChanged: (values) {
                             FocusScope.of(context).unfocus();
-                            setState(() => _mine = values.single);
+                            setState(() {
+                              _mine = values.single;
+                              if (!_mine && _phase == ProductPhase.organic) {
+                                _phase = null;
+                              }
+                            });
                             if (_mine) {
                               vm.loadMyPublications();
                               unawaited(
@@ -674,6 +691,29 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                             ),
                           ),
                           if (!showOrganicCatalog) ...[
+                            const SizedBox(height: 8),
+                            SingleChildScrollView(
+                              key: const Key('catalogue-phases'),
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  AgroChoiceChip(
+                                    label: 'Todas las fases',
+                                    selected: _phase == null,
+                                    onTap: () => _setPhase(null),
+                                  ),
+                                  for (final phase in ProductPhase.values)
+                                    if (mine || phase != ProductPhase.organic) ...[
+                                      const SizedBox(width: 8),
+                                      AgroChoiceChip(
+                                        label: phase.label,
+                                        selected: _phase == phase,
+                                        onTap: () => _setPhase(phase),
+                                      ),
+                                    ],
+                                ],
+                              ),
+                            ),
                             const SizedBox(height: 8),
                             ScrollConfiguration(
                               behavior: ScrollConfiguration.of(context)
@@ -949,13 +989,14 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                               ? 'Aun no tienes publicaciones'
                               : _query.isNotEmpty ||
                                     _category != null ||
+                                    _phase != null ||
                                     (mine && _visibility != null)
                               ? 'No encontramos resultados'
                               : mine
                               ? 'Aun no tienes publicaciones'
                               : 'Aún no hay productos disponibles',
                           text: mine && vm.myPublicationsTotal > 0
-                              ? 'Prueba otro nombre, categoria o filtro de visibilidad.'
+                              ? 'Prueba otro nombre, categoría, fase o filtro de visibilidad.'
                               : producer
                               ? 'Publica el primer lote real cuando este listo.'
                               : 'Cuando un productor publique un lote aparecera aqui.',

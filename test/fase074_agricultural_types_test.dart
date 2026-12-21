@@ -1,3 +1,4 @@
+import 'package:proyecto_agro/features/products/data/models/product_phase.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -600,6 +601,7 @@ class _FakeProductsRepository extends ProductsRepository {
     int offset = 0,
     String query = '',
     String? category,
+    ProductPhase? phase,
     String? excludedProducer,
     List<String>? productIds,
   }) async => offset == 0 ? productsStore.values.toList() : const [];
