@@ -5,6 +5,8 @@ import '../../../../core/widgets/skeleton_block.dart';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_colors.dart';
@@ -14,6 +16,7 @@ import '../../../../core/network/agro_image_source.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../map/data/models/public_producer_location.dart';
 import '../../../map/data/repositories/public_location_repository.dart';
+import '../../../map/presentation/widgets/map_point_picker.dart';
 import '../../data/models/public_contact_profile.dart';
 import '../../data/repositories/public_contact_profile_repository.dart';
 import '../widgets/public_profile_avatar.dart';
@@ -22,6 +25,7 @@ import '../../../products/data/repositories/products_repository.dart';
 import '../../../producer_routes/data/models/shared_journey.dart';
 import '../../../producer_routes/data/models/journey_schedule.dart';
 import '../../../producer_routes/data/repositories/journey_sharing_repository.dart';
+import '../../../producer_routes/data/repositories/visit_requests_repository.dart';
 import '../../../producer_routes/presentation/viewmodels/journey_sharing_viewmodel.dart';
 import '../../../producer_routes/presentation/views/shared_journeys_view.dart';
 import '../../../producer_routes/presentation/views/journey_execution_view.dart'
@@ -36,6 +40,7 @@ class PublicProducerProfileView extends StatefulWidget {
     this.productsRepository,
     this.contactProfilesRepository,
     this.journeysRepository,
+    this.visitRequestsRepository,
     this.showMapTiles = true,
   });
 
@@ -44,6 +49,7 @@ class PublicProducerProfileView extends StatefulWidget {
   final ProductsRepository? productsRepository;
   final PublicContactProfileRepository? contactProfilesRepository;
   final JourneySharingRepository? journeysRepository;
+  final VisitRequestsRepository? visitRequestsRepository;
   final bool showMapTiles;
 
   @override
@@ -68,6 +74,8 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
     producerId: widget.producerId,
   );
   final _scroll = ScrollController();
+  final _locationMap = MapController();
+  bool _showLocation = false;
   bool _foreground = true, _visible = true, _openingProduct = false;
   bool _productsLoading = true;
   String? _productsError;
@@ -114,6 +122,7 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
       _contactProfile = null;
       _productsForProducer = const [];
       _openingProduct = false;
+      _showLocation = false;
       _load();
     }
   }
@@ -123,6 +132,7 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
     WidgetsBinding.instance.removeObserver(this);
     _journeys.dispose();
     _scroll.dispose();
+    _locationMap.dispose();
     super.dispose();
   }
 
@@ -216,9 +226,12 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
           repository: widget.journeysRepository,
           producerId: widget.producerId,
           initialJourneyId: journey?.id,
+          showLiveLocation: false,
+          visitRequestsRepository: widget.visitRequestsRepository,
           showTiles: widget.showMapTiles,
         ),
       ),
+      rootNavigator: true,
     );
     if (mounted) {
       _syncJourneys();
@@ -232,7 +245,7 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
         .firstOrNull
         ?.arrival;
     return '${executionStateLabel(journey.state)} · ${journey.points.length} puntos publicados'
-        '${date == null ? '' : ' · ${EcuadorClock.format(date)}'}';
+        '${date == null ? ' · Horarios no compartidos' : ' · Parada: ${EcuadorClock.format(date)} · Ecuador'}';
   }
 
   Future<void> _load() async {
@@ -368,7 +381,40 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            leading: const Icon(Icons.map_outlined, color: AppColors.primary),
+            title: const Text('Ver zona en el mapa'),
+            onExpansionChanged: (value) =>
+                setState(() => _showLocation = value),
+            children: [
+              if (_showLocation)
+                SizedBox(
+                  height: 220,
+                  child: MapPointPicker(
+                    controller: _locationMap,
+                    initialCenter: LatLng(
+                      location.latitude,
+                      location.longitude,
+                    ),
+                    selectedPoint: LatLng(
+                      location.latitude,
+                      location.longitude,
+                    ),
+                    initialZoom: 12,
+                    onMapReady: () {},
+                    onSelect: (_) {},
+                    readOnly: true,
+                    showTiles: widget.showMapTiles,
+                  ),
+                ),
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: Text('Zona aproximada publicada por el productor.'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -420,8 +466,9 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
                   padding: EdgeInsets.only(top: 12),
                   child: SkeletonBlock(height: 56),
                 );
-              if (_journeys.unavailable ||
-                  (rows.isEmpty && _journeys.error == null))
+              if (rows.isEmpty &&
+                  _journeys.error == null &&
+                  !_journeys.unavailable)
                 return const SizedBox.shrink();
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,6 +478,10 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
                     'Recorridos del productor',
                     style: theme.textTheme.titleLarge,
                   ),
+                  if (_journeys.unavailable)
+                    const Text(
+                      'La consulta de recorridos requiere habilitación en el servidor.',
+                    ),
                   if (_journeys.error != null)
                     TextButton(
                       onPressed: _journeys.load,

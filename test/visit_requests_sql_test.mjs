@@ -31,6 +31,7 @@ try {
  await db.exec('RESET ROLE');
  const previous=await rows('select * from recorridos'), history=await rows('select * from recorrido_ejecuciones');
  await db.exec(await read('supabase/migrations/20261212221824_solicitudes_visita_comercial.sql'));
+ await db.exec(await read('supabase/migrations/20261222000004_identidad_y_horarios_recorridos_compartidos.sql'));
  assert.deepEqual(await rows('select * from recorridos'),previous);
  assert.deepEqual(await rows('select * from recorrido_ejecuciones'),history);
  const time=(await rows("select now()+interval '2 days' t"))[0].t, later=(await rows("select now()+interval '2 days 1 hour' t"))[0].t;

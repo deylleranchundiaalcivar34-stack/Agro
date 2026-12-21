@@ -813,7 +813,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
                         Navigator.pop(sheetContext);
                         WidgetsBinding.instance.addPostFrameCallback((_) {
                           if (!mounted) return;
-                          mapContext.push(
+                          mapContext.pushOnce(
                             AppRoutes.publicProducerProfile.replaceFirst(
                               ':producerId',
                               entry.location.producerId,

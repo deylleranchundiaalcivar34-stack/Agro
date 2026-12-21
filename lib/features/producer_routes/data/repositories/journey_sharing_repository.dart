@@ -115,6 +115,13 @@ class JourneySharingRepository {
     final rows = [
       for (final row in data['recorridos']) Map<String, dynamic>.from(row),
     ];
+    final uuid = RegExp(
+      r'^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$',
+    );
+    if (rows.any((row) => !uuid.hasMatch(row['productor'] as String? ?? ''))) {
+      // El contrato antiguo entregaba nombres, que no identifican al propietario.
+      throw SchedulingUnavailable();
+    }
     final now = DateTime.now();
     final ids = rows.map((r) => r['productor'] as String).toSet();
     final missing = ids

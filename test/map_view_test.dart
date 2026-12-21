@@ -158,6 +158,49 @@ void main() {
         phaseName: 'Preventa',
       );
 
+  testWidgets('mapa → perfil público por ID → regresar conserva cámara y búsqueda', (tester) async {
+    final service = _NoSession();
+    final auth = AuthViewModel(supabaseService: service,
+      profileRepository: ProfileRepository(supabaseService: service))..setRole(UserRole.buyer);
+    addTearDown(auth.dispose);
+    var opened = 0;
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, _) => MapView(showTiles: false,
+        locationRepository: _EmptyLocations(Future.value([zone])),
+        productsRepository: _TestProducts([product('p1')]))),
+      GoRoute(path: AppRoutes.publicProducerProfile, builder: (_, state) {
+        opened++;
+        expect(state.pathParameters['producerId'], 'p1');
+        return Scaffold(appBar: AppBar(title: const Text('Perfil público de prueba')));
+      }),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider.value(value: auth,
+      child: MaterialApp.router(routerConfig: router)));
+    await tester.pumpAndSettle();
+    final mapState = tester.state(find.byType(MapView));
+    final camera = tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController!;
+    camera.move(const LatLng(-1.67, -78.65), 11);
+    await tester.enterText(find.byType(TextField).first, 'Guano');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await revealPanel(tester, find.text('Finca Norte'));
+    await tester.tap(find.text('Finca Norte'));
+    await tester.pumpAndSettle();
+    await revealPanel(tester, find.text('Ver perfil del productor'));
+    await tester.tap(find.text('Ver perfil del productor'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(find.byType(AppBar), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(MapView)), same(mapState));
+    expect(camera.camera.center.latitude, closeTo(-1.67, .00001));
+    expect(camera.camera.zoom, 11);
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, 'Guano');
+    expect(tester.takeException(), isNull);
+  });
+
   for (final role in [UserRole.buyer, UserRole.producer]) {
     testWidgets('mapa compacto y cámara estable para ${role.name}', (
       tester,
