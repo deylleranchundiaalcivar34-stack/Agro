@@ -105,6 +105,7 @@ class AppRouter {
 
   final AuthViewModel authViewModel;
   final String initialLocation;
+  final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
   AppRouter({required this.authViewModel, required this.initialLocation});
 
@@ -115,6 +116,7 @@ class AppRouter {
       : AppRoutes.home;
 
   late final GoRouter router = GoRouter(
+    navigatorKey: _rootNavigatorKey,
     initialLocation: initialLocation,
     debugLogDiagnostics: false,
 
@@ -460,6 +462,8 @@ class AppRouter {
                 routes: [
                   GoRoute(
                     path: 'create',
+                    // Las pantallas completas comparten stack con el perfil público.
+                    parentNavigatorKey: _rootNavigatorKey,
                     pageBuilder: (context, state) => _fadeTransition(
                       context: context,
                       state: state,
@@ -472,9 +476,11 @@ class AppRouter {
                   ),
                   GoRoute(
                     path: ':id',
+                    parentNavigatorKey: _rootNavigatorKey,
                     routes: [
                       GoRoute(
                         path: 'edit',
+                        parentNavigatorKey: _rootNavigatorKey,
                         pageBuilder: (context, state) => _fadeTransition(
                           context: context,
                           state: state,
@@ -543,10 +549,12 @@ class AppRouter {
                   ),
                   GoRoute(
                     path: ':roomId',
+                    parentNavigatorKey: _rootNavigatorKey,
                     pageBuilder: (context, state) => _fadeTransition(
                       context: context,
                       state: state,
                       child: ChatRoomView(
+                        standalone: true,
                         roomId: state.pathParameters['roomId']!,
                         requestId: state.uri.queryParameters['solicitud'],
                         readOnly: authViewModel.isAdminProducerMode,

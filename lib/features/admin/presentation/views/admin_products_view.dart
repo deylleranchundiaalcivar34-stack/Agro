@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/router/navigation.dart';
 import '../../../../core/widgets/agro_select_field.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../data/repositories/admin_products_repository.dart';
@@ -220,7 +221,7 @@ class _AdminProductsViewState extends State<AdminProductsView> {
                       }
                     }
                     Navigator.of(context, rootNavigator: true).push(
-                      MaterialPageRoute<void>(
+                      AgroPageRoute<void>(
                         builder: (_) => AdminProductDetailView(
                           product: product,
                           categoryId: resolvedCategoryId,

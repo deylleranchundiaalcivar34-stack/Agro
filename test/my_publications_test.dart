@@ -18,6 +18,7 @@ import 'package:proyecto_agro/features/chat/data/repositories/contact_requests_r
 import 'package:proyecto_agro/features/favorites/data/repositories/favorites_repository.dart';
 import 'package:proyecto_agro/features/favorites/presentation/viewmodels/favorites_viewmodel.dart';
 import 'package:proyecto_agro/features/products/data/models/product_inventory.dart';
+import 'package:proyecto_agro/features/products/data/models/agricultural_product.dart';
 import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
 import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'package:proyecto_agro/features/products/presentation/views/products_catalog_view.dart';
@@ -28,12 +29,17 @@ import 'package:proyecto_agro/features/profile/presentation/views/profile_orders
 import 'package:proyecto_agro/features/products/presentation/views/product_create_view.dart';
 import 'package:proyecto_agro/features/products/presentation/views/product_edit_view.dart';
 import 'package:proyecto_agro/features/products/presentation/views/product_detail_view.dart';
+import 'package:proyecto_agro/features/products/presentation/views/product_inventory_view.dart';
 
 import 'product_delete_test.dart' show DeleteTestSupabase;
+import 'inventory_test_support.dart';
 
 // El componente usa referencias en memoria; el caché nativo se prueba por separado.
 class _PublicationsRepository extends ProductsRepository {
   _PublicationsRepository({required super.supabaseService});
+  @override
+  MemoryInventoryJournal inventoryJournal(String account, String productId) =>
+      MemoryInventoryJournal();
   static const categoryRows = [
     {'id_categoria': 1, 'nombre_categoria': 'Hortalizas'},
     {'id_categoria': 2, 'nombre_categoria': 'Tuberculos'},
@@ -730,6 +736,42 @@ void main() {
     productId: 'p0',
     producerLocation: Future.value(null),
     producerAvatar: Future.value(null),
+  );
+
+  testWidgets(
+    'abrir inventario desde una rama no conserva otro encabezado visible',
+    (tester) async {
+      await open(
+        tester,
+        page: Scaffold(
+          appBar: AppBar(title: const Text('Catálogo del productor')),
+          body: Navigator(
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () => ProductInventoryView.openForProduct(
+                    context,
+                    AgriculturalProduct.fromMap(rows.first),
+                  ),
+                  child: const Text('Abrir inventario'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir inventario'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.text('Catálogo del productor'), findsNothing);
+      expect(find.byType(ProductInventoryView), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Catálogo del productor'), findsOneWidget);
+      expect(find.text('Abrir inventario'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    skip: !inventoryEnabled,
   );
 
   for (final size in [const Size(320, 568), const Size(760, 500)]) {

@@ -54,7 +54,11 @@ Widget agroPageTransition(
 ) {
   if (MediaQuery.disableAnimationsOf(context)) return child;
   final curved = animation.drive(CurveTween(curve: Curves.easeInOutCubic));
-  return FadeTransition(opacity: curved, child: child);
+  // La superficie pertenece a la ruta; solo su contenido se desvanece.
+  return ColoredBox(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: FadeTransition(opacity: curved, child: child),
+  );
 }
 
 class AgroFadeTransitionsBuilder extends PageTransitionsBuilder {

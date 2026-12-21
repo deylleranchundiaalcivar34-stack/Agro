@@ -280,7 +280,7 @@ class _CommercialChatPanelState extends State<_CommercialChatPanel> {
         product: _product,
         negotiated: true,
       );
-      await Navigator.of(context).push<void>(
+      await Navigator.of(context, rootNavigator: true).push<void>(
         AgroPageRoute(builder: (_) => DirectPurchaseView(model: model)),
       );
       if (_active) await _reload();
