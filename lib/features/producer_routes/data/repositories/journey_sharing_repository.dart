@@ -6,6 +6,8 @@ import '../../../../core/network/supabase_service.dart';
 import '../models/shared_journey.dart';
 import 'journey_schedule_repository.dart';
 
+class JourneySharingAccessDenied implements Exception {}
+
 class JourneySharingRepository {
   JourneySharingRepository({SupabaseService? service})
     : _service = service ?? SupabaseService();
@@ -23,6 +25,7 @@ class JourneySharingRepository {
       return result;
     } on PostgrestException catch (e) {
       if (['PGRST202', '42883'].contains(e.code)) throw SchedulingUnavailable();
+      if (e.code == '42501') throw JourneySharingAccessDenied();
       if (['23514', '40001', '42501'].contains(e.code)) {
         throw StateError(e.message);
       }

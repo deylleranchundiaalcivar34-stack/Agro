@@ -70,9 +70,11 @@ class Contacts extends PublicContactProfileRepository {
 
 class Journeys extends JourneySharingRepository {
   bool denied = false;
+  bool permissionDenied = false;
   List<Map<String, dynamic>> rows = [];
   @override
   Future<Map<String, dynamic>> list() async {
+    if (permissionDenied) throw JourneySharingAccessDenied();
     if (denied) throw StateError('Acceso denegado');
     return {
       'servidor_at': DateTime.now().toUtc().toIso8601String(),
@@ -123,6 +125,31 @@ void main() {
     contactProfilesRepository: Contacts(),
     journeysRepository: journeys,
     showMapTiles: false,
+  );
+  testWidgets(
+    'sin recorridos informa vacío; permisos denegados no se presentan como vacío',
+    (tester) async {
+      await tester.pumpWidget(MaterialApp(home: profile()));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Este productor no tiene recorridos públicos disponibles para visualizar.',
+        ),
+        findsOneWidget,
+      );
+      journeys.permissionDenied = true;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(MaterialApp(home: profile()));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tu cuenta no tiene permiso'), findsOneWidget);
+      expect(find.text('Recorridos no disponibles. Reintentar'), findsNothing);
+      expect(
+        find.text(
+          'Este productor no tiene recorridos públicos disponibles para visualizar.',
+        ),
+        findsNothing,
+      );
+    },
   );
   testWidgets(
     'detalle → perfil → mismo producto → regresar conserva perfil y desplazamiento',

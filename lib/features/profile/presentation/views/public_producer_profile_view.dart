@@ -466,10 +466,6 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
                   padding: EdgeInsets.only(top: 12),
                   child: SkeletonBlock(height: 56),
                 );
-              if (rows.isEmpty &&
-                  _journeys.error == null &&
-                  !_journeys.unavailable)
-                return const SizedBox.shrink();
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -482,13 +478,22 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
                     const Text(
                       'La consulta de recorridos requiere habilitación en el servidor.',
                     ),
-                  if (_journeys.error != null)
-                    TextButton(
-                      onPressed: _journeys.load,
-                      child: const Text(
-                        'Recorridos no disponibles. Reintentar',
-                      ),
+                  if (rows.isEmpty &&
+                      _journeys.error == null &&
+                      !_journeys.unavailable)
+                    const Text(
+                      'Este productor no tiene recorridos públicos disponibles para visualizar.',
                     ),
+                  if (_journeys.error != null) ...[
+                    Text(_journeys.error!),
+                    if (!_journeys.accessDenied)
+                      TextButton(
+                        onPressed: _journeys.load,
+                        child: const Text(
+                          'Recorridos no disponibles. Reintentar',
+                        ),
+                      ),
+                  ],
                   for (final journey in rows.take(3))
                     ListTile(
                       contentPadding: EdgeInsets.zero,

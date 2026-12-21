@@ -300,6 +300,7 @@ class SharedJourneysViewModel extends ChangeNotifier {
   final String? producerId;
   List<SharedJourney> rows = [];
   bool loading = false, unavailable = false, _disposed = false, _active = false;
+  bool accessDenied = false;
   String? error;
   DateTime? _serverTime;
   final _elapsed = Stopwatch();
@@ -321,6 +322,7 @@ class SharedJourneysViewModel extends ChangeNotifier {
 
   Future<void> _load() async {
     loading = true;
+    accessDenied = false;
     error = null;
     _notify();
     final epoch = _epoch;
@@ -333,8 +335,14 @@ class SharedJourneysViewModel extends ChangeNotifier {
           SharedJourney(Map<String, dynamic>.from(r)),
       ];
       if (producerId != null) {
-        rows = rows.where((r) => r.producerId == producerId &&
-          (r.state == 'programada' || r.state == 'en_curso') && r.points.isNotEmpty).toList();
+        rows = rows
+            .where(
+              (r) =>
+                  r.producerId == producerId &&
+                  (r.state == 'programada' || r.state == 'en_curso') &&
+                  r.points.isNotEmpty,
+            )
+            .toList();
       }
       _serverTime = DateTime.parse(data['servidor_at'])
           .add(requestTime.elapsed);
@@ -357,6 +365,14 @@ class SharedJourneysViewModel extends ChangeNotifier {
       _expiry?.cancel();
       _cacheExpiry?.cancel();
       unavailable = true;
+    } on JourneySharingAccessDenied {
+      accessDenied = true;
+      if (_disposed || epoch != _epoch) return;
+      rows = [];
+      _expiry?.cancel();
+      _cacheExpiry?.cancel();
+      unavailable = false;
+      error = 'Tu cuenta no tiene permiso para consultar estos recorridos. La consulta pública requiere acceso de comprador.';
     } catch (_) {
       if (_disposed || epoch != _epoch) return;
       rows = [];
