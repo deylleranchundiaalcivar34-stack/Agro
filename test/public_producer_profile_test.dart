@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:proyecto_agro/core/widgets/skeleton_block.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -35,8 +38,10 @@ AgriculturalProduct lot({
 class Locations extends PublicLocationRepository {
   Locations() : super(supabaseService: SupabaseService());
   bool fail = false;
+  Completer<PublicProducerLocation?>? pending;
   @override
   Future<PublicProducerLocation?> getPublishedForProducer(String id) async {
+    if (pending != null) return pending!.future;
     if (fail) throw StateError('offline');
     return const PublicProducerLocation(
       producerId: producer,
@@ -69,11 +74,13 @@ class Contacts extends PublicContactProfileRepository {
 }
 
 class Journeys extends JourneySharingRepository {
+  Completer<Map<String, dynamic>>? pending;
   bool denied = false;
   bool permissionDenied = false;
   List<Map<String, dynamic>> rows = [];
   @override
   Future<Map<String, dynamic>> list() async {
+    if (pending != null) return pending!.future;
     if (permissionDenied) throw JourneySharingAccessDenied();
     if (denied) throw StateError('Acceso denegado');
     return {
@@ -126,6 +133,53 @@ void main() {
     journeysRepository: journeys,
     showMapTiles: false,
   );
+  testWidgets(
+    'actualización periódica de vacío no sustituye texto por skeleton',
+    (tester) async {
+      await tester.pumpWidget(MaterialApp(home: profile()));
+      await tester.pumpAndSettle();
+      final pending = journeys.pending = Completer<Map<String, dynamic>>();
+      await tester.pump(const Duration(seconds: 20));
+      expect(
+        find.textContaining('no tiene recorridos públicos'),
+        findsOneWidget,
+      );
+      expect(find.byType(SkeletonBlock), findsNothing);
+      pending.complete({
+        'recorridos': [],
+        'servidor_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('recargar con mapa expandido conserva contenido, mapa y scroll', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MaterialApp(home: profile()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver zona en el mapa'));
+    await tester.pumpAndSettle();
+    final mapState = tester.state(find.byType(FlutterMap));
+    final list = tester.widget<ListView>(find.byType(ListView));
+    final offset = list.controller!.offset;
+    final refresh = tester.state<RefreshIndicatorState>(
+      find.byType(RefreshIndicator),
+    );
+    final pending = locations.pending = Completer<PublicProducerLocation?>();
+    final refreshing = refresh.show();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(tester.state(find.byType(FlutterMap)), same(mapState));
+    locations.pending = null;
+    pending.complete(await locations.getPublishedForProducer(producer));
+    await tester.pumpAndSettle();
+    await refreshing;
+    expect(tester.state(find.byType(FlutterMap)), same(mapState));
+    expect(list.controller!.offset, closeTo(offset, 1));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'sin recorridos informa vacío; permisos denegados no se presentan como vacío',
     (tester) async {

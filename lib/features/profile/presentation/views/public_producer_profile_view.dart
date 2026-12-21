@@ -291,7 +291,7 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
     appBar: const AgroPageAppBar(title: 'Perfil del productor'),
     body: SafeArea(
       top: false,
-      child: _loading
+      child: _loading && _location == null
           ? const Padding(
               padding: EdgeInsets.all(16),
               child: Column(
@@ -461,7 +461,7 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
             listenable: _journeys,
             builder: (context, _) {
               final rows = _journeys.rows;
-              if (_journeys.loading && rows.isEmpty)
+              if (_journeys.loading && !_journeys.hasLoaded)
                 return const Padding(
                   padding: EdgeInsets.only(top: 12),
                   child: SkeletonBlock(height: 56),
@@ -488,7 +488,7 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
                     Text(_journeys.error!),
                     if (!_journeys.accessDenied)
                       TextButton(
-                        onPressed: _journeys.load,
+                        onPressed: _journeys.loading ? null : _journeys.load,
                         child: const Text(
                           'Recorridos no disponibles. Reintentar',
                         ),
