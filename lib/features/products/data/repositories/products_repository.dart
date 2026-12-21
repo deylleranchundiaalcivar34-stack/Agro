@@ -7,6 +7,7 @@ import '../../../../core/network/marketplace_revision.dart';
 
 import '../models/product_initial_phase.dart';
 import '../models/preorder_policy.dart';
+import '../models/commercial_period_preview.dart';
 import '../models/product_inventory.dart';
 import '../models/product_inventory_history.dart';
 import '../services/product_inventory_service.dart';
@@ -819,6 +820,30 @@ class ProductsRepository {
     }
   }
 
+  /// Consulta el calendario comercial para una nueva publicación.
+  Future<CommercialPeriodPreview?> previewCommercialPeriod(
+    int categoryId, {
+    int? referenceId,
+  }) async {
+    final account = _requireUserId();
+    try {
+      final row = await _supabaseService.client
+          .rpc(
+            'agro_previsualizar_plazo_comercial',
+            params: {'p_categoria': categoryId, 'p_referencia': referenceId},
+          )
+          .timeout(const Duration(seconds: 18));
+      if (_requireUserId() != account) throw StateError('Cambio de cuenta');
+      return CommercialPeriodPreview.fromJson(
+        Map<String, dynamic>.from(row as Map),
+      );
+    } on PostgrestException catch (e) {
+      // Compatibilidad con el servidor antes del despliegue de ETAPA 2.
+      if (!const {'PGRST202', '42883'}.contains(e.code)) rethrow;
+      return null;
+    }
+  }
+
   /// Consulta únicamente el plazo comercial autorizado para Preventa.
   Future<PreorderPolicy> preorderPolicy() async {
     try {
@@ -846,6 +871,7 @@ class ProductsRepository {
     required double price,
     ProductUnit? unit,
     DateTime? estimatedHarvestDate,
+    int? commercialReferenceId,
     XFile? image,
   }) async {
     final userId = _requireUserId();
@@ -887,6 +913,14 @@ class ProductsRepository {
       if (error != null) throw ProductPublicationException(error);
     }
 
+    // Consultar capacidad antes de enviar la nueva columna a servidores anteriores.
+    final commercialPolicy = commercialReferenceId == null
+        ? null
+        : await previewCommercialPeriod(
+            categoryId,
+            referenceId: commercialReferenceId,
+          );
+
     // Identificar la fase inicial por nombre.
     final phase = await _supabaseService.client
         .from('fases_comercializacion')
@@ -918,6 +952,8 @@ class ProductsRepository {
           .insert({
             'id_productor': userId,
             'id_categoria': categoryId,
+            if (commercialPolicy != null)
+              'referencia_plazo_comercial': commercialReferenceId,
             'id_fase_actual': phase['id_fase'],
             'nombre_producto': name.trim(),
             'descripcion': description == null || description.trim().isEmpty

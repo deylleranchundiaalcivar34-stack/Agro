@@ -26,6 +26,7 @@ import 'product_inventory_history_viewmodel.dart';
 import 'direct_purchase_viewmodel.dart';
 import '../../data/repositories/products_repository.dart';
 import '../../data/models/preorder_policy.dart';
+import '../../data/models/commercial_period_preview.dart';
 import '../../data/services/product_storage_service.dart';
 import '../../data/services/product_service.dart';
 
@@ -53,6 +54,14 @@ class ProductsViewModel extends ChangeNotifier {
 
   Future<PreorderPolicy> preorderPolicy() =>
       _productsRepository.preorderPolicy();
+
+  Future<CommercialPeriodPreview?> previewCommercialPeriod(
+    int categoryId, {
+    int? referenceId,
+  }) => _productsRepository.previewCommercialPeriod(
+    categoryId,
+    referenceId: referenceId,
+  );
 
   OrganicOfferDetailViewModel createOrganicDetailViewModel(
     AgriculturalProduct product, {
@@ -852,6 +861,7 @@ class ProductsViewModel extends ChangeNotifier {
     required double price,
     ProductUnit? unit,
     DateTime? estimatedHarvestDate,
+    int? commercialReferenceId,
   }) async {
     // Evita doble envio y nuevos intentos cuando una escritura requiere revision manual.
     if (_isSubmitting || _publicationRequiresReview) return false;
@@ -872,6 +882,7 @@ class ProductsViewModel extends ChangeNotifier {
         price: price,
         unit: unit,
         estimatedHarvestDate: estimatedHarvestDate,
+        commercialReferenceId: commercialReferenceId,
       );
       _lastCreatedProductId = productId;
       await _refreshLists();

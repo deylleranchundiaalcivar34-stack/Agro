@@ -262,6 +262,11 @@ class _InMemoryRulesService extends AdminCommercialRulesService {
 }
 
 void main() {
+  test('una versión asignada exige crear otra vigencia', () {
+    expect(AdminCommercialRulesViewModel.mapError(const PostgrestException(
+      message: 'Regla asignada', code: '55000', details: 'PLAZO_COMERCIAL_FIJADO',
+    )), contains('Crea una nueva regla'));
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() async {
@@ -610,7 +615,7 @@ void main() {
       expect(gw.calls, isEmpty);
     });
 
-    testWidgets('lista categorías con y sin configuración, crea sin valores predeterminados, edita y retira reglas', (tester) async {
+    testWidgets('lista categorías, sugiere 15/7 para nuevas reglas, edita y retira versiones sin uso', (tester) async {
       final gw = _MemoryRulesGateway();
       final testSupabase = _TestSupabase(Supabase.instance.client);
       final auth = _TestAuth(testSupabase);
@@ -688,8 +693,8 @@ void main() {
       final altField = tester.widget<TextFormField>(
         find.byKey(const ValueKey('rule-alternative-days')),
       );
-      expect(directField.controller!.text, isEmpty);
-      expect(altField.controller!.text, isEmpty);
+      expect(directField.controller!.text, '15');
+      expect(altField.controller!.text, '7');
 
       // Seleccionar fecha hoy vía DatePicker y completar periodos 0 + 0 (rechazado) y luego 4 + 2.
       await tester.tap(find.byKey(const ValueKey('rule-date-picker-button')));

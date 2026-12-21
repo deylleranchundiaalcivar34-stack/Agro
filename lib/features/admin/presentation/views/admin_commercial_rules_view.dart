@@ -61,7 +61,7 @@ const String _expirationDistinctionCopyV2 =
     'Cada periodo comienza al ingresar efectivamente a su fase comercial. La fecha de vigencia de la regla es independiente de la fecha real de cosecha y del ingreso a fase. No representan fechas de caducidad ni garantía de seguridad alimentaria.';
 
 const String _ruleImpactCopy =
-    'Al guardar o retirar una versión solo se actualiza la configuración auditada para evaluaciones futuras según su fecha de vigencia. No cambia automáticamente fases, inventario, precios ni pedidos, e invalidará propuestas pendientes afectadas por cambio de regla.';
+    'Con ETAPA 2 instalada, las nuevas versiones se asignan a nuevas publicaciones según su vigencia. Los lotes publicados conservan su plazo. Una versión ya asignada requiere crear otra vigencia. Sin ETAPA 2, el servidor mantiene el comportamiento anterior: los cambios pueden afectar evaluaciones y propuestas existentes. No cambia automáticamente fases, inventario, precios ni pedidos.';
 
 String _priorityChainLabel(bool typesEnabled) => typesEnabled
     ? '1. Publicación específica  →  2. Tipo agrícola  →  3. Categoría  →  4. Sin regla'
@@ -1284,10 +1284,10 @@ class _RulePeriodFormDialogState extends State<_RulePeriodFormDialog> {
   final _formKey = GlobalKey<FormState>();
   late DateTime? _effectiveFrom = widget.existing?.effectiveFrom ?? phaseToday();
   late final _directController = TextEditingController(
-    text: widget.existing?.directSaleDays.toString() ?? '',
+    text: widget.existing?.directSaleDays.toString() ?? '15',
   );
   late final _altController = TextEditingController(
-    text: widget.existing?.alternativeChannelsDays.toString() ?? '',
+    text: widget.existing?.alternativeChannelsDays.toString() ?? '7',
   );
   String? _error;
 

@@ -169,6 +169,9 @@ class AdminCommercialRulesViewModel extends ChangeNotifier {
       return ModuleControls.agriculturalMessage;
     }
     if (error is PostgrestException) {
+      if (error.code == '55000' && error.details == 'PLAZO_COMERCIAL_FIJADO') {
+        return 'Esta versión ya está asignada a publicaciones. Crea una nueva regla con otra fecha de vigencia.';
+      }
       return switch (error.code) {
         'PGRST202' || '42883' =>
           'Las reglas comerciales todavía no están disponibles en el servidor.',

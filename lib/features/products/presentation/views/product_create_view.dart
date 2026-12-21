@@ -10,6 +10,7 @@ import '../../data/models/preorder_policy.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/product_scaffold.dart';
+import '../widgets/commercial_period_hint.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -395,6 +396,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       unit: _unit,
       price: double.parse(_price.text.replaceAll(',', '.')),
       estimatedHarvestDate: _harvest,
+      commercialReferenceId: _typesEnabled ? _selectedReferenceId : null,
     );
     if (!mounted) return;
     if (ok) {
@@ -705,6 +707,12 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                       ),
                       const SizedBox(height: 16),
                     ],
+                    CommercialPeriodHint(
+                      categoryId: _category,
+                      referenceId: _typesEnabled ? _selectedReferenceId : null,
+                      presale: _initialPhase == ProductInitialPhase.preorder,
+                      estimatedHarvest: _harvest,
+                    ),
                     if (_classificationError != null)
                       AgroPanel(
                         child: Column(

@@ -272,7 +272,8 @@ async function main() {
   console.log('5. Desactivación segura posterior, conservación de datos e invalidación limpia en resincronización.');
 }
 
-main().catch((e) => {
+module.exports = { prepararEntorno };
+if (require.main === module) main().catch((e) => {
   console.error(e.stack);
   process.exitCode = 1;
 });

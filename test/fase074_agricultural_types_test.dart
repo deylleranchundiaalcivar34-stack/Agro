@@ -634,6 +634,7 @@ class _FakeProductsRepository extends ProductsRepository {
     required double price,
     ProductUnit? unit,
     DateTime? estimatedHarvestDate,
+    int? commercialReferenceId,
     Object? image,
   }) async {
     createCalls++;
