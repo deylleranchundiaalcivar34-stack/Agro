@@ -134,6 +134,29 @@ void main() {
     showMapTiles: false,
   );
   testWidgets(
+    'scroll guardado y expansión de zona no comparten clave al recrear perfil',
+    (tester) async {
+      final bucket = PageStorageBucket();
+      Widget app(bool visible) => MaterialApp(
+        home: PageStorage(
+          bucket: bucket,
+          child: visible ? profile() : const SizedBox(),
+        ),
+      );
+      await tester.pumpWidget(app(true));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, -260));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(app(false));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(app(true));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Ver zona en el mapa'), findsOneWidget);
+      expect(find.text('Mora pública'), findsOneWidget);
+    },
+  );
+  testWidgets(
     'actualización periódica de vacío no sustituye texto por skeleton',
     (tester) async {
       await tester.pumpWidget(MaterialApp(home: profile()));

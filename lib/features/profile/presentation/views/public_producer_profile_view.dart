@@ -382,6 +382,7 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
             ),
           ),
           ExpansionTile(
+            key: PageStorageKey('producer-zone-${widget.producerId}'),
             tilePadding: EdgeInsets.zero,
             leading: const Icon(Icons.map_outlined, color: AppColors.primary),
             title: const Text('Ver zona en el mapa'),
