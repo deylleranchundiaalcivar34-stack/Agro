@@ -60,3 +60,7 @@ app.*.map.json
 .widget_preview/
 
 # Configuracion local de Firebase para Android
+
+# Datos privados/grandes del entrenamiento; el modelo TFLite exportado puede versionarse.
+/ml/agro_vision/data/
+/agro_products_best.keras
