@@ -10,6 +10,7 @@ import '../../../../core/network/module_controls.dart';
 import '../../data/models/agricultural_product.dart';
 import '../../data/models/agricultural_type.dart';
 import '../../data/models/phase_proposal.dart';
+import '../../data/models/preorder_policy.dart';
 import '../../data/repositories/phase_repository.dart';
 import '../../../profile/data/models/profile_notification.dart';
 
@@ -37,6 +38,14 @@ class PhaseViewModel extends ChangeNotifier {
       _autoRecoveredProducts.contains(productId);
   bool busy(String id) => _working.contains(id);
   bool owns(String id) => _account == id;
+
+  Future<PreorderPolicy> preorderPolicy() async {
+    final account = _account;
+    if (account == null) throw StateError('Sesión no disponible');
+    final policy = await repository.preorderPolicy(account);
+    if (_account != account) throw StateError('Cambio de cuenta');
+    return policy;
+  }
 
   void setAccount(String? account) {
     if (account == _account) return;

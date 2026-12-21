@@ -460,11 +460,18 @@ void main() {
     }
 
     await selectPhase('Preventa');
-    final calendar = find.text('Fecha estimada de cosecha (opcional)');
+    tester.state<FormState>(find.byType(Form).first).validate();
+    await tester.pumpAndSettle();
+    expect(find.text('Selecciona la fecha estimada de disponibilidad.'), findsOneWidget);
+    final calendar = find.text('Fecha estimada de disponibilidad');
     await scrollTo(calendar);
     await tester.tap(calendar);
     await tester.pumpAndSettle();
     expect(find.byType(DatePickerDialog), findsOneWidget);
+    final picker = tester.widget<DatePickerDialog>(
+      find.byType(DatePickerDialog),
+    );
+    expect(picker.lastDate.difference(picker.firstDate).inDays, 15);
     Navigator.of(tester.element(find.byType(DatePickerDialog))).pop();
     await tester.pumpAndSettle();
     expect(calendar, findsOneWidget);
@@ -474,6 +481,7 @@ void main() {
         .add(const Duration(days: 2));
     Navigator.of(tester.element(find.byType(DatePickerDialog))).pop(date);
     await tester.pumpAndSettle();
+    expect(find.text('Selecciona la fecha estimada de disponibilidad.'), findsNothing);
     expect(find.textContaining('Cosecha estimada:'), findsOneWidget);
     await selectPhase('Venta directa');
     await selectPhase('Preventa');

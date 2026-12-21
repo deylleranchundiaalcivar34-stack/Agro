@@ -25,6 +25,7 @@ import 'product_inventory_viewmodel.dart';
 import 'product_inventory_history_viewmodel.dart';
 import 'direct_purchase_viewmodel.dart';
 import '../../data/repositories/products_repository.dart';
+import '../../data/models/preorder_policy.dart';
 import '../../data/services/product_storage_service.dart';
 import '../../data/services/product_service.dart';
 
@@ -49,6 +50,9 @@ class ProductsViewModel extends ChangeNotifier {
       _organicOffersRepositoryOverride ?? _productsRepository.organicOffers;
 
   bool get organicEnabled => _organicEnabled;
+
+  Future<PreorderPolicy> preorderPolicy() =>
+      _productsRepository.preorderPolicy();
 
   OrganicOfferDetailViewModel createOrganicDetailViewModel(
     AgriculturalProduct product, {
@@ -583,6 +587,7 @@ class ProductsViewModel extends ChangeNotifier {
     });
     if (!_disposed) notifyListeners();
   }
+
   bool get mySummariesLoading =>
       _myOwnerId == _productsRepository.currentUserId &&
       _myRevision == MarketplaceRevision.value &&

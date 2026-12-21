@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:async';
 
 import 'package:proyecto_agro/features/products/data/models/product_unit.dart';
+import 'package:proyecto_agro/features/products/data/models/phase_proposal.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -81,6 +82,9 @@ void main() {
       'test-key',
       httpClient: MockClient((request) async {
         requests.add(request);
+        if (request.url.path.endsWith('/agro_plazo_preventa')) {
+          return http.Response('15', 200, request: request);
+        }
         if (request.url.path.endsWith('/usuarios')) {
           return http.Response(
             jsonEncode({
@@ -172,6 +176,7 @@ void main() {
     await repository.createPreorderProduct(
       name: 'Tomates',
       description: '  Frescos, de caña  ',
+      estimatedHarvestDate: phaseToday(),
       unit: ProductUnit.kg,
       categoryId: 1,
       quantity: 10,
@@ -241,13 +246,21 @@ void main() {
       );
       await repository.createPreorderProduct(
         name: 'Tomates',
+        estimatedHarvestDate: phaseToday(),
         unit: ProductUnit.kg,
         categoryId: 1,
         quantity: 10,
         price: 2,
         image: XFile('test.jpg'),
       );
-      final inserts = requests.where((r) => r.method == 'POST').toList();
+      final inserts = requests
+          .where(
+            (r) =>
+                r.method == 'POST' &&
+                (r.url.path.endsWith('/productos') ||
+                    r.url.path.endsWith('/fotografias_producto')),
+          )
+          .toList();
       expect(inserts, hasLength(2));
       expect(jsonDecode(inserts.first.body)['id_fase_actual'], 0);
       expect(jsonDecode(inserts.last.body)['id_producto'], 'product-1');

@@ -5,6 +5,7 @@ import 'dart:async';
 import '../../../../core/services/agro_vision_service.dart';
 import '../../data/services/product_storage_service.dart';
 import '../../data/models/product_initial_phase.dart';
+import '../../data/models/preorder_policy.dart';
 
 import 'package:flutter/material.dart';
 
@@ -81,6 +82,17 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   AgroVisionService? _ownedVisionService;
   late final AgroVisionService _vision;
   DateTime? _harvest;
+  PreorderPolicy _preorderPolicy = const PreorderPolicy();
+
+  Future<void> _loadPreorderPolicy() async {
+    try {
+      final policy = await context.read<ProductsViewModel>().preorderPolicy();
+      if (mounted) setState(() => _preorderPolicy = policy);
+    } catch (_) {
+      // El formulario sigue disponible sin conexión; el servidor valida al guardar.
+    }
+  }
+
   bool get _dirty =>
       _name.text.isNotEmpty ||
       _description.text.isNotEmpty ||
@@ -96,6 +108,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   @override
   void initState() {
     super.initState();
+    unawaited(_loadPreorderPolicy());
     final vision =
         widget.visionService ??
         context.read<AgroVisionService?>() ??
@@ -229,15 +242,14 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     });
   }
 
-  /// Abre el selector de la fecha opcional sin guardar cambios todavia.
+  /// Selección civil en Ecuador, igual que la evaluación programada.
   Future<void> _pickDate() async {
-    final today = DateUtils.dateOnly(DateTime.now());
-    // La fecha de cosecha es opcional y se limita a los proximos cinco anos.
+    final today = phaseToday();
     final value = await showDatePicker(
       context: context,
       firstDate: today,
-      lastDate: DateTime(today.year + 5),
-      initialDate: _harvest != null && !_harvest!.isBefore(today)
+      lastDate: _preorderPolicy.lastDate(today),
+      initialDate: _preorderPolicy.validate(_harvest) == null
           ? _harvest!
           : today,
     );
@@ -607,16 +619,38 @@ class _ProductCreateViewState extends State<ProductCreateView> {
                     ),
                     const SizedBox(height: 8),
                     if (_initialPhase == ProductInitialPhase.preorder)
-                      OutlinedButton.icon(
-                        onPressed: vm.isSubmitting ? null : _pickDate,
-                        icon: const Icon(Icons.calendar_today_outlined),
-                        label: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            _harvest == null
-                                ? 'Fecha estimada de cosecha (opcional)'
-                                : 'Cosecha estimada: ${_date(_harvest!)}',
-                          ),
+                      FormField<DateTime>(
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: (_) => _preorderPolicy.validate(_harvest),
+                        builder: (field) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: vm.isSubmitting
+                                  ? null
+                                  : () async {
+                                      await _pickDate();
+                                      if (mounted) field.didChange(_harvest);
+                                    },
+                              icon: const Icon(Icons.calendar_today_outlined),
+                              label: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  _harvest == null
+                                      ? 'Fecha estimada de disponibilidad'
+                                      : 'Cosecha estimada: ${_date(_harvest!)}',
+                                ),
+                              ),
+                            ),
+                            Text(
+                              field.errorText ??
+                                  'Hasta ${_preorderPolicy.maxDays} días. Confirmarás la cosecha antes de pasar a Venta directa.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: field.hasError ? AppColors.error : null,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     const SizedBox(height: 16),

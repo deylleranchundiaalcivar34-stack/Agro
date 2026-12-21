@@ -1,6 +1,7 @@
 import '../../../profile/data/models/profile_notification.dart';
 import '../models/agricultural_type.dart';
 import '../models/phase_proposal.dart';
+import '../models/preorder_policy.dart';
 import '../services/phase_service.dart';
 
 typedef PhaseInbox = ({
@@ -13,6 +14,14 @@ typedef PhaseInbox = ({
 class PhaseRepository {
   PhaseRepository(this._service);
   final PhaseService _service;
+
+  Future<PreorderPolicy> preorderPolicy(String account) async {
+    final days = await _service.call(account, 'agro_plazo_preventa');
+    if (days is! int || days < 1 || days > 365) {
+      throw const FormatException('Plazo de Preventa inválido');
+    }
+    return PreorderPolicy(maxDays: days);
+  }
 
   Future<PhaseInbox> inbox(String account) async {
     final pending = <String, String>{};

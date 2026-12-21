@@ -125,16 +125,26 @@ class _PhaseProposalPanelState extends State<PhaseProposalPanel>
     });
   }
 
-  Future<DateTime?> _date(bool harvest) {
+  Future<DateTime?> _date(bool harvest) async {
     final today = phaseToday();
     final initial = harvest ? today : today.add(const Duration(days: 1));
+    final policy = !harvest && widget.product.isPresale
+        ? await phases.preorderPolicy()
+        : null;
+    if (!mounted) return null;
     return showDatePicker(
       context: context,
       initialDate: initial,
       currentDate: today,
       firstDate: harvest ? DateTime(1) : initial,
-      lastDate: harvest ? today : DateTime(9999, 12, 31),
-      helpText: harvest ? 'Fecha real de cosecha' : 'Volver a evaluar el lote',
+      lastDate: harvest
+          ? today
+          : policy?.lastDate(today) ?? DateTime(9999, 12, 31),
+      helpText: harvest
+          ? 'Fecha real de cosecha'
+          : widget.product.isPresale
+          ? 'Nueva disponibilidad estimada'
+          : 'Volver a evaluar el lote',
       builder: (context, child) => Localizations.override(
         context: context,
         locale: const Locale('es', 'EC'),
@@ -212,9 +222,14 @@ class _PhaseProposalPanelState extends State<PhaseProposalPanel>
       }
       await phases.decide(proposal, product, action, args);
       if (mounted) {
+        if (product.isPresale && action == PhaseAction.postpone) {
+          widget.reload();
+        }
         setState(
           () => finished = action == PhaseAction.reject
               ? 'Propuesta rechazada'
+              : product.isPresale
+              ? 'Disponibilidad reprogramada: ${formatPhaseDateEs(postponedDay!)}'
               : 'Propuesta pospuesta hasta ${formatPhaseDateEs(postponedDay!)}',
         );
       }
@@ -264,7 +279,9 @@ class _PhaseProposalPanelState extends State<PhaseProposalPanel>
                   const SizedBox(height: 6),
                   Text(proposal.reason),
                   if (proposal.harvest != null)
-                    Text('Cosecha real: ${formatPhaseDateTextEs(proposal.harvest!)}'),
+                    Text(
+                      'Cosecha real: ${formatPhaseDateTextEs(proposal.harvest!)}',
+                    ),
                   if (proposal.state != 'pendiente')
                     Text(
                       proposal.state == 'pospuesta' &&
@@ -302,7 +319,11 @@ class _PhaseProposalPanelState extends State<PhaseProposalPanel>
                           onPressed: blocked
                               ? null
                               : () => _act(proposal, PhaseAction.postpone),
-                          child: const Text('Posponer'),
+                          child: Text(
+                            widget.product.isPresale
+                                ? 'Reprogramar fecha'
+                                : 'Posponer',
+                          ),
                         ),
                         TextButton(
                           onPressed: blocked

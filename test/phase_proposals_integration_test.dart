@@ -18,6 +18,7 @@ import 'package:proyecto_agro/features/auth/data/repositories/profile_repository
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:proyecto_agro/features/products/data/models/agricultural_product.dart';
 import 'package:proyecto_agro/features/products/data/models/phase_proposal.dart';
+import 'package:proyecto_agro/features/products/data/models/preorder_policy.dart';
 import 'package:proyecto_agro/features/products/data/models/product_unit.dart';
 import 'package:proyecto_agro/features/products/data/repositories/phase_repository.dart';
 import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
@@ -149,6 +150,19 @@ class _SimulatedPhaseRepository extends PhaseRepository {
   Completer<void>? pendingSubmit;
   Object? nextDetailError;
   Object? nextSubmitError;
+
+  bool preorderPolicyUnavailable = false;
+
+  @override
+  Future<PreorderPolicy> preorderPolicy(String account) async {
+    if (preorderPolicyUnavailable) {
+      throw const PostgrestException(
+        message: 'RPC pendiente',
+        code: 'PGRST202',
+      );
+    }
+    return const PreorderPolicy(maxDays: 5);
+  }
 
   Map<String, String> pendingByProduct = {'prod-1': 'prop-1'};
   int unreadCount = 1;
@@ -924,6 +938,64 @@ void main() {
       expect(repo.submissions.last['action'], 'posponer');
       expect(repo.submissions.last['p_proxima_fecha'], isNotNull);
     });
+
+    for (final unavailable in [false, true]) {
+      testWidgets(
+        'reprogramar Preventa respeta plazo y migración disponible: $unavailable',
+        (tester) async {
+          final repo = _SimulatedPhaseRepository()
+            ..preorderPolicyUnavailable = unavailable;
+          final vm = PhaseViewModel(repo, proposalsEnabled: true)
+            ..setAccount('owner-1');
+          addTearDown(vm.dispose);
+          var reloads = 0;
+          await tester.pumpWidget(
+            ChangeNotifierProvider.value(
+              value: vm,
+              child: MaterialApp(
+                home: Scaffold(
+                  body: SingleChildScrollView(
+                    child: PhaseProposalPanel(
+                      product: _product(),
+                      proposalId: 'prop-1',
+                      reload: () => reloads++,
+                      onChanged: (_) {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Reprogramar fecha'));
+          await tester.pumpAndSettle();
+          if (unavailable) {
+            expect(find.byType(DatePickerDialog), findsNothing);
+            expect(repo.submissions, isEmpty);
+            expect(reloads, 0);
+          } else {
+            final picker = tester.widget<DatePickerDialog>(
+              find.byType(DatePickerDialog),
+            );
+            expect(picker.lastDate.difference(phaseToday()).inDays, 5);
+            expect(picker.firstDate, phaseToday().add(const Duration(days: 1)));
+            Navigator.of(tester.element(find.byType(DatePickerDialog)))
+                .pop(picker.firstDate);
+            await tester.pumpAndSettle();
+            expect(
+              repo.submissions.single['p_proxima_fecha'],
+              phaseDate(picker.firstDate),
+            );
+            expect(repo.submissions.single['action'], 'posponer');
+            expect(reloads, 1);
+            expect(
+              find.textContaining('Disponibilidad reprogramada:'),
+              findsOneWidget,
+            );
+          }
+        },
+      );
+    }
 
     test('AppRouter configura deep-link /products/:id?propuesta=<id> sin romper redirección de rol', () {
       expect(

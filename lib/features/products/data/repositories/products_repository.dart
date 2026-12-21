@@ -6,6 +6,7 @@ import '../../../../core/network/marketplace_revision.dart';
 // Acceso a datos del catalogo y coordinacion del alta de preventas con fotografia.
 
 import '../models/product_initial_phase.dart';
+import '../models/preorder_policy.dart';
 import '../models/product_inventory.dart';
 import '../models/product_inventory_history.dart';
 import '../services/product_inventory_service.dart';
@@ -818,6 +819,23 @@ class ProductsRepository {
     }
   }
 
+  /// Consulta únicamente el plazo comercial autorizado para Preventa.
+  Future<PreorderPolicy> preorderPolicy() async {
+    try {
+      final days = await _supabaseService.client
+          .rpc('agro_plazo_preventa')
+          .timeout(const Duration(seconds: 18));
+      if (days is! int || days < 1 || days > 365) {
+        throw const FormatException('Plazo de Preventa inválido');
+      }
+      return PreorderPolicy(maxDays: days);
+    } on PostgrestException catch (e) {
+      // Compatibilidad mientras la migración local aún no está desplegada.
+      if (!const {'PGRST202', '42883'}.contains(e.code)) rethrow;
+      return const PreorderPolicy();
+    }
+  }
+
   /// Valida, resuelve la fase inicial, sube la imagen y registra producto y URL en ese orden.
   Future<String> createPreorderProduct({
     ProductInitialPhase initialPhase = ProductInitialPhase.preorder,
@@ -858,6 +876,16 @@ class ProductsRepository {
       unit: unit,
     );
     if (quantityError != null) throw ProductPublicationException(quantityError);
+    if (initialPhase == ProductInitialPhase.preorder) {
+      if (estimatedHarvestDate == null) {
+        throw const ProductPublicationException(
+          'Selecciona la fecha estimada de disponibilidad.',
+        );
+      }
+      final policy = await preorderPolicy();
+      final error = policy.validate(estimatedHarvestDate);
+      if (error != null) throw ProductPublicationException(error);
+    }
 
     // Identificar la fase inicial por nombre.
     final phase = await _supabaseService.client
