@@ -15,6 +15,7 @@ import '../../../../core/widgets/agro_ui.dart';
 import '../../data/models/profile_notification.dart';
 import '../viewmodels/profile_notifications_viewmodel.dart';
 import '../../../products/presentation/viewmodels/phase_viewmodel.dart';
+import '../../../products/data/models/product_result_filter.dart';
 import '../widgets/profile_subpage.dart';
 
 /// Presenta las notificaciones de la cuenta.
@@ -211,6 +212,13 @@ class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
         if (context.mounted && route != null) context.go(route);
         return;
       }
+      if (item.referenceType == 'revision_comercial') {
+        final id = item.referenceId;
+        if (id != null && ProductResultFilter.validId(id)) {
+          await context.pushOnce('${AppRoutes.products}/$id');
+        }
+        return;
+      }
       if (!unifiedChatEnabled) {
         switch (item.referenceType) {
           case 'solicitud_contacto':
@@ -302,6 +310,7 @@ class _NotificationRow extends StatelessWidget {
     final date = notification.createdAt?.toLocal();
     final icon = switch (notification.referenceType) {
       'propuesta_fase' => Icons.eco_outlined,
+      'revision_comercial' => Icons.event_outlined,
       'chat' => Icons.chat_bubble_outline_rounded,
       'visita_comercial' => Icons.event_available_outlined,
       'purchase' => Icons.inventory_2_outlined,

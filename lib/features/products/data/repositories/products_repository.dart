@@ -9,6 +9,7 @@ import '../models/product_initial_phase.dart';
 import '../models/product_phase.dart';
 import '../models/preorder_policy.dart';
 import '../models/commercial_period_preview.dart';
+import '../models/commercial_guidance.dart';
 import '../models/product_inventory.dart';
 import '../models/product_inventory_history.dart';
 import '../services/product_inventory_service.dart';
@@ -827,6 +828,30 @@ class ProductsRepository {
         'No se pudo confirmar la descripción. Revisa la publicación.',
       );
     }
+  }
+
+  Future<CommercialGuidance?> commercialGuidance(String productId) async {
+    final owner = _requireUserId();
+    try {
+      final data = await _supabaseService.client.rpc('agro_contexto_revision_comercial',
+        params: {'p_producto': productId}).timeout(const Duration(seconds: 18));
+      if (_requireUserId() != owner) throw StateError('Cambio de cuenta');
+      return CommercialGuidance.fromJson(Map<String, dynamic>.from(data as Map));
+    } on PostgrestException catch (e) {
+      if (!const {'PGRST202', '42883', '55000'}.contains(e.code)) rethrow;
+      return null;
+    }
+  }
+
+  Future<CommercialGuidance> requestCommercialGuidance(String productId) async {
+    final owner = _requireUserId();
+    final response = await _supabaseService.client.functions.invoke('agro-assistant',
+      body: {'operation': 'commercial_guidance', 'role': 'producer', 'productId': productId})
+      .timeout(const Duration(seconds: 35));
+    if (_requireUserId() != owner) throw StateError('Cambio de cuenta');
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return CommercialGuidance.fromJson(Map<String, dynamic>.from(data['context'] as Map),
+      recommendations: data['recommendations'] as List);
   }
 
   /// Consulta el calendario comercial para una nueva publicación.

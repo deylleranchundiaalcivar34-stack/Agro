@@ -66,6 +66,7 @@ void main() {
   late AuthViewModel auth;
   late ProductsViewModel vm;
   var calls = 0;
+  var guidanceCalls = 0;
   var emptyRows = false;
   var transitions = 0;
   var phaseEnabled = true;
@@ -86,6 +87,7 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
     emptyRows = false;
     calls = 0;
+    guidanceCalls = 0;
     transitions = 0;
     phaseEnabled = true;
     pendingCatalogue = null;
@@ -123,6 +125,10 @@ void main() {
       'fake',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient((r) async {
+        if (r.url.path.endsWith('/agro_contexto_revision_comercial')) {
+          guidanceCalls++;
+          return http.Response('{"code":"PGRST202","message":"RPC ausente"}',404,request:r);
+        }
         calls++;
         if (r.url.path.endsWith('/productos') &&
             !(r.url.queryParameters['id_productor'] ?? '').startsWith('eq.')) {
@@ -750,6 +756,7 @@ void main() {
         await tester.drag(scroll, const Offset(0, 500));
         await tester.pumpAndSettle();
         expect(calls, before);
+        expect(guidanceCalls, lessThanOrEqualTo(1));
         expect(tester.takeException(), isNull);
       },
     );

@@ -27,6 +27,7 @@ import 'direct_purchase_viewmodel.dart';
 import '../../data/repositories/products_repository.dart';
 import '../../data/models/preorder_policy.dart';
 import '../../data/models/commercial_period_preview.dart';
+import '../../data/models/commercial_guidance.dart';
 import '../../data/services/product_storage_service.dart';
 import '../../data/services/product_service.dart';
 
@@ -54,6 +55,11 @@ class ProductsViewModel extends ChangeNotifier {
 
   Future<PreorderPolicy> preorderPolicy() =>
       _productsRepository.preorderPolicy();
+
+  Future<CommercialGuidance?> commercialGuidance(String productId) =>
+      _productsRepository.commercialGuidance(productId);
+  Future<CommercialGuidance> requestCommercialGuidance(String productId) =>
+      _productsRepository.requestCommercialGuidance(productId);
 
   Future<CommercialPeriodPreview?> previewCommercialPeriod(
     int categoryId, {

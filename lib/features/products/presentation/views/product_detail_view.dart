@@ -45,6 +45,7 @@ import 'product_inventory_view.dart';
 import '../widgets/direct_purchase_entry.dart';
 import '../viewmodels/products_viewmodel.dart';
 import '../widgets/product_status_badge.dart';
+import '../widgets/commercial_guidance_panel.dart';
 import '../viewmodels/product_inventory_viewmodel.dart';
 
 /// Carga una publicacion por ID y actualiza su lectura al regresar de la edicion.
@@ -511,6 +512,10 @@ class _DetailState extends State<_Detail> {
                       ),
                     ],
                     // El inventario conserva su saldo y operaciones.
+                    if (canManage && !readOnly) ...[
+                      const SizedBox(height: 12),
+                      CommercialGuidancePanel(product: product),
+                    ],
                     if (canManage) ...[
                       const SizedBox(height: 16),
                       if (inventory != null)
