@@ -4,25 +4,36 @@ Guía operativa para retomar el proyecto sin pérdida de contexto ni duplicació
 
 ---
 
-## 1. Cierre local de FASE-07 y ORG-07 (20 de diciembre de 2026)
+## 1. Estado vigente · Cierre formal de ORG-07.4 y ORG-07.5.1–2 (`21 de diciembre de 2026`)
 
-- **FASE-07 cerrada en cliente y servidor local:**
-  - Terminología actualizada a `Tipo agrícola principal` y `Definir como tipo principal` (corrigiendo también desbordamiento visual en tarjetas estrechas de `AdminAgriculturalTypesView`), conservando vínculo fijo en variedades (`Desactivar`/`Reactivar`).
-  - Migración 70 (`20261221000001_fase076_fecha_cosecha_publica.sql`) con RPC `agro_consultar_fecha_cosecha_publica(uuid)` acotada a fases comerciales publicadas y autenticados; tarjeta `Cosecha real confirmada` diferenciada para comprador en `ProductDetailView`.
-- **ORG-07.2 y ORG-07.3 implementados y validados localmente (Opción A):**
-  - Migración 71 (`20261221000002_org07_entregas_organicas.sql`) con control `private.org07_control` (`habilitada = false`), `private.org07_entregas`, `private.org07_eventos`, `public.org07_actualizaciones` en `supabase_realtime`, actualización única de `private.org03_saldo` (sin tocar `movimientos_inventario`, `productos.cantidad_disponible`, `negociaciones`, `pedidos` ni `reservas`), y RPCs `agro_organico_entrega_operar` + `agro_listar_entregas_organicas`.
-  - Flutter: bandera `AGRO_ORGANIC_DELIVERIES_ENABLED=false` por defecto, `ModuleControls.organicDeliveriesDisabled` (`ORG07_DESHABILITADA`), listener Realtime condicionado en `ChatRealtime`, modelo/servicio/repositorio idempotente con diario UUID (`OrganicDelivery*`) y widget `OrganicDeliverySection` aislado dentro de `ConversationRequestCard` únicamente para consultas orgánicas aceptadas.
-- **Validaciones ejecutadas tras la edición final:**
-  - `flutter analyze --no-pub`: **0 incidencias**.
-  - `flutter test --no-pub --no-test-assets`: **592 aprobadas, 2 omitidas preexistentes, 0 fallidas**.
-  - PG17 local (`ejecutar_validacion_pg17_local.ps1`): `pruebas_fase076_org07_local.cjs` (**5/5**), `pruebas_org07_despliegue_local.cjs` (**5/5**), `pruebas_organico06_04_controles_69_local.cjs` (**6/6**), `pruebas_organico06_03_despliegue_local.cjs` (**7/7**).
-- **APK piloto compilado (`ORG07` apagado en app hasta desplegar SQL):**
-  - `build/app/outputs/flutter-apk/app-debug.apk` (`202,568,367` bytes, `SHA-256: EE14D93116635EC02E2E0467AA3A141AC019DE147426BADE71BE354D3A955575`).
-- **Procedimiento siguiente (despliegue y pruebas reales mañana):**
-  - Seguir [org07_despliegue_y_matriz_android.md](file:///c:/Users/saqui/Desktop/Proyecto_agro+/Agro/agents/org07_despliegue_y_matriz_android.md) usando `org07_01_inspeccion_previa.sql` → migraciones `70` y `71` → `org07_02_registrar_70_71.sql` (`h71 = 333cf66f3a1a35fae4f53e1505163e41`) → `org07_03_postcheck_pasivo.sql` → activación exclusiva `org07_04_activar.sql` + `org07_05_verificar_activo.sql` → compilar APK con `AGRO_ORGANIC_DELIVERIES_ENABLED=true` → ejecutar matriz `M1–M8`.
-  - Mantener documentada la excepción sin `pg_dump` en Supabase Free (pausa segura inmediata con `org07_06_pausar.sql`).
+- **Producción Supabase verificada y activa (`71` migraciones):**
+  - Inspección previa: **`OK_PREVIA_ORG07`** (`4/4`).
+  - Migraciones `70` ([20261221000001_fase076_fecha_cosecha_publica.sql](file:///c:/Users/saqui/Desktop/Proyecto_agro+/Agro/supabase/migrations/20261221000001_fase076_fecha_cosecha_publica.sql)) y `71` ([20261221000002_org07_entregas_organicas.sql](file:///c:/Users/saqui/Desktop/Proyecto_agro+/Agro/supabase/migrations/20261221000002_org07_entregas_organicas.sql)) instaladas y registradas (`71` migraciones totales, última `20261221000002`, huella MD5 **`333cf66f3a1a35fae4f53e1505163e41`**).
+  - Verificación pasiva (`ORG-07.4`): **`OK_PASIVA_71`** (`4/4`).
+  - Activación exclusiva de `ORG07` (`ORG-07.5.1`): **`21/12/2026 03:20:01.546769 UTC`** (`20/12/2026 22:20:01 Ecuador`).
+  - Verificación posterior (`ORG-07.5.2`): **`OK_ACTIVA_ORG07`** (`4/4`, `0` alertas), **`FASE073=true`**, **`ORG03=true`**, **`ORG07=true`**, `1` evento de auditoría de activación (`org07_control`), `0` entregas orgánicas iniciales, controles comerciales activos (`inventario`, `ventas_externas`, `confirmar_pedidos`) y trabajos Cron intactos.
+  - Se mantiene documentada la excepción operativa sin respaldo `pg_dump` en Supabase Free (controles reversibles en servidor activos; pausa inmediata mediante `org07_06_pausar.sql`).
+- **Repositorio respaldado (`feature/products-crud`):**
+  - `HEAD` respaldado en `origin/feature/products-crud`: `12df3034df13399b9346329c56c4dac1709579b5` (commits `4a4f285`, `2d6f7e3`, `b7e6138`, `12df303`).
+  - Validaciones locales vigentes sobre el código actual: `flutter analyze --no-pub` = `0` incidencias; `flutter test --no-pub --no-test-assets` = **`592` aprobadas, `2` omitidas preexistentes, `0` fallidas**; PG17 local aprobado (`pruebas_fase076_org07_local.cjs` `5/5`, `pruebas_org07_despliegue_local.cjs` `5/5`, `pruebas_organico06_04_controles_69_local.cjs` `6/6`, `pruebas_organico06_03_despliegue_local.cjs` `7/7`).
+- **Siguientes pasos preparados (`ORG-07.5.3` y `ORG-07.5.4`):**
+  - **Dispositivo Android al corte:** verificación con `flutter devices` y `adb devices -l` confirmó **`0` dispositivos Android conectados** (solo `windows`, `chrome` y `edge`). El APK previo (`EE14D931...`) tiene `AGRO_ORGANIC_DELIVERIES_ENABLED=false` y no habilita `ORG07` en UI.
+  - **`ORG-07.5.3`:** conectar y autorizar el teléfono Android por USB, verificar `flutter devices` / `adb devices -l`, y ejecutar `flutter run` (o recompilar APK) con las **7 banderas habilitadas** según [org07_despliegue_y_matriz_android.md](file:///c:/Users/saqui/Desktop/Proyecto_agro+/Agro/agents/org07_despliegue_y_matriz_android.md).
+  - **`ORG-07.5.4`:** ejecutar sobre lotes de ensayo la matriz conjunta `M1–M8` y las comprobaciones secundarias pendientes de `FASE-07` (`P9`–`P12`), todas actualmente en estado **`Pendiente`**.
 
-**20 de diciembre de 2026.** Invariantes intactas (`FASE073 = true`, `ORG03 = false`, controles comerciales activos y **excepción vigente sin `pg_dump` recuperable** en Supabase Free):
+---
+
+## Antecedente histórico · Cierre local previo al despliegue (`20 de diciembre de 2026`)
+
+- **FASE-07 cerrada en cliente y servidor local:** terminología `"Tipo agrícola principal"` / `"Definir como tipo principal"`, ajuste responsivo sin desbordamiento, vínculo fijo en variedades, RPC `agro_consultar_fecha_cosecha_publica(uuid)` y tarjeta `Cosecha real confirmada`.
+- **ORG-07.2 y ORG-07.3 implementados (Opción A):** `private.org07_entregas`, `private.org07_eventos`, `public.org07_actualizaciones`, `OrganicDelivery*` y `OrganicDeliverySection`.
+- **APK piloto pre-despliegue (`AGRO_ORGANIC_DELIVERIES_ENABLED=false`):** `build/app/outputs/flutter-apk/app-debug.apk` (`202,568,367` bytes, `SHA-256: EE14D93116635EC02E2E0467AA3A141AC019DE147426BADE71BE354D3A955575`).
+
+---
+
+## Antecedente histórico · Registro FASE-07.6 previo (`20 de diciembre de 2026`)
+
+*(Nota histórica anterior al despliegue `70–71` y al cierre funcional local: reflejaba `ORG03 = false` y la mejora de fecha real al comprador como pendiente de aprobar; ambos puntos ya fueron completados e implementados en la etapa posterior).*
 - **`P1`–`P8` cerradas y verificadas** (`P7`–`P8` confirmadas también en Supabase).
 - **Flujo principal de `P9`–`P12` aprobado en Android sobre lote `Papa` (`871968d4-ce9b-4249-aef6-1e882f5b7acd`):** recuperación inmediata `Preventa → Venta directa`, aceptación (`4 kg`, `$1/kg`), apertura única `+4 kg`, clasificación y cosecha real conservadas, inicio de contador `Venta directa`, venta externa `1 kg × $1`, comprador ve `3 kg`, consulta comercial aceptada, negociación `1 kg × $1`, pedido confirmado y saldo `2 kg`.
 - **Resultado remoto confirmado por la responsable.** [Verificador](fase076_verificacion_cierre_principal.sql) con `00_RESUMEN_GLOBAL = OK_VERIFICADO` y todas las condiciones verdaderas. Papa en Venta directa, propuesta única aceptada, cosecha real 20/12/2026, apertura 4 kg, venta externa 1 kg, reserva activa 1 kg y saldo 2 kg. Pedido confirmado y restricciones correctas. Cebada y regla histórica intactas. Cron activo con cero fallos consecutivos.
@@ -61,7 +72,21 @@ El responsable confirmó que Antigravity corrigió el auxiliar de PG 17, que **D
 
 ---
 
-## 2. Secuencia autorizable siguiente (no ejecutar sin permiso explícito)
+## 2. Reglas operativas vigentes (a partir de ORG-07.5.2 cerrado)
+
+1. **No repetir implementaciones ni despliegues completados:** `71` migraciones instaladas y verificadas (`FASE073=true`, `ORG03=true`, `ORG07=true`, comercio y Cron activos).
+2. **Excepción de respaldo:** se mantiene documentada la ausencia de `pg_dump` recuperable (Supabase Free); cualquier contención de emergencia sobre `ORG07` debe hacerse exclusivamente mediante [org07_06_pausar.sql](file:///c:/Users/saqui/Desktop/Proyecto_agro+/Agro/agents/org07_06_pausar.sql) sin alterar `FASE073`, `ORG03` ni comercio.
+3. **Secuencia siguiente autorizada (`ORG-07.5.3` y `ORG-07.5.4`):** conectar dispositivo Android, verificar `flutter devices` / `adb devices -l`, ejecutar con las **7 banderas habilitadas** y completar la matriz `M1–M8` + secundarias `P9–P12` exclusivamente sobre lotes de ensayo autorizados (sin alterar Cebada, Maíz, Uvas Patateñas ni `id_regla = 1`).
+4. **Reglas de oro para el agente:**
+   - No instalar nuevas migraciones, no modificar controles de producción ni tocar productos reales.
+   - No marcar pruebas físicas como aprobadas sin evidencia observada.
+   - No leer `.env`, no cambiar de rama y no realizar `commit`/`push` sin autorización expresa.
+
+---
+
+### Antecedente histórico · Secuencia previa anterior a ORG-06.5 / ORG-07
+
+*(Se conservan líneas abajo únicamente como referencia histórica; los hitos `ORG-06.2..06.5`, `FASE-07` cierre, `ORG-07.2..07.5.2` ya fueron ejecutados y cerrados).*
 
 1. **ORG-06.2.** Pendientes los resultados de la lectura, revisión de la versión 68, pruebas de aislamiento y Bloque A. Mantener FASE073 y los tres controles comerciales activos.
 2. Revisar el riesgo vigente sin pg_dump recuperable y coordinar con el equipo antes de autorizar cambios.
