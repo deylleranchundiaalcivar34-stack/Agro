@@ -152,6 +152,9 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
     );
   }
 
+  bool _copyForVisit(ProducerJourney journey) =>
+      journey.status != 'borrador' || journey.calculation != null;
+
   Future<void> incorporate(VisitRequest r) async {
     if (model.busy || model.loading) return;
     final owner = model.repository.account;
@@ -193,7 +196,7 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
                   contentPadding: EdgeInsets.zero,
                   title: Text(j.title),
                   subtitle: Text(
-                    '${j.status == 'borrador' ? 'Añadir al borrador' : 'Crear copia y añadir visita'} · ${j.stops.length}/12 paradas',
+                    '${_copyForVisit(j) ? 'Crear copia y añadir visita' : 'Añadir al borrador'} · ${j.stops.length}/12 paradas',
                   ),
                   trailing: const Icon(Icons.chevron_right),
                 ),
@@ -204,14 +207,13 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
     });
     if (!loaded || selected == null || !mounted) return;
     final source = selected!;
-    final targetId = source.status == 'borrador'
-        ? source.id
-        : const Uuid().v4();
+    final copy = _copyForVisit(source);
+    final targetId = copy ? const Uuid().v4() : source.id;
     final ok = await model.run(() async {
       if (owner == null || model.repository.account != owner) {
         throw StateError('La sesión cambió. Vuelve a abrir las solicitudes.');
       }
-      if (source.status != 'borrador') {
+      if (copy) {
         await repository.saveDraft(
           JourneyDraft(
             id: targetId,

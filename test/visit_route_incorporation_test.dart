@@ -18,10 +18,22 @@ class _Journeys extends ProducerJourneysRepository {
         ProducerJourney(
           id: 'original',
           title: 'Prueba',
-          status: status,
+          status: status == 'calculado' ? 'borrador' : status,
+          calculation: status == 'calculado'
+              ? JourneyCalculation(
+                  route: const RoutePreview(
+                    points: [LatLng(-1.6, -78.6), LatLng(-1.7, -78.7)],
+                    distanceMeters: 1000,
+                    durationSeconds: 120,
+                  ),
+                  legs: const [JourneyLeg(1000, 120)],
+                  waypoints: const [LatLng(-1.6, -78.6), LatLng(-1.7, -78.7)],
+                )
+              : null,
           departure: DateTime(2030),
           stops: const [
             JourneyStop(name: 'Origen', point: LatLng(-1.6, -78.6)),
+            JourneyStop(name: 'Parada', point: LatLng(-1.7, -78.7)),
           ],
         ),
       ];
@@ -91,7 +103,11 @@ class _Routes extends JourneyRouteRepository {
         distanceMeters: 1000,
         durationSeconds: 120,
       ),
-      legs: const [JourneyLeg(1000, 120)],
+      legs: List.generate(
+        points.length - 1,
+        (_) =>
+            JourneyLeg(1000 / (points.length - 1), 120 / (points.length - 1)),
+      ),
       waypoints: points,
     );
   }
@@ -128,7 +144,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
-  for (final status in ['borrador', 'guardado']) {
+  for (final status in ['borrador', 'guardado', 'calculado']) {
     testWidgets(
       'incorporación desde $status abre mapa sin modificar la ruta guardada',
       (tester) async {
@@ -169,12 +185,15 @@ void main() {
           repo.records.single.id,
         );
         expect(planner.draft!.stops.last.visitMinutes, 15);
-        if (status == 'guardado') {
+        if (status != 'borrador') {
           expect(repo.target, isNot('original'));
           expect(journeys.saved!.departure, isNull);
           expect(journeys.saved!.calculation, isNull);
-          expect(journeys.rows.first.stops.length, 1);
-          expect(journeys.rows.first.status, 'guardado');
+          expect(journeys.rows.first.stops.length, 2);
+          expect(
+            journeys.rows.first.status,
+            status == 'calculado' ? 'borrador' : status,
+          );
         } else {
           expect(repo.target, 'original');
           expect(journeys.saved, isNull);
