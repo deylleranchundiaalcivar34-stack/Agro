@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 // Pantalla de alta: recoge datos y fotografia, valida y solicita publicar una preventa.
 
 import 'dart:async';
@@ -174,7 +175,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     final products = context.read<ProductsViewModel>();
     final name = _name.text.trim();
     if (name.length < 3) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text('Escribe primero el nombre del producto.'),
         ),
@@ -184,7 +185,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     await products.loadCategories();
     if (!mounted) return;
     if (products.categories.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'No hay categorías disponibles en este dispositivo. Conserva tus datos y conecta a internet para cargar el catálogo.',
@@ -299,8 +300,9 @@ class _ProductCreateViewState extends State<ProductCreateView> {
 
   void _finishCreation() {
     context.read<UsageAnalytics?>()?.record(UsageEvent.publicationCreated);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+    ScaffoldMessenger.of(context).showAgroSnackBar(
+      AgroSnackBar(
+        kind: AgroFeedbackKind.success,
         content: Text(
           context.read<ProductsViewModel>().publicationWarning ??
               'Tu lote quedo publicado en ${_initialPhase.label}.',
@@ -323,7 +325,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       return;
     }
     if (_recognition.hasPhoto && _recognition.rejected) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'La foto fue rechazada. Cámbiala o elimínala para continuar.',
@@ -344,7 +346,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     if (!mounted) return;
     setState(() => _checkingConnection = false);
     if (!online) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'Sin conexión. Conservamos tus datos; vuelve a intentar publicar cuando tengas internet.',
@@ -375,7 +377,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         );
       }
       if (_category == null || !_identityLocked) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           const SnackBar(
             content: Text(
               'Selecciona un producto del catálogo o confirma el registro manual.',
@@ -407,8 +409,9 @@ class _ProductCreateViewState extends State<ProductCreateView> {
         _finishCreation();
       }
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(vm.errorMessage ?? 'No se pudo publicar.')),
+      ScaffoldMessenger.of(context).showAgroSnackBar(
+        AgroSnackBar(kind: AgroFeedbackKind.error,
+          content: Text(vm.errorMessage ?? 'No se pudo publicar.')),
       );
     }
   }

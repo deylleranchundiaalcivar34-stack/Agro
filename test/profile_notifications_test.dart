@@ -60,6 +60,36 @@ void main() {
     await repository.close();
   });
 
+  testWidgets('una repetición de Realtime no duplica filas ni contador', (
+    tester,
+  ) async {
+    inbox.setAccount('one');
+    repository.channel('one').add([_item('mismo'), _item('mismo')]);
+    await tester.pump();
+    expect(inbox.notifications.length, 1);
+    expect(inbox.unreadCount, 1);
+  });
+
+  testWidgets(
+    'la propuesta histórica sigue visible si no existe bandeja privada',
+    (tester) async {
+      inbox.setAccount('one');
+      repository.channel('one').add([
+        const ProfileNotification(
+          id: 'fase',
+          title: 'Revisar cosecha',
+          message: 'Confirma la cosecha',
+          isRead: false,
+          referenceType: 'propuesta_fase',
+          referenceId: 'producto',
+        ),
+      ]);
+      await tester.pump();
+      expect(inbox.notifications.single.id, 'fase');
+      expect(inbox.unreadCount, 1);
+    },
+  );
+
   test('marcar todas sincroniza el contador y conserva las leídas', () async {
     inbox.setAccount('one');
     repository.channel('one').add([

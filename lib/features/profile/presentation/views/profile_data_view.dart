@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -269,7 +270,7 @@ class _ProfileDataViewState extends State<_ProfileDataForm> {
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showAgroSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

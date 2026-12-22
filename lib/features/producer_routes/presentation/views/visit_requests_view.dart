@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../widgets/journey_calculation_summary.dart';
 import '../../../../core/router/navigation.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -84,9 +85,10 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
       time = await pickVisitTime(context, r.time);
       if (time == null || !mounted) return;
       if (!time.isAfter(DateTime.now())) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
+          AgroSnackBar(
+            kind: AgroFeedbackKind.warning,
+            content: const Text(
               'Elige una fecha y hora futuras para proponer la visita.',
             ),
           ),
@@ -128,8 +130,9 @@ class _VisitRequestsViewState extends State<VisitRequestsView>
       () => model.repository.respond(r, action, time: time),
     );
     if (!ok || !mounted || action != 'aceptar') return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+    ScaffoldMessenger.of(context).showAgroSnackBar(
+      AgroSnackBar(
+        kind: AgroFeedbackKind.success,
         content: const Text(
           'Visita aceptada. Falta incorporarla a un recorrido.',
         ),

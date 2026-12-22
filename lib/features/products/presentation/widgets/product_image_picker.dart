@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 // Seleccion y vista previa local de fotografias; la subida se realiza al guardar el formulario.
 
 import 'package:flutter/material.dart';
@@ -109,7 +110,7 @@ class _ProductImagePickerState extends State<ProductImagePicker>
       if (!mounted) return;
       setState(() => _selectionError = error.message);
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
+          .showAgroSnackBar(SnackBar(content: Text(error.message)));
     } catch (_) {
       if (!mounted) return;
       setState(
@@ -117,7 +118,7 @@ class _ProductImagePickerState extends State<ProductImagePicker>
             'No se pudo seleccionar la fotografia. Intenta nuevamente.',
       );
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'No se pudo abrir la imagen. Intenta nuevamente o elige otra foto.',

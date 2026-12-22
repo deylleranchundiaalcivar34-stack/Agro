@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -60,7 +61,7 @@ class FavoriteToggleButton extends StatelessWidget {
       await context.read<FavoritesViewModel>().toggle(product);
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text('No se pudo actualizar Favoritos. Intenta de nuevo.'),
         ),

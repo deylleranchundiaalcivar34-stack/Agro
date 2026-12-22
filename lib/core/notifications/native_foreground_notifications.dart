@@ -18,9 +18,13 @@ abstract final class NativeForegroundNotifications {
   static Future<void> show(RemoteMessage message) async {
     await _channel.invokeMethod('show', {
       'id': message.data['event_id'] ?? message.messageId,
-      'title': message.notification?.title ?? 'Novedad en AGRO+',
-      'body': message.notification?.body ?? 'Tienes una nueva notificación.',
+      'title': 'Novedad en AGRO+',
+      'body': 'Abre AGRO+ para consultar tus notificaciones.',
       'data': message.data,
     });
+  }
+
+  static Future<void> clear() async {
+    await _channel.invokeMethod<void>('clear');
   }
 }

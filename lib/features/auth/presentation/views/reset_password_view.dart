@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -40,7 +41,7 @@ class _ResetPasswordViewState extends State<ResetPasswordView> {
     if (!mounted) return;
 
     if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text('¡Contrasena actualizada con exito! Inicia sesion.'),
           behavior: SnackBarBehavior.floating,
@@ -49,7 +50,7 @@ class _ResetPasswordViewState extends State<ResetPasswordView> {
       );
       context.go(AppRoutes.login);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         SnackBar(
           content: Text(auth.errorMessage ?? 'Error al actualizar contrasena.'),
           behavior: SnackBarBehavior.floating,

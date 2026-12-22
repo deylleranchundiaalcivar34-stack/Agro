@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../widgets/journey_inline_weather.dart';
 import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
@@ -315,7 +316,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           const SnackBar(
             content: Text(
               'No se pudieron cargar tus puntos. Intenta de nuevo.',
@@ -396,7 +397,7 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
     if (_locationIssue case final issue?) {
       showJourneyLocationNotice(context, issue);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'No se pudo obtener tu posición. Puedes seleccionar en el mapa.',

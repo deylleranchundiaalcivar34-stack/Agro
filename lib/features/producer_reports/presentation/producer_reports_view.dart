@@ -1,3 +1,5 @@
+import '../../../core/widgets/agro_feedback.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -77,27 +79,37 @@ class _ProducerReportsViewState extends State<ProducerReportsView> {
         _format,
         bytes,
       );
-      if (mounted && result) _notice('Reporte guardado.');
+      if (mounted && result)
+        _notice('Reporte guardado.', kind: AgroFeedbackKind.success);
     } on MissingPluginException {
       if (mounted) {
         _notice('La exportación de archivos está disponible en Android.');
       }
     } on PlatformException {
       if (mounted) {
-        _notice('No se pudo guardar el reporte. Intenta nuevamente.');
+        _notice(
+          'No se pudo guardar el reporte. Intenta nuevamente.',
+          kind: AgroFeedbackKind.error,
+        );
       }
     } catch (_) {
       if (mounted) {
-        _notice('La sesión cambió o el reporte ya no está disponible.');
+        _notice(
+          'La sesión cambió o el reporte ya no está disponible.',
+          kind: AgroFeedbackKind.warning,
+        );
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
   }
 
-  void _notice(String message) =>
+  void _notice(
+    String message, {
+    AgroFeedbackKind kind = AgroFeedbackKind.information,
+  }) =>
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showAgroSnackBar(AgroSnackBar(content: Text(message), kind: kind));
 
   @override
   Widget build(BuildContext context) {
@@ -260,6 +272,11 @@ class _ProducerReportsViewState extends State<ProducerReportsView> {
       ),
     ],
     if (_section == 1) ...[
+      if (data.metric('agotados') + data.metric('bajos') > 0)
+        AgroAlert(
+          'Revisa ${data.metric('agotados')} productos con saldo agotado y ${data.metric('bajos')} con stock bajo. Umbral ${data.threshold}% del saldo de apertura. Es una condición actual verificada, no una predicción de Gemini.',
+          kind: AgroFeedbackKind.warning,
+        ),
       _metrics(data, [
         'agotados',
         'bajos',

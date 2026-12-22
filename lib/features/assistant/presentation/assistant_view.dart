@@ -1,3 +1,4 @@
+import '../../../core/widgets/agro_feedback.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -89,7 +90,7 @@ class _AssistantConversationState extends State<AssistantConversation>
       await context.pushOnce<void>(destination);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           SnackBar(
             content: Text(
               error is StateError ? error.message.toString() : 'No se pudo verificar el acceso. Revisa la conexión e intenta nuevamente.',
@@ -434,7 +435,7 @@ class _AssistantConversationState extends State<AssistantConversation>
                                       }
                                       if (!opened && context.mounted) {
                                         ScaffoldMessenger.of(context)
-                                            .showSnackBar(
+                                            .showAgroSnackBar(
                                               const SnackBar(
                                                 content: Text(
                                                   'Abre los permisos de AGRO+ desde los ajustes del dispositivo.',

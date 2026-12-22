@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -40,7 +41,7 @@ class _ProductShareButtonState extends State<ProductShareButton> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           const SnackBar(
             content: Text('No se pudo abrir WhatsApp. Intenta nuevamente.'),
           ),

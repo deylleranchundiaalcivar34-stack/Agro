@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
 import '../../../producer_routes/presentation/widgets/journey_design.dart';
 
@@ -199,7 +200,7 @@ class _PublicLocationEditViewState extends State<PublicLocationEditView> {
         _saved = saved;
         _selecting = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(content: Text('Ubicación comercial guardada.')),
       );
     } catch (_) {

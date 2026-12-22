@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -39,7 +40,7 @@ class _ProfileSelectionContent extends StatelessWidget {
     if (success) {
       context.go(AppRoutes.home);
     } else if (viewModel.errorMessage != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         SnackBar(
           content: Row(
             children: [

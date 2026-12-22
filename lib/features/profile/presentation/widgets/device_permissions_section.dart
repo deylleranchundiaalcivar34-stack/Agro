@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -226,7 +227,7 @@ class _DevicePermissionsSectionState extends State<DevicePermissionsSection> {
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showAgroSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _permissionTile(

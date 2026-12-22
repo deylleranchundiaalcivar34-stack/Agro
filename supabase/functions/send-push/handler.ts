@@ -135,8 +135,8 @@ export function createSendPushHandler(deps: SendPushDeps) {
     accessToken: string,
     projectId: string,
     token: string,
-    title: string,
-    body: string,
+    _title: string,
+    _body: string,
     data: Record<string, string>,
   ): Promise<Response> {
     return await fetchFn(
@@ -151,8 +151,20 @@ export function createSendPushHandler(deps: SendPushDeps) {
         body: JSON.stringify({
           message: {
             token,
-            notification: { title, body },
-            ...(data.event_id ? { android: { notification: { tag: data.event_id } } } : {}),
+            // El detalle comercial solo se consulta dentro de la sesión autorizada.
+            notification: {
+              title: "Novedad en AGRO+",
+              body: "Abre AGRO+ para consultar tus notificaciones.",
+            },
+            android: {
+              notification: {
+                ...(data.event_id ? { tag: data.event_id } : {}),
+                channel_id: "agro_updates",
+                icon: "ic_stat_agro",
+                color: "#2E7D32",
+                visibility: "PRIVATE",
+              },
+            },
             data,
           },
         }),
@@ -238,6 +250,7 @@ export function createSendPushHandler(deps: SendPushDeps) {
         const title = String(decision.title ?? "Propuesta de cambio de fase");
         const body = String(decision.body ?? "Abre Agro+ para revisar la propuesta de cambio de fase.");
         const data = normalizePushData(decision.data);
+        data.recipient_id = recipientId;
 
         const tokenRows = await getRows(
           supabaseUrl,
@@ -485,6 +498,7 @@ export function createSendPushHandler(deps: SendPushDeps) {
       if (!recipientId || recipientId === String(caller.id)) {
         return jsonResponse(200, { sent: 0 });
       }
+      data.recipient_id = recipientId;
       const tokenRows = await getRows(
         supabaseUrl,
         serviceKey,

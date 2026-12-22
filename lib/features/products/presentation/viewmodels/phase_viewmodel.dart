@@ -22,6 +22,7 @@ class PhaseViewModel extends ChangeNotifier {
   String? _account;
   int _epoch = 0, _readVersion = 0;
   bool unavailable = false;
+  bool inboxReady = false;
   String? error;
   String? syncError;
   Map<String, String> pending = const {};
@@ -58,6 +59,7 @@ class PhaseViewModel extends ChangeNotifier {
     error = null;
     syncError = null;
     unavailable = false;
+    inboxReady = false;
     _working.clear();
     _keys.clear();
     _autoRecoveredProducts.clear();
@@ -83,12 +85,10 @@ class PhaseViewModel extends ChangeNotifier {
       return switch (e.code) {
         'PGRST202' || '42883' => 'Las propuestas todavía no están disponibles.',
         '42501' => 'No tienes acceso a esta operación.',
-        '23514' =>
-          'La publicación o referencia no cumple las condiciones requeridas para esta operación.',
-        '40001' || '55000' =>
-          'La información cambió en el servidor. Actualiza el producto antes de continuar.',
-        '22023' ||
-        'P0001' => 'Revisa los datos ingresados, las fechas o la referencia elegida.',
+        '23514' => 'La publicación o referencia no cumple las condiciones requeridas para esta operación.',
+        '40001' || '55000' => 'La información cambió en el servidor. Actualiza el producto antes de continuar.',
+        '22023' || 'P0001' =>
+          'Revisa los datos ingresados, las fechas o la referencia elegida.',
         _ =>
           'No se pudo confirmar la operación. Actualiza e inténtalo de nuevo.',
       };
@@ -99,7 +99,9 @@ class PhaseViewModel extends ChangeNotifier {
     return 'No pudimos confirmar el resultado. Revisa tu conexión y vuelve a intentarlo.';
   }
 
-  Future<List<AgriculturalTypeItem>> listAgriculturalTypes(int categoryId) async {
+  Future<List<AgriculturalTypeItem>> listAgriculturalTypes(
+    int categoryId,
+  ) async {
     final account = _account, epoch = _epoch;
     if (account == null) throw StateError('Sesión no disponible');
     final items = await repository.listAgriculturalTypes(account, categoryId);
@@ -213,6 +215,7 @@ class PhaseViewModel extends ChangeNotifier {
       if (v != _readVersion) return;
       pending = result.pending;
       alerts = result.alerts;
+      inboxReady = true;
       unread = result.unread;
       error = null;
     } catch (e) {
@@ -300,6 +303,18 @@ class PhaseViewModel extends ChangeNotifier {
     } catch (_) {
       // El error queda registrado en `syncError` para permitir reintento manual.
     }
+  }
+
+  Future<bool> markAlertRead(String id) async {
+    final account = _account, epoch = _epoch;
+    if (account == null || !alerts.any((a) => a.id == id)) return false;
+    final remaining = await repository.mark(account, id);
+    if (epoch != _epoch) return false;
+    _readVersion++;
+    alerts = [for (final a in alerts) a.id == id ? a.asRead() : a];
+    unread = remaining;
+    notifyListeners();
+    return true;
   }
 
   // El destino se resuelve sin alterar la lectura. El detalle confirma su visualización.
@@ -399,8 +414,9 @@ class PhaseViewModel extends ChangeNotifier {
       if (action == PhaseAction.accept) {
         final t = response['transicion'] as PhaseJson;
         final phase = proposal.data['id_fase_destino'] as int;
-        final expectedPublished =
-            product.isAlternativeChannels ? false : product.isPublished;
+        final expectedPublished = product.isAlternativeChannels
+            ? false
+            : product.isPublished;
         final expectedQuantity =
             (values['p_cantidad'] as num?)?.toDouble() ??
             product.availableQuantity;
@@ -412,7 +428,8 @@ class PhaseViewModel extends ChangeNotifier {
             t['historial_registrado'] != true ||
             t['estado_publicacion'] != expectedPublished ||
             t['unidad_medida'] != product.unit?.value ||
-            (t['cantidad_disponible'] as num?)?.toDouble() != expectedQuantity ||
+            (t['cantidad_disponible'] as num?)?.toDouble() !=
+                expectedQuantity ||
             (!product.isAlternativeChannels &&
                 (t['precio_unitario'] as num?)?.toDouble() != expectedPrice)) {
           throw const FormatException();

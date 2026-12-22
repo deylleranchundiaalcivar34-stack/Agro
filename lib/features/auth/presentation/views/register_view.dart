@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -83,7 +84,7 @@ class _RegisterViewState extends State<RegisterView> {
     }
   }
 
-  void _showError(String message) => ScaffoldMessenger.of(context).showSnackBar(
+  void _showError(String message) => ScaffoldMessenger.of(context).showAgroSnackBar(
     SnackBar(
       content: Text(message),
       behavior: SnackBarBehavior.floating,

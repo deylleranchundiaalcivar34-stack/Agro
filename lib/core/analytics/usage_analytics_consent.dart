@@ -1,3 +1,4 @@
+import '../widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -167,7 +168,7 @@ Future<void> _saveConsent(
   final saved = await analytics.setConsent(allowed);
   if (saved || messenger == null || !messenger.mounted) return;
 
-  messenger.showSnackBar(
+  messenger.showAgroSnackBar(
     const SnackBar(
       behavior: SnackBarBehavior.floating,
       backgroundColor: AppColors.error,

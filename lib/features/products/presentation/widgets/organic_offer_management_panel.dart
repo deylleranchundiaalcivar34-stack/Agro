@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -388,7 +389,7 @@ class OrganicOfferManagementPanel extends StatelessWidget {
     if (ok && context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(successMessage)));
+      ).showAgroSnackBar(SnackBar(content: Text(successMessage)));
     }
   }
 
@@ -407,7 +408,7 @@ class OrganicOfferManagementPanel extends StatelessWidget {
     if (confirmedQuantity == null || !context.mounted) return;
     final ok = await viewModel.reconcile(confirmedQuantity);
     if (ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'Cantidad orgánica conciliada. El lote permanece privado.',

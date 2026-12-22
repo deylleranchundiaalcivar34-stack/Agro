@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'dart:async';
 
 import '../../../../core/router/navigation.dart';
@@ -182,7 +183,7 @@ class _PublicProducerProfileViewState extends State<PublicProducerProfileView>
             .toList(),
       );
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showAgroSnackBar(SnackBar(content: Text(message)));
     }
 
     try {

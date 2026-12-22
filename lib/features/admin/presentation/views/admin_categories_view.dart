@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -101,7 +102,7 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
     if (!mounted || saved != true) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
+      ..showAgroSnackBar(
         SnackBar(
           content: Text(
             category == null ? 'Categoría creada.' : 'Categoría actualizada.',
@@ -236,7 +237,7 @@ class _AdminCategoriesViewState extends State<AdminCategoriesView> {
   void _showDeleteMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showAgroSnackBar(SnackBar(content: Text(message)));
   }
 
   // Coloca la recarga junto a la búsqueda si queda espacio para el texto.

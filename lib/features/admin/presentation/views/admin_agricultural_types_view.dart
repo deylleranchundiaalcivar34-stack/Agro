@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -114,7 +115,7 @@ class _AdminAgriculturalTypesViewState
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
+      ..showAgroSnackBar(
         SnackBar(
           content: Text(
             err ??
@@ -137,7 +138,7 @@ class _AdminAgriculturalTypesViewState
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
+      ..showAgroSnackBar(
         SnackBar(
           content: Text(
             err ??
@@ -161,7 +162,7 @@ class _AdminAgriculturalTypesViewState
     if (candidates.isEmpty) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
+        ..showAgroSnackBar(
           const SnackBar(
             content: Text(
               'Primero define un tipo agrícola principal activo en esta categoría antes de agrupar variedades.',
@@ -233,7 +234,7 @@ class _AdminAgriculturalTypesViewState
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
+      ..showAgroSnackBar(
         SnackBar(
           content: Text(
             err ?? 'Referencia agrupada correctamente en el tipo seleccionado.',

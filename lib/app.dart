@@ -1,3 +1,6 @@
+import 'features/profile/data/repositories/notification_destination.dart';
+import 'features/profile/data/models/profile_notification.dart';
+import 'core/widgets/agro_feedback.dart';
 import 'features/profile/presentation/viewmodels/profile_notifications_viewmodel.dart';
 import 'core/notifications/native_foreground_notifications.dart';
 
@@ -10,6 +13,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'core/router/app_router.dart';
+import 'core/router/navigation.dart';
 import 'core/analytics/usage_analytics.dart';
 import 'core/constants/app_routes.dart';
 import 'core/behavior/agro_scroll_behavior.dart';
@@ -18,9 +22,6 @@ import 'features/auth/presentation/viewmodels/auth_viewmodel.dart';
 import 'features/profile/presentation/widgets/biometric_lock_gate.dart';
 import 'core/notifications/push_notifications_service.dart';
 import 'core/network/supabase_service.dart';
-import 'features/chat/data/models/unified_chat.dart';
-import 'features/chat/data/repositories/contact_requests_repository.dart';
-import 'features/chat/utils/chat_notification_route.dart';
 import 'features/producer_routes/presentation/viewmodels/journey_foreground_session.dart';
 import 'features/products/presentation/viewmodels/phase_viewmodel.dart';
 
@@ -38,6 +39,8 @@ class _AgroAppState extends State<AgroApp> {
   late final AuthViewModel _auth;
   late final JourneyForegroundSession _journeys;
   UsageAnalytics? _usage;
+  bool _openingPush = false;
+  String? _noticeAccount;
   final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Uri>? _linkSubscription;
 
@@ -86,134 +89,118 @@ class _AgroAppState extends State<AgroApp> {
     );
   }
 
-  void _updateJourneyAccount() => _journeys.setAccount(
-    _auth.isAuthenticated && _auth.selectedRole == UserRole.producer
-        ? _auth.currentUser?.id
-        : null,
-  );
+  void _updateJourneyAccount() {
+    final account = _auth.isAuthenticated ? _auth.currentUser?.id : null;
+    if (account != _noticeAccount) {
+      _noticeAccount = account;
+      _scaffoldMessengerKey.currentState
+        ?..clearSnackBars()
+        ..removeCurrentSnackBar();
+    }
+    _journeys.setAccount(
+      account != null && _auth.selectedRole == UserRole.producer
+          ? account
+          : null,
+    );
+  }
 
   void _handlePushTap(Map<String, dynamic> data) {
-    if (!mounted) return;
-    final kind = data['kind']?.toString();
-    final auth = context.read<AuthViewModel>();
-    if (auth.selectedRole == UserRole.admin &&
-        (kind == 'contact_request' ||
-            kind == 'contact_response' ||
-            kind == 'message' ||
-            kind == 'negotiation' ||
-            kind == 'purchase' ||
-            kind == 'visit_request')) {
-      _scaffoldMessengerKey.currentState
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Este aviso corresponde al chat comercial.'),
-          ),
-        );
-      return;
-    }
+    if (!mounted || _openingPush) return;
+    final owner = _auth.currentUser?.id;
+    _openingPush = true;
     unawaited(
-      _openChatNotice(kind, data).catchError((Object error) {
-        debugPrint('Agro+ no pudo abrir el aviso: $error');
-      }),
+      _openChatNotice(data['kind']?.toString(), data)
+          .catchError((Object _) {
+            if (!mounted || owner == null || owner != _auth.currentUser?.id) return;
+            _scaffoldMessengerKey.currentState?.showAgroSnackBar(
+              AgroSnackBar(
+                content: const Text(
+                  'No se pudo abrir el aviso. Revisa tu bandeja.',
+                ),
+                kind: AgroFeedbackKind.warning,
+              ),
+            );
+          })
+          .whenComplete(() => _openingPush = false),
     );
   }
 
   Future<void> _openChatNotice(String? kind, Map<String, dynamic> data) async {
+    final owner = SupabaseService().currentUser?.id;
     await _auth.initialLoad;
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_auth.isAuthenticated) return;
-    // Resolver el aviso FCM con la identidad actual, sin confiar en rutas externas.
-    if (kind == 'phase_proposal') {
-      if (_auth.isVerifiedAdministrator && !_auth.isAdminProducerMode) {
-        _scaffoldMessengerKey.currentState
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Abre el modo Productor desde el menú de cuenta para consultar el aviso.',
-              ),
-            ),
-          );
-        return;
-      }
-      final ref = data['notification_id'] ?? data['proposal_id'];
-      if (ref is! String || ref.trim().isEmpty) return;
-      final phases = context.read<PhaseViewModel?>();
-      if (phases == null) return;
-      if (_auth.selectedRole == UserRole.producer &&
-          !_auth.isVerifiedAdministrator) {
-        phases.setAccount(_auth.currentUser?.id);
-      }
-      final target = await phases.open(ref);
-      if (mounted && target != null) {
-        _appRouter.router.go(target.location, extra: target);
-      }
+    bool current() =>
+        mounted &&
+        _auth.isAuthenticated &&
+        owner != null &&
+        _auth.currentUser?.id == owner;
+    if (!current()) return;
+    final recipient = data['recipient_id'];
+    if (recipient != null && recipient != owner) return;
+    // Los payloads anteriores sin destinatario solo abren la bandeja propia.
+    if (recipient == null) {
+      unawaited(
+        _appRouter.router.pushOnce<void>(AppRoutes.profileNotifications),
+      );
       return;
     }
-    // Los avisos respetan la sesión hidratada y el modo seleccionado por la cuenta.
-    if (_auth.isVerifiedAdministrator &&
-        !_auth.isAdminProducerMode &&
-        const {
-          'contact_request',
-          'contact_response',
-          'message',
-          'negotiation',
-          'purchase',
-        }.contains(kind)) {
-      _scaffoldMessengerKey.currentState
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Abre el modo Productor desde el menú de cuenta para consultar el aviso.',
-            ),
-          ),
+    if (_auth.selectedRole == UserRole.admin) {
+      unawaited(
+        _appRouter.router.pushOnce<void>(AppRoutes.profileNotifications),
+      );
+      return;
+    }
+    if (kind == 'phase_proposal') {
+      final ref = data['notification_id'] ?? data['proposal_id'];
+      if (ref is! String) return;
+      final phases = context.read<PhaseViewModel?>();
+      if (phases == null || !phases.owns(owner!)) return;
+      final target = await phases.open(ref);
+      if (current() && target != null)
+        unawaited(
+          _appRouter.router.pushOnce<void>(target.location, extra: target),
         );
       return;
     }
-    final service = SupabaseService();
-    final account = service.currentUser?.id;
-    final location = await chatNotificationRoute(
-      kind: kind,
-      chatId: data['chat_id']?.toString(),
-      requestId: data['request_id']?.toString(),
-      purchaseId: data['purchase_id']?.toString(),
-      negotiationId: data['negotiation_id']?.toString(),
-      visitRequestId: data['visit_request_id']?.toString(),
-      resolveRequest: unifiedChatEnabled
-          ? ContactRequestsRepository(supabaseService: service)
-                .conversationForRequest
-          : null,
-    );
-    if (mounted && location != null && service.currentUser?.id == account) {
-      final inbox = context.read<ProfileNotificationsViewModel>();
-      if (inbox.isLoading) await inbox.refresh();
-      final reference = switch (kind) {
-        'visit_request' => ('visita_comercial', data['visit_request_id']),
-        'message' => ('chat', data['chat_id']),
-        'contact_request' ||
-        'contact_response' => ('solicitud_contacto', data['request_id']),
-        'purchase' => ('purchase', data['purchase_id']),
-        'negotiation' => ('negotiation', data['negotiation_id']),
-        _ => (null, null),
-      };
-      for (final item
-          in inbox.notifications
-              .where(
-                (item) =>
-                    reference.$1 != null &&
-                    !item.isRead &&
-                    item.referenceType == reference.$1 &&
-                    item.referenceId == reference.$2,
-              )
-              .toList()) {
-        if (service.currentUser?.id != account) return;
-        await inbox.markAsRead(item.id);
-      }
-      if (!mounted || service.currentUser?.id != account) return;
-      _appRouter.router.go(location);
+    final (type, id) = switch (kind) {
+      'visit_request' => ('visita_comercial', data['visit_request_id']),
+      'message' => ('chat', data['chat_id']),
+      'contact_request' ||
+      'contact_response' => ('solicitud_contacto', data['request_id']),
+      'purchase' => ('purchase', data['purchase_id']),
+      'negotiation' => ('negotiation', data['negotiation_id']),
+      _ => (null, null),
+    };
+    if (type == null || id is! String) {
+      unawaited(
+        _appRouter.router.pushOnce<void>(AppRoutes.profileNotifications),
+      );
+      return;
     }
+    final item = ProfileNotification(
+      id: 'push',
+      title: '',
+      message: '',
+      isRead: false,
+      referenceType: type,
+      referenceId: id,
+    );
+    final location = await NotificationDestination(SupabaseService())
+        .resolve(item, owner!);
+    if (!current() || location == null) return;
+    final inbox = context.read<ProfileNotificationsViewModel>();
+    if (!inbox.owns(owner)) return;
+    for (final notice
+        in inbox.notifications
+            .where(
+              (n) =>
+                  !n.isRead && n.referenceType == type && n.referenceId == id,
+            )
+            .toList()) {
+      if (!current()) return;
+      await inbox.markAsRead(notice.id);
+    }
+    if (current()) unawaited(_appRouter.router.pushOnce<void>(location));
   }
 
   void _showForegroundNotification(RemoteMessage message) {

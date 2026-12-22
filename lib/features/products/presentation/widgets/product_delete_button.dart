@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 // Confirmacion de retirada logica de publicaciones, disponible solo para el productor propietario.
 
 import 'package:flutter/material.dart';
@@ -72,7 +73,7 @@ class _ProductDeleteButtonState extends State<ProductDeleteButton> {
       }
       final ok = await vm.setVisibility(widget.product.id, visible);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
           backgroundColor: ok ? AppColors.primary : AppColors.error,

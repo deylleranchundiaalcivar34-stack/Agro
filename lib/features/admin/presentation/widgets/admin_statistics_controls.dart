@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/models/admin_statistics.dart';
@@ -27,7 +28,7 @@ class AdminStatisticsPeriodControl extends StatelessWidget {
     if (picked == null || !context.mounted) return;
     final custom = AdminReportRange(picked.start, picked.end);
     if (custom.days > 366) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text('Selecciona un período de hasta 366 días.'),
         ),

@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -34,7 +35,7 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView> {
     if (!mounted) return;
     setState(() => _isOpening = false);
     if (!opened) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text('No se pudo abrir la pagina de recuperacion.'),
           behavior: SnackBarBehavior.floating,

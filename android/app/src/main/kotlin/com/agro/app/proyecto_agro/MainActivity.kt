@@ -18,6 +18,13 @@ class MainActivity : FlutterFragmentActivity() {
 
     private var noticeChannel: MethodChannel? = null
     private var noticeReady = false
+    private fun ensureNoticeChannel() {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val channel = android.app.NotificationChannel("agro_updates", "Novedades de AGRO+", android.app.NotificationManager.IMPORTANCE_HIGH)
+            channel.lockscreenVisibility = androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE
+            getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
     private fun takeNotice(intent: Intent?): Map<String, Any?>? {
         val raw = intent?.getStringExtra("agro_native_notice") ?: return null
         intent.removeExtra("agro_native_notice")
@@ -62,10 +69,19 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        ensureNoticeChannel()
         noticeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agro/foreground_notifications")
         noticeChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {
                 "initial" -> { noticeReady = true; result.success(takeNotice(intent)) }
+                "clear" -> {
+                    val manager = getSystemService(android.app.NotificationManager::class.java)
+                    manager.activeNotifications.filter {
+                        it.notification.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE == 0
+                    }.forEach { manager.cancel(it.tag, it.id) }
+                    intent.removeExtra("agro_native_notice")
+                    result.success(null)
+                }
                 "show" -> {
                     if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() ||
                         (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)) {
@@ -73,16 +89,20 @@ class MainActivity : FlutterFragmentActivity() {
                     } else {
                       try {
                         val manager = getSystemService(android.app.NotificationManager::class.java)
-                        if (android.os.Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(android.app.NotificationChannel("agro_updates", "Novedades de AGRO+", android.app.NotificationManager.IMPORTANCE_HIGH))
+                        ensureNoticeChannel()
                         val id = (call.argument<String>("id") ?: java.util.UUID.randomUUID().toString()).hashCode()
                         val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             .putExtra("agro_native_notice", org.json.JSONObject(call.argument<Map<String, Any?>>("data") ?: emptyMap<String, Any?>()).toString())
                         val pending = android.app.PendingIntent.getActivity(this, id, open, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
                         val notification = androidx.core.app.NotificationCompat.Builder(this, "agro_updates")
-                            .setSmallIcon(android.R.drawable.ic_dialog_info)
+                            .setSmallIcon(com.agro.app.proyecto_agro.R.drawable.ic_stat_agro)
+                            .setColor(android.graphics.Color.rgb(46, 125, 50))
                             .setContentTitle(call.argument<String>("title"))
                             .setContentText(call.argument<String>("body"))
                             .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE)
+                            .setPublicVersion(androidx.core.app.NotificationCompat.Builder(this, "agro_updates")
+                                .setSmallIcon(com.agro.app.proyecto_agro.R.drawable.ic_stat_agro)
+                                .setContentTitle("AGRO+").setContentText("Tienes una nueva notificación.").build())
                             .setOnlyAlertOnce(true)
                             .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
                             .setAutoCancel(true).setContentIntent(pending).build()

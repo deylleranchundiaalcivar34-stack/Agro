@@ -17,6 +17,16 @@ class ProfileNotification {
   final DateTime? createdAt;
   final String? referenceType;
   final String? referenceId;
+  String get typeLabel => switch (referenceType) {
+    'chat' => 'Mensaje',
+    'solicitud_contacto' => 'Solicitud comercial',
+    'purchase' => 'Pedido',
+    'negotiation' => 'Negociación',
+    'visita_comercial' => 'Visita',
+    'propuesta_fase' => 'Propuesta de fase',
+    'revision_comercial' => 'Revisión comercial',
+    _ => 'Información',
+  };
 
   factory ProfileNotification.fromMap(Map<String, dynamic> map) =>
       ProfileNotification(

@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -405,7 +406,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
       _scrollToLatest();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           const SnackBar(
             content: Text(
               'No se pudo enviar. El mensaje sigue en el borrador.',
@@ -477,7 +478,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
             ? error.message
             : 'No se pudo adjuntar la imagen. Intenta de nuevo.';
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+            .showAgroSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _sendingImage = false);
@@ -543,7 +544,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
     final uri = Uri.https('wa.me', '/$digits');
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
         mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(content: Text('No se pudo abrir WhatsApp.')),
       );
     }
@@ -1213,7 +1214,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
           _ => 'No se pudo confirmar. Revisa el estado y la disponibilidad.',
         };
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message)));
+            .showAgroSnackBar(SnackBar(content: Text(message)));
         if (error.code == 'P0001' || error.code == '23514') {
           try {
             final refreshed = await _purchaseRepository.read(
@@ -1228,7 +1229,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
       }
     } catch (_) {
       if (mounted && generation == _generation) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           SnackBar(
             content: const Text(
               'No se pudo confirmar. Revisa el estado y la disponibilidad.',
@@ -1349,7 +1350,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
     if (accept &&
         request.isOrganic &&
         _organicContexts[request.id]?.offerAvailable == false) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text('La oferta orgánica ya no está disponible.'),
         ),
@@ -1390,7 +1391,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
           ? 'Esta oferta orgánica ya no está disponible para aceptar.'
           : 'No se pudo confirmar la respuesta. Actualiza la conversación.';
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showAgroSnackBar(SnackBar(content: Text(message)));
       if (request.isOrganic && _requestRepository.isOrganicEnabled) {
         unawaited(_loadOrganicContext(request.id, generation, force: true));
       }
@@ -1405,7 +1406,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
       } catch (_) {}
     } catch (_) {
       if (!mounted || generation != _generation) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'No se pudo confirmar la respuesta. Actualiza la conversación.',

@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../../core/widgets/agro_select_field.dart';
 import '../../../../core/widgets/agro_ui.dart';
 
@@ -134,7 +135,7 @@ class _ProductInventoryHistoryViewState
       }
       setState(() => _checkingCorrection = false);
       if (corrected >= (original.quantity * 100).round()) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           const SnackBar(
             content: Text(
               'Esta venta ya no tiene cantidad pendiente de restituir.',
@@ -177,7 +178,7 @@ class _ProductInventoryHistoryViewState
                 inventory.recoveryMessage ??
                 'No se envió la corrección. Actualiza el inventario.';
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showAgroSnackBar(SnackBar(content: Text(message)));
       if (confirmed) {
         setState(() => _dates = null);
         await history.showNewCorrection();
@@ -186,7 +187,7 @@ class _ProductInventoryHistoryViewState
       if (!mounted || !_authorized(_auth) || !identical(_model, history)) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'No se pudo comprobar el límite de corrección. Intenta de nuevo.',

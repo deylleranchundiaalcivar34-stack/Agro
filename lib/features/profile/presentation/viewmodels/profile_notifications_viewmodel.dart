@@ -32,12 +32,32 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
 
   List<ProfileNotification> _notifications = const [];
   // Los avisos privados sustituyen a su espejo de Realtime.
-  List<ProfileNotification> get notifications => _mine == null
-      ? _notifications
-      : _newestFirst([..._notifications.reversed, ..._mine!.alerts]);
-  int get unreadCount =>
-      _notifications.where((item) => !item.isRead).length +
-      (_mine?.unread ?? 0);
+  List<ProfileNotification> get notifications {
+    final mine = _mine;
+    final privateReady =
+        mine != null &&
+        mine.inboxReady &&
+        !mine.unavailable &&
+        mine.error == null;
+    final merged = <String, ProfileNotification>{};
+    for (final row in [
+      ..._notifications.where(
+        (r) => r.referenceType != 'propuesta_fase' || !privateReady,
+      ),
+      ...?mine?.alerts,
+    ]) {
+      final key =
+          row.referenceType == 'propuesta_fase' && row.referenceId != null
+          ? 'fase:${row.referenceId}'
+          : row.id;
+      merged[key] = row;
+    }
+    return _newestFirst(merged.values.toList().reversed.toList());
+  }
+
+  int get unreadCount => notifications.where((item) => !item.isRead).length;
+  bool owns(String? account) => account != null && _userId == account;
+  String? get account => _userId;
   bool get isLoading => _firstResult != null;
   String? _error;
   String? get error => _error;
@@ -49,6 +69,7 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
     _userId = userId;
     _confirmedRead.clear();
     _marking.clear();
+    markingAll = false;
     _notifications = const [];
     _error = null;
     if (userId == null) {
@@ -87,13 +108,7 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
               if (rows.any((r) => r.referenceType == 'propuesta_fase')) {
                 unawaited(_mine?.refresh());
               }
-              _notifications = List.unmodifiable(
-                _newestFirst(
-                  rows
-                      .where((r) => r.referenceType != 'propuesta_fase')
-                      .toList(),
-                ),
-              );
+              _notifications = List.unmodifiable(_newestFirst(rows));
               _error = null;
               _finishFirstResult();
               notifyListeners();
@@ -135,7 +150,12 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
     final account = _accountVersion;
     notifyListeners();
     try {
-      await _repository.markAsRead(userId, id);
+      final mine = _mine;
+      if (mine != null && mine.alerts.any((a) => a.id == id)) {
+        if (!await mine.markAlertRead(id)) return false;
+      } else {
+        await _repository.markAsRead(userId, id);
+      }
       if (_disposed || account != _accountVersion) return false;
       _confirmedRead.add(id);
       _notifications = List.unmodifiable(
@@ -166,8 +186,10 @@ class ProfileNotificationsViewModel extends ChangeNotifier {
         await markAsRead(id);
       }
     } finally {
-      markingAll = false;
-      if (!_disposed) notifyListeners();
+      if (!_disposed && account == _accountVersion) {
+        markingAll = false;
+        notifyListeners();
+      }
     }
   }
 

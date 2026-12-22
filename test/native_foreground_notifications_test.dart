@@ -28,6 +28,10 @@ void main() {
     expect(calls.last.method, 'show');
     expect(calls.last.arguments['id'], 'event');
     expect(calls.last.arguments['data']['visit_request_id'], 'visit');
+    expect(calls.last.arguments['title'], 'Novedad en AGRO+');
+    expect(calls.last.arguments['body'], isNot(contains('Aceptada')));
+    await NativeForegroundNotifications.clear();
+    expect(calls.last.method, 'clear');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });

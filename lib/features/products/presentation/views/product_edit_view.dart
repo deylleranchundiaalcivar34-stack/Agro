@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 // Edicion completa o solo de cantidad de una publicacion perteneciente al productor activo.
 
 import 'package:flutter/material.dart';
@@ -206,7 +207,7 @@ class _ProductEditViewState extends State<ProductEditView> {
         unit: _unit,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
           backgroundColor: ok ? AppColors.primary : AppColors.error,
@@ -223,7 +224,7 @@ class _ProductEditViewState extends State<ProductEditView> {
     // Valida el formulario y delega la publicacion en el ViewModel.
     if (!_key.currentState!.validate() || _category == null) {
       if (_category == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           const SnackBar(content: Text('Selecciona una categoría.')),
         );
       }
@@ -264,7 +265,7 @@ class _ProductEditViewState extends State<ProductEditView> {
             );
           } catch (e) {
             if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
+            ScaffoldMessenger.of(context).showAgroSnackBar(
               SnackBar(
                 content: Text(
                   'Publicación actualizada, pero no se pudo actualizar la clasificación (${PhaseViewModel.message(e)}).',
@@ -277,12 +278,12 @@ class _ProductEditViewState extends State<ProductEditView> {
         }
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         SnackBar(content: Text('Publicacion actualizada correctamente')),
       );
       context.pop(true);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         SnackBar(
           content: Text(
             context.read<ProductsViewModel>().errorMessage ??

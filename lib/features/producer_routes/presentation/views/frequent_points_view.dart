@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../../core/router/navigation.dart';
 import '../widgets/journey_design.dart';
 import '../widgets/journey_feedback.dart';
@@ -100,7 +101,7 @@ class _FrequentPointsViewState extends State<FrequentPointsView> {
     final error = await _model.remove(point.id);
     if (mounted && error != null) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
+          .showAgroSnackBar(SnackBar(content: Text(error)));
     }
   }
 

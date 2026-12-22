@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -206,7 +207,7 @@ class _ProfileSecurityViewState extends State<ProfileSecurityView> {
     );
     if (!mounted) return;
     setState(() => _saving = false);
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showAgroSnackBar(
       SnackBar(
         content: Text(
           ok
@@ -238,11 +239,11 @@ class _ProfileSecurityViewState extends State<ProfileSecurityView> {
         BiometricSetupResult.failed => 'No se pudo activar la seguridad local.',
       };
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showAgroSnackBar(SnackBar(content: Text(message)));
     } else {
       await service.disableForUser(userId);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           const SnackBar(content: Text('Bloqueo del celular desactivado.')),
         );
       }

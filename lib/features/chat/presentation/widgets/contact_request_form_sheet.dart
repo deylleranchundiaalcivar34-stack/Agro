@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -198,7 +199,7 @@ class _ContactRequestFormSheetState extends State<ContactRequestFormSheet> {
           ? 'Ya tienes una consulta pendiente para este producto.'
           : 'No se pudo enviar la consulta. Intenta de nuevo.';
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showAgroSnackBar(SnackBar(content: Text(message)));
       if (error.code == '23505' && widget.closeOnDuplicate) {
         Navigator.pop(context);
         return;
@@ -206,7 +207,7 @@ class _ContactRequestFormSheetState extends State<ContactRequestFormSheet> {
       setState(() => _sending = false);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text('No se pudo enviar la consulta. Intenta de nuevo.'),
         ),

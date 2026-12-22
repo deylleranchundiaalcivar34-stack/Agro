@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../../core/router/navigation.dart';
 
 import 'package:flutter/material.dart';
@@ -74,7 +75,7 @@ class _CanonicalPurchaseEntryState extends State<CanonicalPurchaseEntry> {
         _ => 'No se pudo confirmar la compra. Puedes verificar el intento guardado.',
       };
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showAgroSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) {
         setState(() {

@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../../core/router/navigation.dart';
 
 import 'dart:async';
@@ -172,7 +173,7 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
     if (accept &&
         request.isOrganic &&
         _organicContexts[request.id]?.offerAvailable == false) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text('La oferta orgánica ya no está disponible.'),
         ),
@@ -201,7 +202,7 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
           lower.contains('no disponible') ||
           lower.contains('retirada') ||
           lower.contains('disponibilidad');
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         SnackBar(
           content: Text(
             unavailable && request.isOrganic
@@ -215,7 +216,7 @@ class _ContactRequestsViewState extends State<ContactRequestsView> {
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        ScaffoldMessenger.of(context).showAgroSnackBar(
           const SnackBar(
             content: Text(
               'No se pudo responder. Actualiza e intenta de nuevo.',

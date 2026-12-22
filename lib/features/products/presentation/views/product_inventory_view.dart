@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/router/navigation.dart';
@@ -171,7 +172,7 @@ class _ProductInventoryViewState extends State<ProductInventoryView> {
     if (!success || !mounted || !_authorized(context.read<AuthViewModel>())) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).showAgroSnackBar(
       SnackBar(
         content: Text(switch (widget.model.confirmedAction) {
           InventoryAction.externalSale => 'Venta externa confirmada.',

@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 // Confirmacion destructiva independiente de la ocultacion logica del catalogo.
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -69,7 +70,7 @@ class _ProductPermanentDeleteButtonState
       // El servicio confirma la fila eliminada y el trigger protege las relaciones.
       final deleted = await widget.onConfirmed(confirmation);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         SnackBar(
           backgroundColor: deleted ? AppColors.primary : AppColors.error,
           content: Text(
@@ -82,7 +83,7 @@ class _ProductPermanentDeleteButtonState
       if (deleted) widget.onDeleted();
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'No se pudo confirmar la eliminacion. Puedes utilizar «Ocultar producto».',

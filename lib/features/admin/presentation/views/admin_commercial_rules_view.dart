@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -791,6 +792,14 @@ class _AdminScopeRulesDialog extends StatefulWidget {
 }
 
 class _AdminScopeRulesDialogState extends State<_AdminScopeRulesDialog> {
+  String? _feedback;
+  AgroFeedbackKind _feedbackKind = AgroFeedbackKind.success;
+  void _showFeedback(String message, {AgroFeedbackKind kind = AgroFeedbackKind.success}) {
+    setState(() {
+      _feedback = message;
+      _feedbackKind = kind;
+    });
+  }
   @override
   void initState() {
     super.initState();
@@ -839,17 +848,9 @@ class _AdminScopeRulesDialogState extends State<_AdminScopeRulesDialog> {
       ),
     );
     if (!mounted || saved != true) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            existing == null
-                ? 'Regla comercial registrada y auditada.'
-                : 'Versión de regla reemplazada correctamente.',
-          ),
-        ),
-      );
+    _showFeedback(existing == null
+        ? 'Regla comercial registrada y auditada.'
+        : 'Versión de regla reemplazada correctamente.');
   }
 
   Future<void> _withdraw(AdminCommercialRule rule) async {
@@ -928,14 +929,10 @@ class _AdminScopeRulesDialogState extends State<_AdminScopeRulesDialog> {
     );
     if (!mounted) return;
     if (failure != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(failure)));
+      _showFeedback(failure, kind: AgroFeedbackKind.error);
       return;
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Versión retirada.')));
+    _showFeedback('Versión retirada.');
   }
 
   @override
@@ -1016,6 +1013,10 @@ class _AdminScopeRulesDialogState extends State<_AdminScopeRulesDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+              if (_feedback case final message?) ...[
+                AgroAlert(message, kind: _feedbackKind),
+                const SizedBox(height: 12),
+              ],
               if (!widget.enabled || !model.isAdminAuthorized)
                 const Text('Operación no disponible.')
               else if (model.loadingScope && scopeRules.isEmpty)

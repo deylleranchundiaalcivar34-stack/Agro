@@ -572,6 +572,30 @@ void main() {
   });
 
   group('FASE-03.1 · Navegación desde notificaciones, Mis publicaciones y Detalle', () {
+    testWidgets('marcar todas usa el contrato privado de fases y aísla cuentas', (tester) async {
+      final repo = _SimulatedPhaseRepository();
+      final phases = PhaseViewModel(repo)..setAccount('owner-1');
+      final publicRepo = _FakeInboxRepository();
+      final inbox = ProfileNotificationsViewModel(publicRepo, phases: phases)
+        ..setAccount('owner-1');
+      addTearDown(() async {
+        inbox.dispose();
+        phases.dispose();
+        await publicRepo.close();
+      });
+      publicRepo.emit(const []);
+      await tester.pump();
+      expect(inbox.unreadCount, 1);
+      await inbox.markAllAsRead();
+      expect(repo.calls.where((c) => c == 'mark:notif-1').length, 1);
+      expect(inbox.unreadCount, 0);
+      inbox.setAccount('buyer-2');
+      publicRepo.emit(const []);
+      await tester.pump();
+      expect(inbox.notifications, isEmpty);
+      expect(await phases.markAlertRead('inexistente'), isFalse);
+    });
+
     testWidgets('abrir notificación navega al detalle y solo marca lectura cuando el panel es visible', (tester) async {
       final repo = _SimulatedPhaseRepository();
       final phaseVm = PhaseViewModel(repo);
@@ -659,7 +683,7 @@ void main() {
       await tester.tap(find.text('Propuesta: pasar a Venta directa'));
       await tester.pumpAndSettle();
 
-      expect(repo.calls, contains('resolve:notif-1'));
+      expect(repo.calls, contains('resolve:prop-1'));
       expect(find.text('Propuesta de fase'), findsOneWidget);
       expect(find.text('Preventa → Venta directa'), findsOneWidget);
       expect(find.text('Confirmar cosecha y revisar'), findsOneWidget);

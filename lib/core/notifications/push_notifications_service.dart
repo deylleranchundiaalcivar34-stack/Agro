@@ -1,4 +1,5 @@
 import 'native_foreground_notifications.dart';
+import 'push_session_guard.dart';
 
 import 'dart:async';
 
@@ -43,7 +44,7 @@ class PushNotificationsService {
   bool _initialized = false;
   bool _systemAllowed = false;
   AppLifecycleListener? _lifecycle;
-  final _seenForegroundEvents = <String>{};
+  final _session = PushSessionGuard();
 
   bool get _supportsFcm =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -55,7 +56,9 @@ class PushNotificationsService {
       _deviceOperation = _deviceOperation.then((_) => operation()).catchError((
         Object error,
       ) {
-        debugPrint('Agro+ no pudo actualizar las notificaciones push: $error');
+        debugPrint(
+          'Agro+ no pudo actualizar las notificaciones del dispositivo.',
+        );
       });
 
   Future<void> initialize({
@@ -68,19 +71,21 @@ class PushNotificationsService {
       onResume: () => unawaited(registerIfAllowed()),
     );
     _supabase = SupabaseService();
+    _session.setAccount(_supabase?.currentUser?.id);
     _onTap = onTap;
-    await NativeForegroundNotifications.initialize(onTap);
+    await NativeForegroundNotifications.initialize((data) {
+      if (_session.allows(data, _supabase?.currentUser?.id)) onTap(data);
+    });
     _onForegroundNotification = onForegroundNotification;
 
     _foregroundSubscription = FirebaseMessaging.onMessage.listen((message) {
       if (_enabled && _systemAllowed) {
-        final eventId = message.data['event_id'] ?? message.messageId;
-        if (eventId is String && eventId.isNotEmpty) {
-          if (!_seenForegroundEvents.add(eventId)) return;
-          if (_seenForegroundEvents.length > 100) {
-            _seenForegroundEvents.remove(_seenForegroundEvents.first);
-          }
-        }
+        if (!_session.acceptForeground(
+          message.data,
+          _supabase?.currentUser?.id,
+          messageId: message.messageId,
+        ))
+          return;
         _onForegroundNotification?.call(message);
       }
     });
@@ -113,18 +118,28 @@ class PushNotificationsService {
         }),
       );
     });
-    _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(
-      (message) => _onTap?.call(message.data),
-    );
+    _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen((
+      message,
+    ) {
+      if (_session.allows(message.data, _supabase?.currentUser?.id))
+        _onTap?.call(message.data);
+    });
     _authSubscription = _supabase!.authStateChanges.listen((state) {
-      if (state.event == AuthChangeEvent.signedOut) {
-        _seenForegroundEvents.clear();
+      if (_session.setAccount(state.session?.user.id)) {
+        _systemAllowed = false;
+        _registeredInstallationId = null;
+        unawaited(
+          NativeForegroundNotifications.clear().catchError((Object _) {}),
+        );
+        unawaited(_serialize(() => messaging.unregister()));
       }
       if (state.session != null) unawaited(registerIfAllowed());
     });
 
     final initialMessage = await FirebaseMessaging.instance.getInitialMessage();
-    if (initialMessage != null) _onTap?.call(initialMessage.data);
+    if (initialMessage != null &&
+        _session.allows(initialMessage.data, _supabase?.currentUser?.id))
+      _onTap?.call(initialMessage.data);
     if (_supabase!.currentUser != null) await registerIfAllowed();
   }
 
@@ -159,6 +174,10 @@ class PushNotificationsService {
   });
 
   Future<void> _saveToken(String token, String userId) async {
+    if (!_initialized ||
+        _supabase?.currentUser?.id != userId ||
+        _session.account != userId)
+      return;
     await _supabase!.client.from('dispositivos_fcm').upsert({
       'id_usuario': userId,
       'token': token,
@@ -198,7 +217,7 @@ class PushNotificationsService {
     await _unregisteredSubscription?.cancel();
     await _foregroundSubscription?.cancel();
     await _openedSubscription?.cancel();
-    _seenForegroundEvents.clear();
+    _session.setAccount(null);
     _initialized = false;
     _systemAllowed = false;
   }

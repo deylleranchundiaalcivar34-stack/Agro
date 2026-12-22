@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../../core/router/navigation.dart';
 import 'journey_feedback.dart';
 import 'journey_design.dart';
@@ -129,7 +130,7 @@ class _JourneyWeatherViewState extends State<JourneyWeatherView>
       /* El enlace no impide consultar el pronóstico. */
     }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(content: Text('No se pudo abrir el enlace.')),
       );
     }

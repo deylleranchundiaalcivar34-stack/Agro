@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../../core/router/navigation.dart';
 
 import 'dart:async';
@@ -136,7 +137,7 @@ class _ChatListViewState extends State<ChatListView> {
           _loading = false;
         });
         if (hasCachedChats) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          ScaffoldMessenger.of(context).showAgroSnackBar(
             const SnackBar(
               content: Text(
                 'No se pudo actualizar. Se muestran tus conversaciones recientes.',

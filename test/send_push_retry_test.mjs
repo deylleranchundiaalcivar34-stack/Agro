@@ -10,6 +10,8 @@ const reservations = new Map();
 const eventId = '40000000-0000-0000-0000-000000000001';
 let firstFailure = true;
 let lastNotification;
+let lastAndroid;
+let lastVisible;
 globalThis.fetch = async (url, options = {}) => {
   url = String(url);
   const response = (data, status = 200) => new Response(JSON.stringify(data), { status });
@@ -49,6 +51,8 @@ globalThis.fetch = async (url, options = {}) => {
     const body = JSON.parse(options.body);
     const token = body.message.token;
     lastNotification = body.message.data;
+    lastAndroid = body.message.android;
+    lastVisible = body.message.notification;
     deliveries.set(token, (deliveries.get(token) ?? 0) + 1);
     if (token === 'b' && firstFailure) return response({ error: 'rejected' }, 400);
     return response({ name: 'accepted' });
@@ -76,10 +80,15 @@ for (const kind of ['purchase','negotiation','visit_request']) {
   const response = await handler(new Request('https://example.test', {
     method: 'POST',
     headers: { authorization: 'Bearer test', 'content-type': 'application/json' },
-    body: JSON.stringify({ event_type: kind, reference_id: eventId, contract: 'chat05' }),
+    body: JSON.stringify({ event_type: kind, reference_id: eventId, contract: 'chat05', recipient_id: 'intruso' }),
   }));
   assert.equal(response.status,200);
   assert.equal(lastNotification.kind,kind);
+  assert.equal(lastNotification.recipient_id,'other','el servidor fija el receptor autorizado');
+  assert.equal(lastAndroid.notification.channel_id,'agro_updates');
+  assert.equal(lastAndroid.notification.icon,'ic_stat_agro');
+  assert.equal(lastAndroid.notification.visibility,'PRIVATE');
+  assert.deepEqual(lastVisible,{title:'Novedad en AGRO+',body:'Abre AGRO+ para consultar tus notificaciones.'});
   if (kind !== 'visit_request') assert.equal(lastNotification.chat_id,'chat');
   else { assert.equal(lastNotification.chat_id,undefined); assert.equal(lastNotification.visit_request_id,'00000000-0000-0000-0000-000000000070'); }
   assert.equal(lastNotification.event_id,kind + ':60000000-0000-0000-0000-000000000001');

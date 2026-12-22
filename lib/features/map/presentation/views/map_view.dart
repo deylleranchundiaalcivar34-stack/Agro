@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../producer_routes/presentation/widgets/journey_design.dart';
 import '../../../../core/router/navigation.dart';
 
@@ -591,7 +592,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
 
   void _notice(String message, {String? actionLabel, VoidCallback? onAction}) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         SnackBar(
           content: Text(message),
           action: actionLabel == null || onAction == null

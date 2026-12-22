@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../widgets/journey_calculation_summary.dart';
 import '../../../../core/router/navigation.dart';
 import '../widgets/journey_design.dart';
@@ -153,7 +154,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
     final choice = await checkJourneyStart(context, plan.stops.first.point);
     if (!mounted) return false;
     if (choice == JourneyStartChoice.approach) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text('Acércate al punto A del mapa y vuelve a iniciar.'),
         ),
@@ -318,7 +319,7 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
         )
         .firstOrNull;
     if (e == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(
           content: Text(
             'No hay una salida vigente. Actualiza la programación.',

@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../../core/router/navigation.dart';
 // Detalle del lote y acciones disponibles para su propietario o una cuenta compradora.
 
@@ -223,7 +224,7 @@ class _ProductDetailViewState extends State<ProductDetailView> {
             setState(() {
               _product = Future.value(updated);
             });
-            ScaffoldMessenger.of(context).showSnackBar(
+            ScaffoldMessenger.of(context).showAgroSnackBar(
               SnackBar(
                 content: Text('Producto actualizado a ${updated.phaseName}'),
               ),

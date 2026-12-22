@@ -1,3 +1,4 @@
+import '../../../../core/widgets/agro_feedback.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
 
 import 'package:flutter/material.dart';
@@ -157,7 +158,7 @@ class FavoritesView extends StatelessWidget {
       await context.read<FavoritesViewModel>().removeUnavailable(productId);
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).showAgroSnackBar(
         const SnackBar(content: Text('No se pudo quitar este producto.')),
       );
     }
