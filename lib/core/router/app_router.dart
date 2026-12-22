@@ -52,6 +52,7 @@ import '../../features/admin/presentation/views/admin_products_view.dart';
 import '../../features/admin/presentation/views/admin_catalog_view.dart';
 import '../../features/admin/presentation/views/admin_reports_view.dart';
 import '../../features/admin/presentation/widgets/admin_navigation.dart';
+import '../../features/producer_reports/presentation/producer_reports_view.dart';
 
 class AppRouter {
   /// Resuelve las restricciones de navegación para el rol autenticado.
@@ -61,6 +62,13 @@ class AppRouter {
     AdminNavigationMode mode = AdminNavigationMode.administrator,
   }) {
     final location = uri.path;
+    if ((location == AppRoutes.producerReports ||
+            location.startsWith('${AppRoutes.producerReports}/')) &&
+        role != UserRole.producer) {
+      return role == UserRole.admin && mode != AdminNavigationMode.producer
+          ? AppRoutes.adminHome
+          : AppRoutes.home;
+    }
     final adminRoute =
         location == AppRoutes.adminHome ||
         location.startsWith('${AppRoutes.adminHome}/');
@@ -346,6 +354,17 @@ class AppRouter {
           state: state,
           child: JourneyPlannerView(
             initialPoint: state.extra is LatLng ? state.extra as LatLng : null,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.producerReports,
+        pageBuilder: (context, state) => _fadeTransition(
+          context: context,
+          state: state,
+          child: ProducerReportsView(
+            key: ValueKey(authViewModel.currentUser?.id),
+            owner: authViewModel.currentUser?.id ?? '',
           ),
         ),
       ),

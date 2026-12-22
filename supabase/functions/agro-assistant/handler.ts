@@ -2,6 +2,7 @@ import {accountQueries} from './account_queries.ts';
 import {commercialSearchPlan, searchCommercialCatalogue} from './catalogue_search.ts';
 import {quickReplyContext, quickReplyInstruction, parseQuickReplies} from './quick_replies.ts';
 import {commercialContext, commercialInstruction, parseCommercialGuidance} from './commercial_guidance.ts';
+import {analyticsFilters, analyticsContext, analyticsInstruction, parseAnalytics} from './producer_analytics.ts';
 type Env = (key: string) => string | undefined;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const reply = (status: number, body: object) => new Response(JSON.stringify(body), {status, headers: {...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store'}});
@@ -34,7 +35,8 @@ export function createAssistantHandler(env: Env, fetcher: typeof fetch = fetch) 
       try { input = JSON.parse(raw); } catch { return reply(400, {error: 'Consulta inválida.'}); }
       const quick = input?.operation === 'chat_quick_replies';
       const commercial = input?.operation === 'commercial_guidance';
-      if (!input || !['producer', 'buyer'].includes(input.role) || (!quick && !commercial && (typeof input.question !== 'string' || !input.question.trim() || input.question.length > 1200))) return reply(400, {error: 'Revisa tu consulta.'});
+      const analytics = input?.operation === 'producer_analytics';
+      if (!input || !['producer', 'buyer'].includes(input.role) || (!quick && !commercial && !analytics && (typeof input.question !== 'string' || !input.question.trim() || input.question.length > 1200))) return reply(400, {error: 'Revisa tu consulta.'});
       const history = input.history ?? [];
       if (!Array.isArray(history) || history.length > 8 || history.some((m: Record<string, unknown>) => !m || !['user', 'assistant'].includes(m.role) || typeof m.text !== 'string' || m.text.length > 1600)) return reply(400, {error: 'Conversación demasiado extensa.'});
       const zone = input.zone;
@@ -52,6 +54,28 @@ export function createAssistantHandler(env: Env, fetcher: typeof fetch = fetch) 
       const profiles = await read('usuarios?select=tipos_usuario(nombre_tipo)&id_usuario=eq.' + user.id);
       const role = profiles[0]?.tipos_usuario?.nombre_tipo;
       if (!['producer', 'buyer'].includes(role) || role !== input.role) return reply(403, {error: 'El asistente está disponible para productor y comprador.'});
+      if (analytics) {
+        if (role !== 'producer') return reply(403, {error: 'Solo el titular productor puede analizar su actividad.'});
+        let filters;
+        try { filters = analyticsFilters(input); } catch { return reply(400, {error: 'Período o umbral inválido.'}); }
+        let context;
+        try {
+          context = analyticsContext(await read('rpc/agro_reportes_productor', filters), user.id, filters);
+        } catch { return reply(503, {error: 'Reportes pendientes de habilitación o sin conexión.'}); }
+        const {totales, opciones, ...period} = context;
+        if (!Object.keys(opciones).length) return reply(200, {context: period, recommendations: [], insufficient: true});
+        // Comparte el límite existente por usuario con el reconocimiento (5/minuto).
+        if (await read('rpc/agro_reservar_reconocimiento_producto', {}) !== true) return reply(429, {error: 'Límite de análisis alcanzado. Intenta más tarde.'});
+        const budget = await call(url + '/rest/v1/rpc/agro_reservar_llamada_gemini', {method: 'POST', headers: {apikey: budgetKey, Authorization: 'Bearer ' + budgetKey, 'Content-Type': 'application/json'}, body: '{}', signal: AbortSignal.timeout(5000)});
+        if (!budget.ok) return reply(503, {error: 'No se pudo verificar la cuota.'});
+        if (await budget.json() !== true) return reply(429, {error: 'Límite de análisis alcanzado. Intenta más tarde.'});
+        const response = await call('https://generativelanguage.googleapis.com/v1beta/interactions', {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key, 'Api-Revision': '2026-05-20'}, body: JSON.stringify({model: 'gemini-3.5-flash-lite', system_instruction: analyticsInstruction, input: JSON.stringify({ ...period, totales, opciones }), store: false, generation_config: {max_output_tokens: 180, thinking_level: 'minimal'}}), signal: AbortSignal.timeout(15000)});
+        if (!response.ok) return reply(response.status === 429 ? 429 : 503, {error: 'Análisis no disponible.'});
+        const output = await response.json();
+        const answer = typeof output.output_text === 'string' ? output.output_text : (output.steps ?? []).filter((s: {type: string}) => s.type === 'model_output').flatMap((s: {content: {type: string, text?: string}[]}) => s.content ?? []).filter((p: {type: string}) => p.type === 'text').map((p: {text: string}) => p.text).join('\n');
+        const recommendations = parseAnalytics(answer ?? '', opciones);
+        return recommendations.length ? reply(200, {context: period, recommendations}) : reply(503, {error: 'No se obtuvo orientación verificable.'});
+      }
       if (commercial) {
         if (role !== 'producer') return reply(403, {error: 'Solo el titular productor puede solicitar orientación.'});
         if (typeof input.productId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(input.productId)) return reply(400, {error: 'Producto inválido.'});

@@ -194,6 +194,13 @@ class AccountNavigationDrawer extends StatelessWidget {
                   ),
                   if (isProducer) ...[
                     _sectionLabel(context, 'PRODUCTOR'),
+                    if (role == UserRole.producer && !auth.isAdminProducerMode)
+                      _destination(
+                        context,
+                        icon: Icons.insights_outlined,
+                        label: 'Reportes y análisis',
+                        route: AppRoutes.producerReports,
+                      ),
                     _destination(
                       context,
                       icon: Icons.inventory_2_outlined,
