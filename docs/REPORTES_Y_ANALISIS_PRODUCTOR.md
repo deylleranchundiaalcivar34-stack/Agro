@@ -1,6 +1,6 @@
 # Reportes y análisis del productor
 
-Implementación local. No desplegada, compilada, instalada ni subida a GitHub. La cuenta productora obtiene su propia sección del menú; el panel administrativo se mantiene independiente.
+Implementado localmente en `c808fff`. **Backend integrado y verificado posteriormente:** RPC aplicada y `agro-assistant` v10 activo con JWT. Véase [DESPLIEGUE_REPORTES_PRODUCTOR.md](DESPLIEGUE_REPORTES_PRODUCTOR.md) para resultados reales, versión remota y pendientes de Android. No se compiló, instaló ni hizo push durante esa integración. El panel administrativo se mantiene independiente.
 
 ## Auditoría de fuentes y definición de indicadores
 
@@ -40,7 +40,7 @@ Se reutilizan las cuotas existentes: el límite por usuario de reconocimiento (5
 
 Las recomendaciones identifican período, umbral, indicadores y límites. Las cifras se vuelven a consultar al analizar y pueden diferir de una pantalla cargada antes. No ejecutan publicaciones, transiciones, precios, reservas, pedidos o cambios de recorrido.
 
-## SQL y seguridad: pendiente de despliegue autorizado
+## SQL y seguridad
 
 Migración: `supabase/migrations/20261223000000_reportes_productor.sql`.
 
@@ -50,13 +50,15 @@ No concede acceso directo a tablas, no relaja RLS y no modifica registros ni act
 
 Requiere la línea base conciliada existente de AGRO+ (inventario/HAB-03.1, pedidos/NEG-01 y recorridos/visitas). Algunas migraciones históricas son marcadores y no reconstruyen una base vacía. No debe ejecutarse un despliegue masivo para instalar esta única ampliación.
 
-Orden posterior, solo con autorización:
+Plan original de integración (ya ejecutado para SQL y Edge Function; resultados en la guía de despliegue):
 
 1. Validar la migración en una base local/de pruebas con esa línea base: productor A/B, comprador, administrador y anónimo; propios/ajenos; saldos sin apertura y sin conciliar; reservas; cohortes, límites de fecha y monedas históricas; no duplicación por líneas de pedido; paradas internas; datos vacíos y volumen.
 2. Aplicar únicamente esta migración después de sus dependencias verificadas. Desplegar la ampliación de `agro-assistant`; no hace falta cambiar secretos.
 3. Probar lectura/exportación en Android y orientación real de Gemini con cuotas y cambio de cuenta. Hasta entonces la APK instalada no contiene este módulo y el backend actual no tiene su contrato nuevo.
 
-## Validación local
+## Validación local de c808fff (corte anterior al despliegue)
+
+Este apartado conserva el resultado de la implementación local. La validación SQL real, HTTPS y Gemini posterior está documentada por separado; los pendientes de servidor mencionados aquí ya fueron atendidos.
 
 Resultado final: **30 pruebas Flutter y 31 pruebas Node aprobadas**. `flutter analyze`: cero errores y cero advertencias; 317 avisos informativos (incluidos los preexistentes y las deprecaciones del SDK). Los dos grupos no equivalen a una ejecución completa de todas las suites del proyecto.
 
