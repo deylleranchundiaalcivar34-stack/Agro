@@ -80,3 +80,29 @@ responseBody={error:{code:2009,message:'Route could not be found'}};
 r=await call(multiBody);assert.equal(r.status,422);assert.equal((await r.json()).code,'NO_ROUTE');
 providerStatus=403;r=await call(multiBody);assert.equal(r.status,503);assert.equal((await r.json()).code,'PROVIDER_AUTH');
 console.log('PASS diagnóstico: instrucciones activas, código ORS 2010 con parada, 2009 sin conexión y credenciales del proveedor diferenciadas.');
+
+// Dos visitas en el mismo lugar siguen siendo dos paradas comerciales.
+providerStatus=200;
+const repeated=[multiPoints[0],multiPoints[1],multiPoints[1]];
+responseBody={features:[{geometry:{coordinates:repeated.slice(0,2).map(p=>[p.longitude,p.latitude])},properties:{summary:{distance:100,duration:10},segments:[{distance:100,duration:10}],way_points:[0,1]}}]};
+const quotaBeforeRepeat=quotaCalls;
+r=await call({waypoints:repeated});assert.equal(r.status,200);
+const repeatedResult=await r.json();
+assert.equal(quotaCalls,quotaBeforeRepeat+1);
+assert.deepEqual(providerBody.coordinates,repeated.slice(0,2).map(p=>[p.longitude,p.latitude]));
+assert.deepEqual(repeatedResult.segments,[{distanceMeters:100,durationSeconds:10},{distanceMeters:0,durationSeconds:0}]);
+assert.deepEqual(repeatedResult.snappedDistancesMeters,[0,0,0]);
+assert.equal(repeated.length,3,'No eliminar paradas del plan comercial');
+for (const [input,expectedSegments] of [
+  [[multiPoints[0],multiPoints[0],multiPoints[1]],[{distanceMeters:0,durationSeconds:0},{distanceMeters:100,durationSeconds:10}]],
+  [[multiPoints[0],multiPoints[1],multiPoints[1],multiPoints[1]],[{distanceMeters:100,durationSeconds:10},{distanceMeters:0,durationSeconds:0},{distanceMeters:0,durationSeconds:0}]],
+]) {
+  r=await call({waypoints:input});assert.equal(r.status,200);
+  assert.deepEqual((await r.json()).segments,expectedSegments);
+}
+
+const withMiddleRepeat=[multiPoints[0],multiPoints[1],multiPoints[1],multiPoints[2]];
+providerStatus=404;responseBody={error:{code:2010,message:'Could not find routable point at coordinate 2'}};
+r=await call({waypoints:withMiddleRepeat});assert.equal(r.status,422);
+assert.equal((await r.json()).waypointIndex,3,'El error debe identificar la parada original');
+console.log('PASS coincidencias: una consulta y cuota, paradas conservadas, tramo sin desplazamiento y diagnóstico con índice original.');

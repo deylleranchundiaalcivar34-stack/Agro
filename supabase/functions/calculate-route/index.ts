@@ -66,9 +66,22 @@ Deno.serve(async (request: Request) => {
   const multi = Object.hasOwn(payload, "waypoints");
   const waypoints: Coordinates[] = multi ? payload.waypoints as Coordinates[] : [payload.origin, payload.destination] as Coordinates[];
   if (!Array.isArray(waypoints) || waypoints.length < 2 || waypoints.length > 12 ||
-      waypoints.some(point => !validCoordinates(point)) ||
-      waypoints.some((point, i) => i > 0 && point.latitude === waypoints[i-1].latitude && point.longitude === waypoints[i-1].longitude)) {
-    return respond(400, {error: "Selecciona entre 2 y 12 puntos válidos; las paradas consecutivas deben ser distintas."});
+      waypoints.some(point => !validCoordinates(point))) {
+    return respond(400, {error: "Selecciona entre 2 y 12 puntos válidos."});
+  }
+  // Una ubicación puede tener varias visitas: se compacta solo la consulta vial.
+  const routingPoints: Coordinates[] = [];
+  const sourceIndices: number[] = [];
+  const waypointIndices = waypoints.map((point, index) => {
+    const previous = routingPoints.at(-1);
+    if (!previous || point.latitude !== previous.latitude || point.longitude !== previous.longitude) {
+      routingPoints.push(point);
+      sourceIndices.push(index);
+    }
+    return routingPoints.length - 1;
+  });
+  if (routingPoints.length < 2) {
+    return respond(400, {error: "El recorrido necesita al menos dos ubicaciones distintas."});
   }
   const apiKey = Deno.env.get("ORS_API_KEY");
   if (!apiKey) return respond(503, { error: "El servicio de rutas no está configurado." });
@@ -101,7 +114,7 @@ Deno.serve(async (request: Request) => {
         signal: AbortSignal.timeout(15000),
         headers: { Authorization: apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
-          coordinates: waypoints.map(point => [point.longitude, point.latitude]),
+          coordinates: routingPoints.map(point => [point.longitude, point.latitude]),
           instructions: multi,
         }),
       },
@@ -117,7 +130,7 @@ Deno.serve(async (request: Request) => {
       if (providerCode === 2010) {
         const match = String(failure?.error?.message ?? "").match(/(?:point|coordinate)\s+(\d+)/i);
         const index = match ? Number(match[1]) : null;
-        return respond(422, {code:"WAYPOINT_NOT_ROUTABLE",waypointIndex:index!==null && index>=0 && index<waypoints.length?index:null,error:"Una parada no está cerca de una vía transitable. Corrige su ubicación en el mapa."});
+        return respond(422, {code:"WAYPOINT_NOT_ROUTABLE",waypointIndex:index!==null && index>=0 && index<routingPoints.length?sourceIndices[index]:null,error:"Una parada no está cerca de una vía transitable. Corrige su ubicación en el mapa."});
       }
       if (providerCode === 2009) return respond(422,{code:"NO_ROUTE",error:"No hay una conexión transitable entre estas paradas. Revisa accesos y restricciones."});
 
@@ -137,7 +150,7 @@ Deno.serve(async (request: Request) => {
     // Nunca recortar la cola: conserva destino y trazado completo con límite explícito.
     if (rawCoordinates.length > 100000) return respond(502, {error: "El recorrido es demasiado extenso. Divide el plan."});
     const segments = feature?.properties?.segments;
-    if (multi && (!Array.isArray(segments) || segments.length !== waypoints.length-1 || segments.some((s: any) =>
+    if (multi && (!Array.isArray(segments) || segments.length !== routingPoints.length-1 || segments.some((s: any) =>
       typeof s?.distance !== "number" || !Number.isFinite(s.distance) || s.distance < 0 ||
       typeof s?.duration !== "number" || !Number.isFinite(s.duration) || s.duration < 0))) {
       console.error(JSON.stringify({event:"ors_segments_missing",status:response.status,pointCount:waypoints.length}));
@@ -154,9 +167,9 @@ Deno.serve(async (request: Request) => {
     }
     const indices = feature?.properties?.way_points;
     let snappedDistancesMeters: number[] | undefined;
-    if (multi && Array.isArray(indices) && indices.length === waypoints.length && indices.every((i: unknown) => Number.isInteger(i) && Number(i)>=0 && Number(i)<points.length)) {
-      snappedDistancesMeters = indices.map((index: number,i: number) => {
-        const a=waypoints[i], b=points[index];
+    if (multi && Array.isArray(indices) && indices.length === routingPoints.length && indices.every((i: unknown) => Number.isInteger(i) && Number(i)>=0 && Number(i)<points.length)) {
+      snappedDistancesMeters = waypointIndices.map((index: number,i: number) => {
+        const a=waypoints[i], b=points[indices[index]];
         const rad=Math.PI/180, dLat=(b.latitude-a.latitude)*rad,dLon=(b.longitude-a.longitude)*rad;
         const h=Math.sin(dLat/2)**2+Math.cos(a.latitude*rad)*Math.cos(b.latitude*rad)*Math.sin(dLon/2)**2;
         return Math.round(6371000*2*Math.asin(Math.sqrt(Math.min(1,h))));
@@ -167,7 +180,11 @@ Deno.serve(async (request: Request) => {
       distanceMeters: summary.distance,
       durationSeconds: summary.duration,
       ...(snappedDistancesMeters ? {snappedDistancesMeters} : {}),
-      ...(multi ? {segments: segments.map((s: any) => ({distanceMeters: s.distance, durationSeconds:s.duration}))} : {}),
+      ...(multi ? {segments: waypointIndices.slice(1).map((index, i) => {
+        if (index === waypointIndices[i]) return {distanceMeters: 0, durationSeconds: 0};
+        const segment = segments[index - 1];
+        return {distanceMeters: segment.distance, durationSeconds: segment.duration};
+      })} : {}),
     });
   } catch (error) {
     console.error(JSON.stringify({event:"ors_connection_failure",kind:error instanceof Error?error.name:"UnknownError"}));
