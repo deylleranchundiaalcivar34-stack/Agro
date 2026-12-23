@@ -8,10 +8,36 @@ import '../../../../core/widgets/skeleton_block.dart';
 
 /// Galería de publicaciones con navegación horizontal y fotos sin recorte.
 class ProductPhotoGallery extends StatefulWidget {
-  const ProductPhotoGallery({super.key, required this.images, this.topAction});
+  const ProductPhotoGallery({
+    super.key,
+    required this.images,
+    this.topAction,
+    this.compact = false,
+  });
 
   final List<String> images;
   final Widget? topAction;
+  final bool compact;
+
+  static double heightFor(
+    BuildContext context,
+    double width, {
+    bool compact = false,
+    bool hasImages = true,
+  }) {
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    if (compact) {
+      if (!hasImages) return 96;
+      return (width * .46)
+          .clamp(96.0, (viewportHeight * .22).clamp(96.0, 190.0))
+          .toDouble();
+    }
+    final maxHeight = (viewportHeight * .36).clamp(
+      160.0,
+      hasImages ? 300.0 : 160.0,
+    );
+    return (width * .67).clamp(160.0, maxHeight).toDouble();
+  }
 
   @override
   State<ProductPhotoGallery> createState() => _ProductPhotoGalleryState();
@@ -30,13 +56,12 @@ class _ProductPhotoGalleryState extends State<ProductPhotoGallery> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final images = widget.images;
-      final maxHeight = (MediaQuery.sizeOf(context).height * .36).clamp(
-        160.0,
-        images.isEmpty ? 160.0 : 300.0,
+      final height = ProductPhotoGallery.heightFor(
+        context,
+        constraints.maxWidth,
+        compact: widget.compact,
+        hasImages: images.isNotEmpty,
       );
-      final height = (constraints.maxWidth * .67)
-          .clamp(160.0, maxHeight)
-          .toDouble();
       return ClipRRect(
         borderRadius: BorderRadius.circular(18),
         child: SizedBox(
@@ -48,10 +73,10 @@ class _ProductPhotoGalleryState extends State<ProductPhotoGallery> {
               ColoredBox(
                 color: AppColors.primarySurface,
                 child: images.isEmpty
-                    ? const Center(
+                    ? Center(
                         child: Icon(
                           Icons.eco_outlined,
-                          size: 72,
+                          size: widget.compact ? 48 : 72,
                           color: AppColors.primary,
                           semanticLabel: 'Publicación sin fotografías',
                         ),

@@ -23,6 +23,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/agro_ui.dart';
+import '../../../../core/widgets/agro_expansion_tile.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../../chat/data/repositories/contact_requests_repository.dart';
@@ -133,18 +134,27 @@ class _ProductDetailViewState extends State<ProductDetailView> {
       future: _product,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const SingleChildScrollView(
-            padding: EdgeInsets.all(16),
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AspectRatio(aspectRatio: 4 / 3, child: SkeletonBlock()),
-                SizedBox(height: 16),
-                SkeletonBlock(height: 28),
-                SizedBox(height: 8),
-                SkeletonBlock(height: 20),
-                SizedBox(height: 16),
-                SkeletonBlock(height: 72),
+                LayoutBuilder(
+                  builder: (context, constraints) => SizedBox(
+                    height: ProductPhotoGallery.heightFor(
+                      context,
+                      constraints.maxWidth,
+                      compact: true,
+                    ),
+                    child: const SkeletonBlock(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const SkeletonBlock(height: 28),
+                const SizedBox(height: 8),
+                const SkeletonBlock(height: 20),
+                const SizedBox(height: 12),
+                const SkeletonBlock(height: 72),
               ],
             ),
           );
@@ -458,6 +468,7 @@ class _DetailState extends State<_Detail> {
                           builder: (_, _) => review(),
                         ),
                     ProductPhotoGallery(
+                      compact: true,
                       images: product.fotografias.isNotEmpty
                           ? product.fotografias
                           : [?product.imagenUrl],
@@ -480,38 +491,42 @@ class _DetailState extends State<_Detail> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     _ProductHeading(
                       product: product,
                       showVisibility: canManage,
                     ),
-                    if (!canManage ||
-                        (product.estimatedHarvestDate != null &&
-                            !product.isOrganic)) ...[
-                      const SizedBox(height: 16),
-                      _ProductFacts(product: product, showQuantity: !canManage),
-                    ],
+                    const SizedBox(height: 12),
+                    _producerCard(readOnly),
                     if (product.description?.trim().isNotEmpty == true) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       AgroPanel(
                         padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                        child: AgroExpansionTile(
+                          key: PageStorageKey((
+                            'product-description',
+                            product.id,
+                          )),
+                          title: const Text('Descripción'),
                           children: [
-                            Text(
-                              'Descripción',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            SelectableText(
-                              product.description!.trim(),
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(height: 1.4),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: SelectableText(
+                                key: PageStorageKey((
+                                  'product-description-text',
+                                  product.id,
+                                )),
+                                product.description!.trim(),
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(height: 1.4),
+                              ),
                             ),
                           ],
                         ),
                       ),
                     ],
+                    const SizedBox(height: 12),
+                    _ProductFacts(product: product),
                     // El inventario conserva su saldo y operaciones.
                     if (canManage && !readOnly) ...[
                       const SizedBox(height: 12),
@@ -602,35 +617,6 @@ class _DetailState extends State<_Detail> {
                           listenable: inventory,
                           builder: (_, _) => _commercialPhaseSection(inventory),
                         ),
-                    const SizedBox(height: 16),
-                    FutureBuilder<PublicProducerLocation?>(
-                      future: _producerLocation,
-                      builder: (context, snapshot) =>
-                          FutureBuilder<PublicContactProfile?>(
-                            future: _producerProfile,
-                            builder: (context, avatarSnapshot) => _ProducerCard(
-                              location: snapshot.data,
-                              avatarUrl: avatarSnapshot.data?.avatarUrl,
-                              publicName: avatarSnapshot.data?.displayName,
-                              failed:
-                                  snapshot.hasError || avatarSnapshot.hasError,
-                              loading:
-                                  snapshot.connectionState !=
-                                      ConnectionState.done ||
-                                  avatarSnapshot.connectionState !=
-                                      ConnectionState.done,
-                              onTap: readOnly || snapshot.data == null
-                                  ? null
-                                  : () => context.pushOnce(
-                                      AppRoutes.publicProducerProfile
-                                          .replaceFirst(
-                                            ':producerId',
-                                            product.producerId,
-                                          ),
-                                    ),
-                            ),
-                          ),
-                    ),
                     if (canManage) ...[
                       const SizedBox(height: 16),
                       _OwnerActions(
@@ -684,6 +670,30 @@ class _DetailState extends State<_Detail> {
       ],
     );
   }
+
+  Widget _producerCard(bool readOnly) => FutureBuilder<PublicProducerLocation?>(
+    future: _producerLocation,
+    builder: (context, snapshot) => FutureBuilder<PublicContactProfile?>(
+      future: _producerProfile,
+      builder: (context, avatarSnapshot) => _ProducerCard(
+        location: snapshot.data,
+        avatarUrl: avatarSnapshot.data?.avatarUrl,
+        publicName: avatarSnapshot.data?.displayName,
+        failed: snapshot.hasError || avatarSnapshot.hasError,
+        loading:
+            snapshot.connectionState != ConnectionState.done ||
+            avatarSnapshot.connectionState != ConnectionState.done,
+        onTap: readOnly || snapshot.data == null
+            ? null
+            : () => context.pushOnce(
+                AppRoutes.publicProducerProfile.replaceFirst(
+                  ':producerId',
+                  widget.product.producerId,
+                ),
+              ),
+      ),
+    ),
+  );
 
   String? _phaseNotice(ProductInventoryViewModel inventory) {
     final stock = inventory.stock;
@@ -778,171 +788,166 @@ class _NonCommercialInventory extends StatelessWidget {
   );
 }
 
-/// Resumen público con precio destacado y metadatos adaptables.
+/// Resumen comercial del lote; el saldo reservable se valida en las acciones existentes.
 class _ProductHeading extends StatelessWidget {
   const _ProductHeading({required this.product, required this.showVisibility});
   final AgriculturalProduct product;
   final bool showVisibility;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          ProductStatusBadge(
-            showVisibility
-                ? '${product.phaseName} · ${product.isPublished ? 'Visible' : 'Oculta'}'
-                : product.phaseName,
-            multiline: true,
-          ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Text(
-        product.name,
-        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: AppColors.textPrimary,
-        ),
-      ),
-      const SizedBox(height: 4),
-      Text(product.phaseNotice, style: Theme.of(context).textTheme.bodySmall),
-      const SizedBox(height: 8),
-      Row(
-        children: [
-          const Icon(
-            Icons.category_outlined,
-            size: 18,
-            color: AppColors.textSecondary,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              product.categoryName,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: AppColors.textSecondary),
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final lotLabel = product.isOrganic
+        ? 'Para aprovechamiento'
+        : product.isPresale
+        ? 'Cosecha estimada'
+        : 'Lote anunciado';
+    final notice = product.isPresale
+        ? 'Cosecha futura; no disponible de inmediato.'
+        : product.isOrganic
+        ? product.phaseNotice
+        : product.isAlternativeChannels
+        ? 'Aptitud de uso y disponibilidad por confirmar; no acredita una reserva.'
+        : publicProductAvailabilityNotice;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            product.name,
+            style: text.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
             ),
           ),
-        ],
-      ),
-      if (!product.isOrganic) ...[
-        const SizedBox(height: 16),
-        Text(
-          '\$${formatPurchaseAmount(product.unitPrice.toStringAsFixed(4))}${product.unit == null ? '' : '/${product.unit!.symbol}'}',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            color: AppColors.primaryDark,
-            fontWeight: FontWeight.w800,
-          ),
         ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ProductStatusBadge(
+              showVisibility
+                  ? '${product.phaseName} · ${product.isPublished ? 'Visible' : 'Oculta'}'
+                  : product.phaseName,
+              multiline: true,
+            ),
+            Text(
+              product.categoryName,
+              style: text.bodySmall?.copyWith(color: AppColors.textSecondary),
+            ),
+          ],
+        ),
+        if (!product.isOrganic) ...[
+          const SizedBox(height: 8),
+          Text(
+            '\$${formatPurchaseAmount(product.unitPrice.toStringAsFixed(4))}${product.unit == null ? '' : '/${product.unit!.symbol}'}',
+            style: text.headlineSmall?.copyWith(
+              color: AppColors.primaryDark,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          if (product.unit == null)
+            Text('Unidad sin registrar', style: text.bodySmall),
+        ],
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              lotLabel,
+              style: text.bodyMedium?.copyWith(color: AppColors.textSecondary),
+            ),
+            Text(
+              product.quantityWithUnit,
+              style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+        if (product.isPresale && product.harvestLabel != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Fecha estimada: ${product.harvestLabel}',
+            style: text.bodySmall,
+          ),
+        ],
+        const SizedBox(height: 6),
         Text(
-          product.isPresale
-              ? 'Precio por medida · preventa'
-              : product.unit == null
-              ? 'Precio publicado · unidad sin registrar'
-              : 'Precio por unidad de medida',
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: AppColors.textSecondary),
+          notice,
+          style: text.bodySmall?.copyWith(color: AppColors.textSecondary),
         ),
       ],
-    ],
-  );
+    );
+  }
 }
 
-/// La cantidad física anunciada no sustituye el saldo validado al comprar.
+/// Fechas y alcance se consultan de forma progresiva, sin repetir el precio.
 class _ProductFacts extends StatelessWidget {
-  const _ProductFacts({required this.product, required this.showQuantity});
+  const _ProductFacts({required this.product});
   final AgriculturalProduct product;
-  final bool showQuantity;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (showQuantity)
-        _FactCard(
-          icon: Icons.inventory_2_outlined,
-          label: product.isOrganic
-              ? 'Cantidad no comercializable'
-              : product.isPresale
-              ? 'Cosecha estimada'
-              : 'Cantidad anunciada',
-          value: product.quantityWithUnit,
-        ),
-      if (showQuantity && !product.isOrganic) ...[
-        const SizedBox(height: 8),
-        Text(
-          product.isPresale
-              ? 'Estimación de cosecha; no confirma existencias físicas.'
-              : publicProductAvailabilityNotice,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: AppColors.textSecondary),
-        ),
-      ],
-      if (!product.isOrganic) ...[
-        const SizedBox(height: 8),
-        _FactCard(
-          icon: Icons.payments_outlined,
-          label: 'Precio unitario publicado',
-          value: product.priceWithUnit,
-        ),
-      ],
-      if (product.estimatedHarvestDate != null && !product.isOrganic) ...[
-        if (showQuantity) const SizedBox(height: 8),
-        _FactCard(
-          icon: Icons.calendar_month_outlined,
-          label: 'Fecha estimada de cosecha',
-          value: product.harvestLabel!,
+  Widget build(BuildContext context) => AgroPanel(
+    padding: const EdgeInsets.all(12),
+    child: AgroExpansionTile(
+      key: PageStorageKey(('product-facts', product.id, product.phaseName)),
+      title: const Text('Detalles del lote'),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(product.phaseNotice),
+            if (product.isPresale)
+              const Text(
+                'Estimación de cosecha; no confirma existencias físicas.',
+              ),
+            if (!product.isOrganic) const Text(publicProductAvailabilityNotice),
+            if (product.estimatedHarvestDate != null && !product.isOrganic)
+              _FactRow(
+                icon: Icons.calendar_month_outlined,
+                label: 'Fecha estimada de cosecha',
+                value: product.harvestLabel!,
+              ),
+            if (product.realHarvestDate != null && !product.isOrganic)
+              _FactRow(
+                icon: Icons.event_available_outlined,
+                label: 'Cosecha real confirmada',
+                value:
+                    '${product.realHarvestDate!.day.toString().padLeft(2, '0')}/${product.realHarvestDate!.month.toString().padLeft(2, '0')}/${product.realHarvestDate!.year}',
+              ),
+          ],
         ),
       ],
-      if (product.realHarvestDate != null && !product.isOrganic) ...[
-        const SizedBox(height: 12),
-        _FactCard(
-          icon: Icons.event_available_outlined,
-          label: 'Cosecha real confirmada',
-          value:
-              '${product.realHarvestDate!.day.toString().padLeft(2, '0')}/${product.realHarvestDate!.month.toString().padLeft(2, '0')}/${product.realHarvestDate!.year}',
-        ),
-      ],
-    ],
+    ),
   );
 }
 
-/// Fila de información compacta, sin alturas ni truncamientos forzados.
-class _FactCard extends StatelessWidget {
-  const _FactCard({
+class _FactRow extends StatelessWidget {
+  const _FactRow({
     required this.icon,
     required this.label,
     required this.value,
   });
   final IconData icon;
-  final String label;
-  final String value;
+  final String label, value;
 
   @override
-  Widget build(BuildContext context) => AgroPanel(
-    padding: const EdgeInsets.all(12),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
     child: Row(
       children: [
-        Icon(icon, color: AppColors.primary),
+        Icon(icon, size: 20, color: AppColors.primary),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                label,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
+              Text(label, style: Theme.of(context).textTheme.bodySmall),
+              Text(value, style: Theme.of(context).textTheme.titleSmall),
             ],
           ),
         ),
@@ -951,7 +956,7 @@ class _FactCard extends StatelessWidget {
   );
 }
 
-/// Presenta la informacion publica disponible del productor.
+/// Ficha pública: el perfil mantiene la autorización de publicaciones y recorridos.
 class _ProducerCard extends StatelessWidget {
   const _ProducerCard({
     required this.location,
@@ -962,10 +967,8 @@ class _ProducerCard extends StatelessWidget {
     required this.onTap,
   });
   final PublicProducerLocation? location;
-  final String? avatarUrl;
-  final String? publicName;
-  final bool failed;
-  final bool loading;
+  final String? avatarUrl, publicName;
+  final bool failed, loading;
   final VoidCallback? onTap;
 
   @override
@@ -974,80 +977,62 @@ class _ProducerCard extends StatelessWidget {
         ? publicName!.trim()
         : location?.alias ?? 'Productor de AGRO+';
     final initial = alias.trim().isEmpty ? 'P' : alias.trim()[0].toUpperCase();
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppColors.divider.withValues(alpha: .7)),
+    final text = Theme.of(context).textTheme;
+    return AgroPanel(
+      padding: const EdgeInsets.all(12),
+      onTap: onTap,
+      child: Row(
+        children: [
+          PublicProfileAvatar(
+            radius: 22,
+            initial: initial,
+            imageUrl: avatarUrl,
           ),
-          child: Row(
-            children: [
-              PublicProfileAvatar(
-                radius: 27,
-                initial: initial,
-                imageUrl: avatarUrl,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Productor',
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      loading ? 'Cargando productor…' : alias,
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    if (location != null) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.location_on_outlined,
-                            size: 16,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(width: 3),
-                          Expanded(
-                            child: Text(
-                              '${location!.placeName} · ubicación pública aproximada',
-
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: AppColors.textSecondary),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ] else if (!loading)
-                      Text(
-                        failed
-                            ? 'Información pública no disponible'
-                            : 'Ubicación no publicada',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: AppColors.textSecondary),
-                      ),
-                  ],
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Productor',
+                  style: text.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
-              ),
-              if (onTap != null)
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppColors.primary,
+                Text(
+                  loading ? 'Cargando productor…' : alias,
+                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w800),
                 ),
-            ],
+                if (location != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${location!.placeName} · zona pública aproximada',
+                    style: text.bodySmall,
+                  ),
+                ] else if (!loading)
+                  Text(
+                    failed
+                        ? 'Información pública no disponible'
+                        : 'Ubicación no publicada',
+                    style: text.bodySmall,
+                  ),
+                if (onTap != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Ver perfil y recorridos públicos',
+                    style: text.labelMedium?.copyWith(
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.primary),
+          ],
+        ],
       ),
     );
   }

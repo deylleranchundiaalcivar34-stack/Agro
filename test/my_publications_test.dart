@@ -842,10 +842,13 @@ void main() {
         final before = calls;
         final scroll = find.byType(Scrollable).first;
         await tester.scrollUntilVisible(
-          find.byType(SelectableText),
+          find.text('Descripción'),
           120,
           scrollable: scroll,
         );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Descripción'));
+        await tester.pumpAndSettle();
         expect(find.text(rows[0]['descripcion'] as String), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.drag(scroll, const Offset(0, 500));
@@ -917,7 +920,7 @@ void main() {
     await open(tester, page: detailOfFirstProduct());
     expect(find.text('Tomates'), findsOneWidget);
     expect(find.text('\$3.125/kg'), findsOneWidget);
-    expect(find.text('Cantidad anunciada'), findsOneWidget);
+    expect(find.text('Lote anunciado'), findsOneWidget);
     expect(find.textContaining('no confirma stock libre'), findsOneWidget);
     expect(find.text('Pedidos asociados'), findsNothing);
     expect(find.text('Editar información'), findsNothing);

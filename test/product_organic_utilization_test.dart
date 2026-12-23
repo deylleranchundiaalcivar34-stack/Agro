@@ -12,6 +12,7 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:proyecto_agro/features/products/data/models/agricultural_product.dart';
+import 'package:proyecto_agro/features/products/data/models/agricultural_category.dart';
 import 'package:proyecto_agro/features/products/data/services/product_service.dart';
 import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
 import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
@@ -21,6 +22,13 @@ import 'package:proyecto_agro/features/auth/data/repositories/profile_repository
 import 'package:proyecto_agro/features/auth/presentation/viewmodels/auth_viewmodel.dart';
 
 import 'product_delete_test.dart' show DeleteTestSupabase;
+
+// El cambio de fase no verifica el caché nativo; la referencia simulada ya es vacía.
+class _PhaseUiRepository extends ProductsRepository {
+  _PhaseUiRepository({required super.supabaseService});
+  @override
+  Future<List<AgriculturalCategory>> getCategories() async => [];
+}
 
 void main() {
   late SupabaseClient client;
@@ -536,7 +544,7 @@ void main() {
   testWidgets(
     'solo propietario ve acción, confirma salida y bloquea doble envío',
     (tester) async {
-      final vm = ProductsViewModel(productsRepository: repository);
+      final vm = ProductsViewModel(productsRepository: _PhaseUiRepository(supabaseService: supabase));
       addTearDown(vm.dispose);
       AgriculturalProduct? changed;
       Future<void> mount(AuthViewModel auth, Map<String, dynamic> data) async {
