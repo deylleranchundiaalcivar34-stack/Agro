@@ -72,3 +72,42 @@ Resultado final: **30 pruebas Flutter y 31 pruebas Node aprobadas**. `flutter an
 ## Fuera de alcance por falta de datos
 
 Ganancia neta, pagos/cobros, demanda futura, precios de mercado, tendencias regionales, paradas rentables y mejores horarios económicos. También hace falta más historial/eventos para la fecha real de aceptación/entrega de todas las operaciones, visitas efectivamente realizadas y origen del recorrido público consultado antes de una solicitud. No se agregaron esos eventos ni se reinterpretaron registros existentes.
+
+## Reorganización visual del dashboard
+
+Esta etapa cambia únicamente la presentación y sus pruebas. Conserva los modelos, servicio, cálculos, RPC, JWT, cuotas de Gemini, exportadores y contratos comerciales existentes. No comprueba ni cambia el estado remoto del despliegue.
+
+### Auditoría y nueva jerarquía
+
+| Antes | Ahora |
+| --- | --- |
+| Filtros de período y stock siempre visibles antes de los datos | Un control compacto abre los filtros 7/30/90 días y rango personalizado existentes. El umbral aparece solo en Inventario. |
+| Seis cifras en Resumen y explicaciones extensas | Cuatro cifras principales por pestaña, con icono, cifra y alcance temporal. Publicaciones del período, acuerdos y cancelados siguen en detalles. |
+| Alertas mezcladas con explicaciones | «Qué revisar» agrupa evidencia real y acciones hacia inventario, productos o recorridos. No presenta solicitudes recibidas como pendientes. |
+| Todas las series usaban barras del mismo estilo | Comparación horizontal para rankings, evolución azul por fecha y distribución por fases con colores y conteos. Uno o dos resultados se muestran como cifras, sin gráfica innecesaria. |
+| Párrafos técnicos interrumpían cada sección | Definiciones, exclusiones, saldos, muestra y limitaciones quedan en desplegables. Se mantienen visibles las diferencias esenciales entre solicitudes, pedidos, entregas y saldos sin verificar. |
+| Exportación extensa repetida al pie | Acción en el encabezado con panel para seleccionar Excel o CSV. Mantiene los mismos archivos, período, umbral y alcance. |
+| Gemini devolvía una lista de párrafos | Tarjetas con título, cifras y sugerencia originales del servidor, lectura ampliada y destino existente cuando el texto corresponde a una opción conocida. |
+
+### Lectura por pestaña
+
+- Resumen: publicaciones visibles actuales, solicitudes del período y estados actuales de pedidos confirmados y entregados del período. Valor comprometido separado de cobros o ganancias; evolución diaria y productos más solicitados.
+- Inventario: agotados, bajos, sin verificar e interés con poco stock. Distribución actual por fase y detalle paginado de productos/saldos, movimientos, falta de base y ausencia de actividad. No suma unidades ni cambia saldos.
+- Recorridos: finalizaciones reales, solicitudes de visita, aceptadas actuales y solicitudes sin vínculo. Incorporación por recorrido como comparación principal; paradas públicas y horas reales de recepción en detalles. No atribuye visitas por cercanía ni trata aceptadas como realizadas.
+
+Los gráficos temporales usan las fechas reales del reporte en calendario de Ecuador. No añaden días, interpolan huecos ni muestran porcentajes de crecimiento. Ofrecen cifras accesibles por fecha y usan una tabla cuando no hay historial suficiente o fechas válidas. La gráfica de fases no mezcla estados de inventario que podrían solaparse.
+
+Gemini conserva su solicitud voluntaria y vuelve a consultar el contexto en el servidor. Las tarjetas no sustituyen cifras de la respuesta con cifras del panel, que puede ser anterior. Sus acciones abren módulos relacionados, sin deducir IDs de productos o recorridos desde texto. Una opción no reconocida mantiene el texto y omite el destino. La respuesta completa, los límites y la privacidad siguen accesibles; cambiar filtros invalida la orientación anterior.
+
+Los desplegables tienen claves de almacenamiento independientes del desplazamiento. Se conserva el estado al regresar y se evita la colisión entre el scroll y el estado de expansión. Se reutilizan ProfileSubpage, AgroPanel, AgroExpansionTile, el selector de período, los selectores de formato, el skeleton y la navegación existentes. Sin dependencias nuevas.
+
+### Validación de esta etapa
+
+- 92 pruebas Flutter aprobadas en 11 archivos: métricas/servicio de Reportes, dashboard, gráficos, exportación, administración, modos por rol, navegación e Inicio.
+- 14 pruebas Node aprobadas de analítica del productor: JWT, titular, cuotas, datos agregados autorizados, respuesta sin actividad y fallos del proveedor. Sin peticiones reales a Gemini ni cambios de backend.
+- Casos de 320 px con texto al 180 %, 390 px y escritorio; movimiento reducido, filtros y rango personalizado, saldos nulos, estados vacíos/error, cambio de cuenta, archivos Excel/CSV y regreso desde productos/recorridos.
+- Los gráficos verifican que no se unen días ausentes ni se inventa una tendencia con uno o dos registros o conteos vacíos.
+- `flutter analyze --no-pub`: sin errores ni advertencias. Permanecen avisos informativos del proyecto/SDK, incluida la deprecación general de Material.
+- Revisión de composición mediante renders de widgets con datos simulados, estilos actuales y fuente local sustituta. No constituye revisión física ni validación de APIs reales en Android.
+
+Pendiente: revisión física de proporciones con la tipografía real, controles con TalkBack, selector de fechas, scroll/regreso, paneles y guardado de archivos en Android. No se compiló APK, instaló, desplegó ni hizo push. Los cambios ajenos se conservan fuera del commit.
