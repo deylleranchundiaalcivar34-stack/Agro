@@ -106,11 +106,20 @@ abstract class AppTheme {
         error: AppColors.error,
       ),
       scaffoldBackgroundColor: AppColors.background,
-      iconTheme: const IconThemeData(size: 24),
+      iconTheme: const IconThemeData(size: AgroUi.icon),
+      listTileTheme: const ListTileThemeData(
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: AgroUi.inset,
+          vertical: AgroUi.spaceXs,
+        ),
+        horizontalTitleGap: AgroUi.gap,
+        minLeadingWidth: AgroUi.icon,
+      ),
       materialTapTargetSize: MaterialTapTargetSize.padded,
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 48),
+          iconSize: AgroUi.iconSmall,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -121,6 +130,7 @@ abstract class AppTheme {
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 48),
           foregroundColor: AppColors.primary,
+          iconSize: AgroUi.iconSmall,
           side: const BorderSide(color: AppColors.inputBorder),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(
@@ -132,6 +142,12 @@ abstract class AppTheme {
         style: ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
       ),
       dialogTheme: const DialogThemeData(
+        actionsPadding: EdgeInsets.fromLTRB(
+          AgroUi.inset,
+          AgroUi.spaceSm,
+          AgroUi.inset,
+          AgroUi.inset,
+        ),
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,

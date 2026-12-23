@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
+import 'agro_ui.dart';
 
 enum AgroFeedbackKind { success, information, warning, error }
 
@@ -36,7 +37,7 @@ class AgroAlert extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     liveRegion: true,
     child: Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AgroUi.gap),
       decoration: BoxDecoration(
         color: kind.background,
         borderRadius: BorderRadius.circular(12),
@@ -58,9 +59,13 @@ class _FeedbackBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ExcludeSemantics(
-          child: Icon(kind.icon, color: kind.foreground, size: 22),
+          child: Icon(
+            kind.icon,
+            color: kind.foreground,
+            size: AgroUi.iconSmall,
+          ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: AgroUi.gap),
         Expanded(child: child),
       ],
     ),

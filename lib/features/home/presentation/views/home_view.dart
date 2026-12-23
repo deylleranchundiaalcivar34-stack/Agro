@@ -1,3 +1,4 @@
+import '../../../../core/constants/agro_icons.dart';
 import '../widgets/home_role_shortcuts.dart';
 import '../../../../core/router/navigation.dart';
 
@@ -214,7 +215,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
                     child: const ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
-                        Icons.auto_awesome_outlined,
+                        AgroIcons.assistant,
                         color: AppColors.primary,
                       ),
                       title: Text('Asistente AGRO+'),
@@ -482,7 +483,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
       children: [
         const CircleAvatar(
           backgroundColor: AppColors.primarySurface,
-          child: Icon(Icons.map_outlined, color: AppColors.primaryDark),
+          child: Icon(AgroIcons.map, color: AppColors.primaryDark),
         ),
         const SizedBox(width: AgroUi.gap),
         Expanded(
@@ -578,7 +579,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
 
   Widget _buildChatShortcut(BuildContext context) => OutlinedButton.icon(
     onPressed: () => context.go(AppRoutes.chatList),
-    icon: const Icon(Icons.chat_bubble_outline_rounded),
+    icon: const Icon(AgroIcons.chat),
     label: const Text('Ir a mis conversaciones'),
     style: OutlinedButton.styleFrom(
       foregroundColor: AppColors.primaryDark,

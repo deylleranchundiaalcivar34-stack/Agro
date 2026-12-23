@@ -1,8 +1,10 @@
 import '../widgets/agro_feedback.dart';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../constants/app_colors.dart';
+import '../constants/agro_icons.dart';
 import '../widgets/agro_ui.dart';
 import 'usage_analytics.dart';
 
@@ -31,21 +33,38 @@ class UsageAnalyticsConsentBanner extends StatelessWidget {
       elevation: 0,
       shape: AgroUi.panelShape,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.all(AgroUi.inset),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Ayúdanos a mejorar AGRO+',
-              style: theme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const ExcludeSemantics(
+                  child: Icon(
+                    AgroIcons.privacy,
+                    size: AgroUi.icon,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(width: AgroUi.gap),
+                Expanded(
+                  child: Text(
+                    'Ayúdanos a mejorar AGRO+',
+                    style: theme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AgroUi.gap),
             Text(
               'Compartir estadísticas es opcional. Ayuda a mejorar AGRO+ y puedes cambiar tu elección en Seguridad.',
               style: theme.bodyMedium,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AgroUi.inset),
             _ConsentActions(analytics: analytics),
           ],
         ),
@@ -82,7 +101,7 @@ class UsageAnalyticsPrivacySection extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: consent == null
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    padding: const EdgeInsets.all(AgroUi.inset),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -90,9 +109,9 @@ class UsageAnalyticsPrivacySection extends StatelessWidget {
                           _title,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: AgroUi.gap),
                         description,
-                        const SizedBox(height: 8),
+                        const SizedBox(height: AgroUi.inset),
                         _ConsentActions(analytics: analytics),
                       ],
                     ),
@@ -132,23 +151,40 @@ class _ConsentActions extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (analytics.changing) _consentProgress,
-      Wrap(
-        alignment: WrapAlignment.end,
-        spacing: 8,
-        children: [
-          OutlinedButton(
-            onPressed: analytics.changing
-                ? null
-                : () => _saveConsent(context, analytics, false),
-            child: const Text('Continuar sin compartir'),
-          ),
-          FilledButton(
-            onPressed: analytics.changing
-                ? null
-                : () => _saveConsent(context, analytics, true),
-            child: const Text('Permitir estadísticas'),
-          ),
-        ],
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final buttons = <Widget>[
+            OutlinedButton(
+              onPressed: analytics.changing
+                  ? null
+                  : () => _saveConsent(context, analytics, false),
+              child: const Text('Continuar sin compartir'),
+            ),
+            FilledButton(
+              onPressed: analytics.changing
+                  ? null
+                  : () => _saveConsent(context, analytics, true),
+              child: const Text('Permitir estadísticas'),
+            ),
+          ];
+          if (constraints.maxWidth < 560 ||
+              MediaQuery.textScalerOf(context).scale(14) > 21) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                buttons[0],
+                const SizedBox(height: AgroUi.spaceSm),
+                buttons[1],
+              ],
+            );
+          }
+          return Wrap(
+            alignment: WrapAlignment.start,
+            spacing: AgroUi.spaceSm,
+            runSpacing: AgroUi.spaceSm,
+            children: buttons,
+          );
+        },
       ),
     ],
   );

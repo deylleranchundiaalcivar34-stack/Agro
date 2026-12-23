@@ -1,3 +1,4 @@
+import '../../../../core/constants/agro_icons.dart';
 import '../../../../core/router/navigation.dart';
 
 import 'package:flutter/material.dart';
@@ -25,7 +26,7 @@ class ProfileNotificationsAction extends StatelessWidget {
           label: ExcludeSemantics(child: Text(unread > 99 ? '99+' : '$unread')),
           backgroundColor: AppColors.warning,
           textColor: AppColors.textPrimary,
-          child: const Icon(Icons.notifications_none_rounded),
+          child: const Icon(AgroIcons.notifications),
         ),
       ),
     );

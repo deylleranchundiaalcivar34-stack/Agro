@@ -4,8 +4,13 @@ import 'package:flutter/services.dart';
 import '../constants/app_colors.dart';
 
 abstract final class AgroUi {
+  static const double spaceXs = 4;
+  static const double spaceSm = 8;
   static const double inset = 16;
   static const double gap = 12;
+  static const double spaceLg = 24;
+  static const double iconSmall = 20;
+  static const double icon = 24;
   static const double radius = 18;
   static const corners = BorderRadius.all(Radius.circular(radius));
   static const outline = BorderSide(color: AppColors.divider);

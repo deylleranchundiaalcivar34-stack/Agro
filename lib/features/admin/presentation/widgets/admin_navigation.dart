@@ -1,3 +1,4 @@
+import '../../../../core/constants/agro_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -62,8 +63,8 @@ class AdminNavigation extends StatelessWidget {
                     label: 'Usuarios',
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.inventory_2_outlined),
-                    selectedIcon: Icon(Icons.inventory_2),
+                    icon: Icon(AgroIcons.products),
+                    selectedIcon: Icon(Icons.grid_view_rounded),
                     label: 'Productos',
                   ),
                   NavigationDestination(

@@ -33,6 +33,52 @@ Widget _app(UsageAnalytics analytics, Widget child) =>
 const _saveError = 'No se pudo guardar tu preferencia. Intenta de nuevo.';
 
 void main() {
+  for (final layout in [(320.0, 1.0), (320.0, 1.6), (720.0, 1.0)]) {
+    testWidgets(
+      'consentimiento legible y separado a ${layout.$1}, texto ${layout.$2}',
+      (tester) async {
+        tester.view.physicalSize = Size(layout.$1, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final collection = <bool>[];
+        final analytics = await _restoreAnalytics(
+          writePreference: (_) async {},
+          collectionStates: collection,
+        );
+        await tester.pumpWidget(
+          _app(
+            analytics,
+            MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(layout.$2)),
+              child: const SingleChildScrollView(
+                child: UsageAnalyticsConsentBanner(),
+              ),
+            ),
+          ),
+        );
+        final decline = tester.getRect(
+          find.widgetWithText(OutlinedButton, 'Continuar sin compartir'),
+        );
+        final accept = tester.getRect(
+          find.widgetWithText(FilledButton, 'Permitir estadísticas'),
+        );
+        if (layout.$1 < 560) {
+          expect(accept.top - decline.bottom, greaterThanOrEqualTo(8));
+          expect(accept.left, decline.left);
+          expect(accept.width, decline.width);
+        } else {
+          final separation = accept.top >= decline.bottom
+              ? accept.top - decline.bottom
+              : accept.left - decline.right;
+          expect(separation, greaterThanOrEqualTo(8));
+        }
+        expect(analytics.consent, isNull);
+        expect(collection, [false]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets(
     'rechaza estadísticas y permite revisar la decisión en Seguridad',
     (tester) async {

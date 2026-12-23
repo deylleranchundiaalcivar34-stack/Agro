@@ -1,3 +1,4 @@
+import '../../../../core/constants/agro_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_routes.dart';
@@ -24,7 +25,7 @@ class HomeRoleShortcuts extends StatelessWidget {
                 : AppRoutes.profileOrders,
           ),
           icon: Icon(
-            producer ? Icons.inventory_2_outlined : Icons.receipt_long_outlined,
+            producer ? AgroIcons.inventory : AgroIcons.orders,
             size: 20,
           ),
           label: Text(producer ? 'Mi inventario' : 'Mis pedidos'),
@@ -34,7 +35,7 @@ class HomeRoleShortcuts extends StatelessWidget {
             producer ? AppRoutes.producerRoutes : AppRoutes.visitRequests,
           ),
           icon: Icon(
-            producer ? Icons.route_outlined : Icons.event_available_outlined,
+            producer ? AgroIcons.journeys : Icons.event_available_outlined,
             size: 20,
           ),
           label: Text(producer ? 'Mis recorridos' : 'Mis visitas'),

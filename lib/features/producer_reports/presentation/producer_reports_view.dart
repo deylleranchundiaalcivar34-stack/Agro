@@ -1,3 +1,4 @@
+import '../../../core/constants/agro_icons.dart';
 import '../../../core/widgets/agro_feedback.dart';
 
 import 'package:flutter/material.dart';
@@ -397,7 +398,7 @@ class _ProducerReportsViewState extends State<ProducerReportsView> {
           ),
           TextButton.icon(
             onPressed: () => context.pushOnce(AppRoutes.producerRoutes),
-            icon: const Icon(Icons.route_outlined),
+            icon: const Icon(AgroIcons.journeys),
             label: const Text('Consultar mis recorridos'),
           ),
         ],
@@ -412,7 +413,7 @@ class _ProducerReportsViewState extends State<ProducerReportsView> {
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
           onPressed: model.analyzing ? null : model.analyze,
-          icon: const Icon(Icons.auto_awesome_outlined),
+          icon: const Icon(AgroIcons.assistant),
           label: Text(
             model.analyzing ? 'Analizando…' : 'Analizar mi actividad con IA',
           ),

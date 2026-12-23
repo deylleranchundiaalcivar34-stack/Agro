@@ -1,3 +1,4 @@
+import '../../../../core/constants/agro_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -186,17 +187,17 @@ class _MainNavigationViewState extends State<MainNavigationView> {
     ),
     NavigationDestination(
       label: 'Comprar',
-      icon: Icon(Icons.grid_view_outlined),
+      icon: Icon(AgroIcons.products),
       selectedIcon: Icon(Icons.grid_view_rounded),
     ),
     NavigationDestination(
       label: 'Mapa',
-      icon: Icon(Icons.map_outlined),
+      icon: Icon(AgroIcons.map),
       selectedIcon: Icon(Icons.map_rounded),
     ),
     NavigationDestination(
       label: 'Chat',
-      icon: Icon(Icons.chat_bubble_outline_rounded),
+      icon: Icon(AgroIcons.chat),
       selectedIcon: Icon(Icons.chat_bubble_rounded),
     ),
   ];
@@ -376,7 +377,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
                     _buyerDestinations[0],
                     const NavigationDestination(
                       label: 'Catalogo',
-                      icon: Icon(Icons.grid_view_outlined),
+                      icon: Icon(AgroIcons.products),
                       selectedIcon: Icon(Icons.grid_view_rounded),
                     ),
                     ..._buyerDestinations.skip(2),
@@ -427,7 +428,7 @@ class _MainNavigationViewState extends State<MainNavigationView> {
             context,
             branchIndex: 1,
             label: 'Comprar',
-            icon: Icons.grid_view_outlined,
+            icon: AgroIcons.products,
             selectedIcon: Icons.grid_view_rounded,
           ),
           Expanded(
@@ -457,14 +458,14 @@ class _MainNavigationViewState extends State<MainNavigationView> {
             context,
             branchIndex: 2,
             label: 'Mapa',
-            icon: Icons.map_outlined,
+            icon: AgroIcons.map,
             selectedIcon: Icons.map_rounded,
           ),
           _producerDestination(
             context,
             branchIndex: 3,
             label: 'Chat',
-            icon: Icons.chat_bubble_outline_rounded,
+            icon: AgroIcons.chat,
             selectedIcon: Icons.chat_bubble_rounded,
           ),
         ],

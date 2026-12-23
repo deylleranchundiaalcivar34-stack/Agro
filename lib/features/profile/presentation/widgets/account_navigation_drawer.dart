@@ -1,3 +1,4 @@
+import '../../../../core/constants/agro_icons.dart';
 import '../../../../core/router/navigation.dart';
 
 import 'dart:math' as math;
@@ -175,7 +176,7 @@ class AccountNavigationDrawer extends StatelessWidget {
                   if (isMarketplaceUser) ...[
                     _destination(
                       context,
-                      icon: Icons.receipt_long_outlined,
+                      icon: AgroIcons.orders,
                       label: 'Mis pedidos',
                       route: AppRoutes.profileOrders,
                     ),
@@ -188,7 +189,7 @@ class AccountNavigationDrawer extends StatelessWidget {
                   ],
                   _destination(
                     context,
-                    icon: Icons.shield_outlined,
+                    icon: AgroIcons.privacy,
                     label: 'Seguridad',
                     route: AppRoutes.profileSecurity,
                   ),
@@ -197,13 +198,13 @@ class AccountNavigationDrawer extends StatelessWidget {
                     if (role == UserRole.producer && !auth.isAdminProducerMode)
                       _destination(
                         context,
-                        icon: Icons.insights_outlined,
+                        icon: AgroIcons.reports,
                         label: 'Reportes y análisis',
                         route: AppRoutes.producerReports,
                       ),
                     _destination(
                       context,
-                      icon: Icons.inventory_2_outlined,
+                      icon: AgroIcons.products,
                       label: 'Mis publicaciones',
                       route: Uri(
                         path: AppRoutes.products,
@@ -212,7 +213,7 @@ class AccountNavigationDrawer extends StatelessWidget {
                     ),
                     _destination(
                       context,
-                      icon: Icons.route_outlined,
+                      icon: AgroIcons.journeys,
                       label: 'Recorridos',
                       route: AppRoutes.producerRoutes,
                     ),
