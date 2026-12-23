@@ -6,14 +6,9 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 class AssistantAudioException implements Exception {
-  const AssistantAudioException(
-    this.message, {
-    this.permission = false,
-    this.noSpeech = false,
-  });
+  const AssistantAudioException(this.message, {this.permission = false});
   final String message;
   final bool permission;
-  final bool noSpeech;
 }
 
 abstract class AssistantAudio {
@@ -123,8 +118,6 @@ class DeviceAssistantAudio implements AssistantAudio {
               ? 'No se reconoció una consulta. Reintenta o escribe.'
               : 'No se pudo completar el dictado. Reintenta o continúa por texto.',
           permission: permission,
-          noSpeech:
-              code.contains('no_match') || code.contains('speech_timeout'),
         ),
       );
     }

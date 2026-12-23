@@ -220,7 +220,7 @@ class _HomeViewContentState extends State<_HomeViewContent> {
                       ),
                       title: Text('Asistente AGRO+'),
                       subtitle: Text(
-                        'Productos, pedidos y visitas · Texto, voz y manos libres',
+                        'Productos, pedidos y visitas · Consulta por texto o dictado',
                       ),
                       trailing: Icon(Icons.chevron_right),
                     ),
