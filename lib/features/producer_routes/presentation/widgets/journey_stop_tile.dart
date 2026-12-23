@@ -25,6 +25,20 @@ class JourneyStopTile extends StatelessWidget {
   final bool enabled;
   final bool readOnly;
   final ValueChanged<String> onAction;
+  Widget _dragTarget(Widget child) => readOnly
+      ? child
+      : ReorderableDragStartListener(
+          index: index,
+          enabled: enabled,
+          child: Tooltip(
+            message: 'Arrastrar parada $label',
+            child: Semantics(
+              label: 'Arrastrar parada $label',
+              hint: 'También puedes reordenar desde Opciones de parada.',
+              child: child,
+            ),
+          ),
+        );
   @override
   Widget build(BuildContext context) => Material(
     color: AppColors.surface,
@@ -36,51 +50,53 @@ class JourneyStopTile extends StatelessWidget {
           children: [
             SizedBox(
               width: 48,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned.fill(
-                    child: Column(
-                      children: [
-                        Expanded(
-                          child: Center(
-                            child: index > 0
-                                ? Container(
-                                    width: 2,
-                                    color: AppColors.primary.withValues(
-                                      alpha: .3,
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
+              child: _dragTarget(
+                Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Center(
+                              child: index > 0
+                                  ? Container(
+                                      width: 2,
+                                      color: AppColors.primary.withValues(
+                                        alpha: .3,
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 34),
-                        Expanded(
-                          child: Center(
-                            child: index < count - 1
-                                ? Container(
-                                    width: 2,
-                                    color: AppColors.primary.withValues(
-                                      alpha: .3,
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
+                          const SizedBox(height: 34),
+                          Expanded(
+                            child: Center(
+                              child: index < count - 1
+                                  ? Container(
+                                      width: 2,
+                                      color: AppColors.primary.withValues(
+                                        alpha: .3,
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Center(
-                    child: CircleAvatar(
-                      radius: 17,
-                      backgroundColor: AppColors.primary,
-                      child: Text(
-                        label,
-                        style: const TextStyle(color: AppColors.surface),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    Center(
+                      child: CircleAvatar(
+                        radius: 17,
+                        backgroundColor: AppColors.primary,
+                        child: Text(
+                          label,
+                          style: const TextStyle(color: AppColors.surface),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             Expanded(
@@ -98,7 +114,9 @@ class JourneyStopTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '$role · ${stop.visitMinutes} min de visita',
+                        index == 0
+                            ? 'Origen del recorrido'
+                            : '$role · ${stop.visitMinutes} min de visita',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       if (extraInfo != null)
@@ -112,22 +130,6 @@ class JourneyStopTile extends StatelessWidget {
                 ),
               ),
             ),
-            if (!readOnly)
-              ReorderableDragStartListener(
-                index: index,
-                enabled: enabled,
-                child: Semantics(
-                  label: 'Arrastrar parada $label',
-                  hint: 'También puedes reordenar desde Opciones de parada.',
-                  child: SizedBox(
-                    width: 48,
-                    child: Tooltip(
-                      message: 'Arrastrar parada $label',
-                      child: const Icon(Icons.drag_indicator, size: 20),
-                    ),
-                  ),
-                ),
-              ),
             if (!readOnly)
               Center(
                 child: PopupMenuButton<String>(

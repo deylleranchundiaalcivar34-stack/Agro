@@ -14,6 +14,25 @@ class AgriculturalProduct {
       phaseName.trim().toLowerCase() == 'aprovechamiento orgánico';
   String get quantityLabel =>
       isPresale ? 'Cantidad anunciada' : 'Cantidad disponible';
+  String get publicQuantityLabel => isPresale
+      ? 'Cantidad anunciada'
+      : isOrganic
+      ? 'Para aprovechamiento'
+      : 'Cantidad publicada';
+
+  String get phaseNotice {
+    if (isPresale) {
+      return 'Disponibilidad estimada: ${harvestLabel ?? 'por confirmar'}. '
+          'No disponible de inmediato; requiere confirmar la cosecha.';
+    }
+    if (isAlternativeChannels) {
+      return 'Otros aprovechamientos por evaluar. Aptitud de uso por confirmar.';
+    }
+    if (isOrganic) {
+      return 'Aprovechamiento responsable. No se anuncia para consumo.';
+    }
+    return 'Disponibilidad por confirmar con el productor.';
+  }
   String get formattedQuantity => ProductQuantity.format(availableQuantity);
 
   /// Presenta la cantidad sin inventar unidades para registros historicos con NULL.
@@ -48,6 +67,7 @@ class AgriculturalProduct {
     required this.categoryName,
     required this.phaseName,
     this.estimatedHarvestDate,
+    this.realHarvestDate,
     this.description,
     this.imagenUrl,
     this.fotografias = const [],
@@ -83,6 +103,7 @@ class AgriculturalProduct {
     categoryName: categoryName,
     phaseName: phaseName,
     estimatedHarvestDate: estimatedHarvestDate,
+    realHarvestDate: realHarvestDate,
     imagenUrl: imagenUrl,
     fotografias: fotografias,
   );
@@ -107,6 +128,7 @@ class AgriculturalProduct {
     categoryName: categoryName,
     phaseName: 'Venta directa',
     estimatedHarvestDate: estimatedHarvestDate,
+    realHarvestDate: realHarvestDate,
     imagenUrl: imagenUrl,
     fotografias: fotografias,
   );
@@ -130,6 +152,7 @@ class AgriculturalProduct {
     categoryName: categoryName,
     phaseName: 'Canales alternativos',
     estimatedHarvestDate: estimatedHarvestDate,
+    realHarvestDate: realHarvestDate,
     imagenUrl: imagenUrl,
     fotografias: fotografias,
   );
@@ -153,6 +176,27 @@ class AgriculturalProduct {
       );
   final String phaseName;
   final DateTime? estimatedHarvestDate;
+  final DateTime? realHarvestDate;
+
+  AgriculturalProduct withRealHarvestDate(DateTime? date) =>
+      AgriculturalProduct(
+        unit: unit,
+        id: id,
+        producerId: producerId,
+        categoryId: categoryId,
+        phaseId: phaseId,
+        name: name,
+        description: description,
+        availableQuantity: availableQuantity,
+        unitPrice: unitPrice,
+        isPublished: isPublished,
+        categoryName: categoryName,
+        phaseName: phaseName,
+        estimatedHarvestDate: estimatedHarvestDate,
+        realHarvestDate: date,
+        imagenUrl: imagenUrl,
+        fotografias: fotografias,
+      );
 
   /// Actualiza el estado local con la cantidad confirmada y conserva los demas datos.
   AgriculturalProduct withQuantity(double quantity, {ProductUnit? unit}) =>
@@ -170,6 +214,7 @@ class AgriculturalProduct {
         categoryName: categoryName,
         phaseName: phaseName,
         estimatedHarvestDate: estimatedHarvestDate,
+        realHarvestDate: realHarvestDate,
         imagenUrl: imagenUrl,
         fotografias: fotografias,
       );
@@ -212,6 +257,9 @@ class AgriculturalProduct {
       estimatedHarvestDate: map['fecha_estimada_cosecha'] == null
           ? null
           : DateTime.tryParse(map['fecha_estimada_cosecha'] as String),
+      realHarvestDate: map['fecha_real_cosecha'] == null
+          ? null
+          : DateTime.tryParse(map['fecha_real_cosecha'] as String),
     );
   }
 }

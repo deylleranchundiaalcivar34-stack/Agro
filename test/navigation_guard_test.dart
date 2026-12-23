@@ -30,6 +30,10 @@ void main() {
     addTearDown(router.dispose);
     addTearDown(auth.dispose);
     final routes = router.configuration.routes.whereType<GoRoute>();
+    expect(
+      routes.singleWhere((r) => r.path == AppRoutes.assistant).pageBuilder,
+      isNotNull,
+    );
     final planner = routes.singleWhere(
       (r) => r.path == AppRoutes.journeyPlanner,
     );

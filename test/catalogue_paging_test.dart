@@ -1,3 +1,4 @@
+import 'package:proyecto_agro/features/products/data/models/product_phase.dart';
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -31,17 +32,20 @@ class Pages extends ProductsRepository {
   String? get currentUserId => account;
   final calls = <(int, String, String?, String?)>[];
   final resultFilters = <List<String>?>[];
+  final phaseFilters = <ProductPhase?>[];
   Future<List<AgriculturalProduct>> Function(int, String)? response;
   @override
   Future<List<AgriculturalProduct>> getCataloguePage({
     int offset = 0,
     String query = '',
     String? category,
+    ProductPhase? phase,
     String? excludedProducer,
     List<String>? productIds,
   }) async {
     calls.add((offset, query, category, excludedProducer));
     resultFilters.add(productIds);
+    phaseFilters.add(phase);
     if (response != null) return response!(offset, query);
     return List.generate(61, product).skip(offset).take(25).toList();
   }
@@ -54,6 +58,69 @@ class Service extends SupabaseService {
 }
 
 void main() {
+  test('la fase se filtra en servidor antes de paginar y conserva las restricciones', () async {
+    final client = SupabaseClient('https://supabase.example', 'test',
+      httpClient: MockClient((request) async {
+        if (request.url.path.endsWith('categorias_agricolas')) {
+          return http.Response('[]', 200, request: request);
+        }
+        final params = request.url.queryParameters;
+        expect(params['fase.nombre_fase'], 'eq.Canales alternativos');
+        expect(params['select'], contains('fase:fases_comercializacion!inner('));
+        expect(params['select'], contains('categoria:categorias_agricolas!inner('));
+        expect(params['estado_publicacion'], 'eq.true');
+        expect(params['id_productor'], 'neq.own');
+        expect(params['offset'], '24');
+        expect(params['limit'], '25');
+        expect(params['or'], contains('Mora'));
+        return http.Response('[]', 200, request: request);
+      }));
+    addTearDown(client.dispose);
+    await ProductsRepository(supabaseService: Service(client)).getCataloguePage(
+      phase: ProductPhase.alternativeChannels, category: 'Frutas', query: 'Mora',
+      offset: 24, excludedProducer: 'own');
+  });
+
+  for (final status in [401, 403]) {
+    test('una denegación $status no reintenta con un catálogo más amplio', () async {
+      var calls = 0;
+      final client = SupabaseClient('https://supabase.example', 'test',
+        httpClient: MockClient((request) async {
+          calls++;
+          expect(request.url.queryParameters['fase.nombre_fase'], 'eq.Preventa');
+          return http.Response('{"code":"42501","message":"Acceso denegado"}', status,
+            request: request);
+        }));
+      addTearDown(client.dispose);
+      await expectLater(ProductsRepository(supabaseService: Service(client))
+        .getCataloguePage(phase: ProductPhase.presale), throwsA(isA<PostgrestException>()));
+      expect(calls, 1);
+    });
+  }
+
+  test('fase en caché, páginas siguientes y respuestas antiguas aisladas', () async {
+    final repo = Pages();
+    final vm = CataloguePagingViewModel(repo);
+    addTearDown(vm.dispose);
+    await vm.load(phase: ProductPhase.presale);
+    await vm.next();
+    expect(repo.phaseFilters, [ProductPhase.presale, ProductPhase.presale]);
+    expect(repo.calls.last.$1, 24);
+    final slow = Completer<List<AgriculturalProduct>>();
+    repo.response = (_, _) => slow.future;
+    final stale = vm.load(phase: ProductPhase.directSale);
+    repo.response = (_, _) async => [product(99)];
+    await vm.load(phase: ProductPhase.alternativeChannels);
+    slow.complete([product(1)]);
+    await stale;
+    expect(vm.items.map((p) => p.id), ['p99']);
+    expect(vm.phase, ProductPhase.alternativeChannels);
+    final calls = repo.calls.length;
+    await vm.load(phase: ProductPhase.alternativeChannels);
+    expect(repo.calls.length, calls);
+    await vm.load();
+    expect(repo.phaseFilters.last, isNull);
+  });
   test('resultados del asistente no usan la página general en caché', () async {
     const id = '00000000-0000-0000-0000-000000000002';
     final repo = Pages()..response = ((_, _) async => []);

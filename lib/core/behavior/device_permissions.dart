@@ -53,4 +53,14 @@ class DevicePermissions {
 
   static Future<bool> openSettings({bool gps = false}) =>
       gps ? Geolocator.openLocationSettings() : Geolocator.openAppSettings();
+
+  static Future<DevicePermissionState> requestMicrophone() async {
+    try {
+      return parse(await channel.invokeMethod<String>('requestMicrophone'));
+    } on MissingPluginException {
+      return DevicePermissionState.unavailable;
+    } on PlatformException {
+      return DevicePermissionState.unavailable;
+    }
+  }
 }

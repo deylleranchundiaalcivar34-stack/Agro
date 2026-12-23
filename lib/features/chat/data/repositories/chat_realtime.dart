@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/network/supabase_service.dart';
+import '../../../products/data/models/organic_offer.dart'
+    show organicDeliveriesEnabled, organicOffersEnabled;
 import '../models/unified_chat.dart'
     show comp01Enabled, neg01Enabled, ped01Enabled;
 
@@ -53,6 +55,8 @@ class ChatRealtime {
       'conversaciones_privadas',
       if (neg01Enabled || comp01Enabled || ped01Enabled)
         'neg01_actualizaciones',
+      if (organicOffersEnabled && organicDeliveriesEnabled)
+        'org07_actualizaciones',
     ]) {
       for (final event in [
         PostgresChangeEvent.insert,

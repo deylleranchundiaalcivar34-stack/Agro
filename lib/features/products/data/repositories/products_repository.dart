@@ -6,9 +6,15 @@ import '../../../../core/network/marketplace_revision.dart';
 // Acceso a datos del catalogo y coordinacion del alta de preventas con fotografia.
 
 import '../models/product_initial_phase.dart';
+import '../models/product_phase.dart';
+import '../models/preorder_policy.dart';
+import '../models/commercial_period_preview.dart';
+import '../models/commercial_guidance.dart';
 import '../models/product_inventory.dart';
 import '../models/product_inventory_history.dart';
 import '../services/product_inventory_service.dart';
+import '../services/organic_offers_service.dart';
+import 'organic_offers_repository.dart';
 import '../services/direct_purchase_service.dart';
 import '../services/direct_purchase_slot.dart';
 import '../services/direct_purchase_pending_platform.dart'
@@ -68,6 +74,12 @@ class ProductsRepository {
 
   // La negociación solo reutiliza conversaciones autorizadas; su diario es independiente.
   late final directPurchases = DirectPurchaseService(_supabaseService);
+
+  // Las ofertas orgánicas operan exclusivamente mediante las RPC de ORG-03 cuando el flag está activo.
+  late final organicOffers = OrganicOffersRepository(
+    supabaseService: _supabaseService,
+    service: OrganicOffersService(_supabaseService),
+  );
 
   DirectPurchaseSlot purchaseJournal(String account, String productId) =>
       directPurchaseSlot(account, productId);
@@ -569,6 +581,7 @@ class ProductsRepository {
     int offset = 0,
     String query = '',
     String? category,
+    ProductPhase? phase,
     String? excludedProducer,
     List<String>? productIds,
   }) async {
@@ -580,12 +593,18 @@ class ProductsRepository {
         ? const <int>[]
         : await _matchingCategoryIds(text);
     final rows = await _withOptionalUnit((select) async {
-      final projection = category == null
+      var projection = category == null
           ? select
           : select.replaceFirst(
               'categoria:categorias_agricolas(',
               'categoria:categorias_agricolas!inner(',
             );
+      if (phase != null) {
+        projection = projection.replaceFirst(
+          'fase:fases_comercializacion(',
+          'fase:fases_comercializacion!inner(',
+        );
+      }
       var request = _supabaseService.client
           .from('productos')
           .select(projection)
@@ -598,6 +617,7 @@ class ProductsRepository {
       if (category != null) {
         request = request.eq('categoria.nombre_categoria', category);
       }
+      if (phase != null) request = request.eq('fase.nombre_fase', phase.label);
       if (text.isNotEmpty) {
         final literal = text
             .replaceAll(r'\', r'\\')
@@ -667,9 +687,11 @@ class ProductsRepository {
     final rows = await _withOptionalUnit(
       (select) async => await _supabaseService.client
           .from('productos')
-          .select(select)
+          .select(select.replaceFirst('fase:fases_comercializacion(',
+            'fase:fases_comercializacion!inner('))
           .eq('id_productor', producerId)
           .eq('estado_publicacion', true)
+          .inFilter('fase.nombre_fase', ['Preventa','Venta directa','Canales alternativos'])
           .gt('cantidad_disponible', 0)
           .order('created_at', ascending: false),
     );
@@ -703,7 +725,37 @@ class ProductsRepository {
             row['id_productor'] != _supabaseService.currentUser?.id)) {
       return null;
     }
-    return AgriculturalProduct.fromMap(row);
+    final base = AgriculturalProduct.fromMap(row);
+    if (!publishedOnly || base.isOrganic || base.realHarvestDate != null) {
+      return base;
+    }
+    final realHarvestDate = await readPublicRealHarvestDate(base.id);
+    return realHarvestDate == null
+        ? base
+        : base.withRealHarvestDate(realHarvestDate);
+  }
+
+  /// Consulta acotada de fecha_real_cosecha confirmada (segura si la RPC aún no existe).
+  Future<DateTime?> readPublicRealHarvestDate(String productId) async {
+    try {
+      final raw = await _supabaseService.client
+          .rpc(
+            'agro_consultar_fecha_cosecha_publica',
+            params: {'p_producto': productId},
+          )
+          .timeout(const Duration(seconds: 5));
+      if (raw is Map && raw['fecha_real_cosecha'] is String) {
+        return DateTime.tryParse(raw['fecha_real_cosecha'] as String);
+      }
+      return null;
+    } on PostgrestException catch (error) {
+      if (error.code == 'PGRST202' || error.code == '42883') return null;
+      debugReadError('fecha real de cosecha', error);
+      return null;
+    } on Object catch (error) {
+      debugReadError('fecha real de cosecha', error);
+      return null;
+    }
   }
 
   /// Delega la retirada logica en el servicio que comprueba sesion, rol y propiedad.
@@ -780,8 +832,73 @@ class ProductsRepository {
     }
   }
 
+  Future<CommercialGuidance?> commercialGuidance(String productId) async {
+    final owner = _requireUserId();
+    try {
+      final data = await _supabaseService.client.rpc('agro_contexto_revision_comercial',
+        params: {'p_producto': productId}).timeout(const Duration(seconds: 18));
+      if (_requireUserId() != owner) throw StateError('Cambio de cuenta');
+      return CommercialGuidance.fromJson(Map<String, dynamic>.from(data as Map));
+    } on PostgrestException catch (e) {
+      if (!const {'PGRST202', '42883', '55000'}.contains(e.code)) rethrow;
+      return null;
+    }
+  }
+
+  Future<CommercialGuidance> requestCommercialGuidance(String productId) async {
+    final owner = _requireUserId();
+    final response = await _supabaseService.client.functions.invoke('agro-assistant',
+      body: {'operation': 'commercial_guidance', 'role': 'producer', 'productId': productId})
+      .timeout(const Duration(seconds: 35));
+    if (_requireUserId() != owner) throw StateError('Cambio de cuenta');
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return CommercialGuidance.fromJson(Map<String, dynamic>.from(data['context'] as Map),
+      recommendations: data['recommendations'] as List);
+  }
+
+  /// Consulta el calendario comercial para una nueva publicación.
+  Future<CommercialPeriodPreview?> previewCommercialPeriod(
+    int categoryId, {
+    int? referenceId,
+  }) async {
+    final account = _requireUserId();
+    try {
+      final row = await _supabaseService.client
+          .rpc(
+            'agro_previsualizar_plazo_comercial',
+            params: {'p_categoria': categoryId, 'p_referencia': referenceId},
+          )
+          .timeout(const Duration(seconds: 18));
+      if (_requireUserId() != account) throw StateError('Cambio de cuenta');
+      return CommercialPeriodPreview.fromJson(
+        Map<String, dynamic>.from(row as Map),
+      );
+    } on PostgrestException catch (e) {
+      // Compatibilidad con el servidor antes del despliegue de ETAPA 2.
+      if (!const {'PGRST202', '42883'}.contains(e.code)) rethrow;
+      return null;
+    }
+  }
+
+  /// Consulta únicamente el plazo comercial autorizado para Preventa.
+  Future<PreorderPolicy> preorderPolicy() async {
+    try {
+      final days = await _supabaseService.client
+          .rpc('agro_plazo_preventa')
+          .timeout(const Duration(seconds: 18));
+      if (days is! int || days < 1 || days > 365) {
+        throw const FormatException('Plazo de Preventa inválido');
+      }
+      return PreorderPolicy(maxDays: days);
+    } on PostgrestException catch (e) {
+      // Compatibilidad mientras la migración local aún no está desplegada.
+      if (!const {'PGRST202', '42883'}.contains(e.code)) rethrow;
+      return const PreorderPolicy();
+    }
+  }
+
   /// Valida, resuelve la fase inicial, sube la imagen y registra producto y URL en ese orden.
-  Future<void> createPreorderProduct({
+  Future<String> createPreorderProduct({
     ProductInitialPhase initialPhase = ProductInitialPhase.preorder,
     required String name,
     String? description,
@@ -790,6 +907,7 @@ class ProductsRepository {
     required double price,
     ProductUnit? unit,
     DateTime? estimatedHarvestDate,
+    int? commercialReferenceId,
     XFile? image,
   }) async {
     final userId = _requireUserId();
@@ -820,6 +938,24 @@ class ProductsRepository {
       unit: unit,
     );
     if (quantityError != null) throw ProductPublicationException(quantityError);
+    if (initialPhase == ProductInitialPhase.preorder) {
+      if (estimatedHarvestDate == null) {
+        throw const ProductPublicationException(
+          'Selecciona la fecha estimada de disponibilidad.',
+        );
+      }
+      final policy = await preorderPolicy();
+      final error = policy.validate(estimatedHarvestDate);
+      if (error != null) throw ProductPublicationException(error);
+    }
+
+    // Consultar capacidad antes de enviar la nueva columna a servidores anteriores.
+    final commercialPolicy = commercialReferenceId == null
+        ? null
+        : await previewCommercialPeriod(
+            categoryId,
+            referenceId: commercialReferenceId,
+          );
 
     // Identificar la fase inicial por nombre.
     final phase = await _supabaseService.client
@@ -852,6 +988,8 @@ class ProductsRepository {
           .insert({
             'id_productor': userId,
             'id_categoria': categoryId,
+            if (commercialPolicy != null)
+              'referencia_plazo_comercial': commercialReferenceId,
             'id_fase_actual': phase['id_fase'],
             'nombre_producto': name.trim(),
             'descripcion': description == null || description.trim().isEmpty
@@ -909,6 +1047,7 @@ class ProductsRepository {
         );
       }
     }
+    return productId;
   }
 
   /// Impide realizar operaciones de escritura cuando ya no hay una sesion disponible.

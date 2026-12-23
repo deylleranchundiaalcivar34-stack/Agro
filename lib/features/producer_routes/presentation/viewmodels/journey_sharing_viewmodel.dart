@@ -295,10 +295,13 @@ class JourneySharingViewModel extends ChangeNotifier {
 }
 
 class SharedJourneysViewModel extends ChangeNotifier {
-  SharedJourneysViewModel(this.repository);
+  SharedJourneysViewModel(this.repository, {this.producerId});
   final JourneySharingRepository repository;
+  final String? producerId;
   List<SharedJourney> rows = [];
   bool loading = false, unavailable = false, _disposed = false, _active = false;
+  bool accessDenied = false;
+  bool hasLoaded = false;
   String? error;
   DateTime? _serverTime;
   final _elapsed = Stopwatch();
@@ -320,7 +323,6 @@ class SharedJourneysViewModel extends ChangeNotifier {
 
   Future<void> _load() async {
     loading = true;
-    error = null;
     _notify();
     final epoch = _epoch;
     final requestTime = Stopwatch()..start();
@@ -331,6 +333,16 @@ class SharedJourneysViewModel extends ChangeNotifier {
         for (final r in data['recorridos'])
           SharedJourney(Map<String, dynamic>.from(r)),
       ];
+      if (producerId != null) {
+        rows = rows
+            .where(
+              (r) =>
+                  r.producerId == producerId &&
+                  (r.state == 'programada' || r.state == 'en_curso') &&
+                  r.points.isNotEmpty,
+            )
+            .toList();
+      }
       _serverTime = DateTime.parse(data['servidor_at'])
           .add(requestTime.elapsed);
       _elapsed.reset();
@@ -346,21 +358,38 @@ class SharedJourneysViewModel extends ChangeNotifier {
         },
       );
       unavailable = false;
+      accessDenied = false;
+      error = null;
     } on SchedulingUnavailable {
       if (_disposed || epoch != _epoch) return;
       rows = [];
       _expiry?.cancel();
       _cacheExpiry?.cancel();
       unavailable = true;
+      accessDenied = false;
+      error = null;
+    } on JourneySharingAccessDenied {
+      accessDenied = true;
+      if (_disposed || epoch != _epoch) return;
+      rows = [];
+      _expiry?.cancel();
+      _cacheExpiry?.cancel();
+      unavailable = false;
+      error = 'Tu cuenta no tiene permiso para consultar estos recorridos. La consulta pública requiere acceso de comprador.';
     } catch (_) {
       if (_disposed || epoch != _epoch) return;
+      unavailable = false;
+      accessDenied = false;
       rows = [];
       _expiry?.cancel();
       _cacheExpiry?.cancel();
       error = 'Sin conexión o acceso. No se muestran ubicaciones almacenadas.';
     } finally {
       requestTime.stop();
-      if (epoch == _epoch) loading = false;
+      if (epoch == _epoch) {
+        loading = false;
+        hasLoaded = true;
+      }
       _notify();
     }
   }
@@ -370,6 +399,7 @@ class SharedJourneysViewModel extends ChangeNotifier {
     _active = value;
     if (!value) {
       _epoch++;
+      hasLoaded = false;
       _pending = null;
       _events?.cancel();
       _events = null;

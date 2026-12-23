@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:proyecto_agro/core/router/auth_transition.dart';
+import 'package:proyecto_agro/core/router/navigation.dart';
 import 'package:proyecto_agro/features/auth/presentation/views/welcome_view.dart';
 
 void main() {
@@ -43,6 +44,14 @@ void main() {
         await tester.pumpWidget(
           MaterialApp.router(
             routerConfig: router,
+            theme: ThemeData(
+              pageTransitionsTheme: PageTransitionsTheme(
+                builders: {
+                  for (final platform in TargetPlatform.values)
+                    platform: const AgroFadeTransitionsBuilder(),
+                },
+              ),
+            ),
             builder: (context, child) => MediaQuery(
               data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
               child: child!,
@@ -70,12 +79,13 @@ void main() {
           final page = router.routerDelegate.currentConfiguration.last;
           expect(page.matchedLocation, destination.split('?').first);
           if (!reduced) {
-            final slides = tester.widgetList<SlideTransition>(
-              find.byType(SlideTransition),
+            expect(find.byType(SlideTransition), findsNothing);
+            final fades = tester.widgetList<FadeTransition>(
+              find.byType(FadeTransition),
             );
             expect(
-              slides.any(
-                (s) => s.position.value.dx > 0 && s.position.value.dx < .08,
+              fades.any(
+                (fade) => fade.opacity.value > 0 && fade.opacity.value < 1,
               ),
               isTrue,
             );

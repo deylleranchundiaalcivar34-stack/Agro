@@ -635,26 +635,24 @@ class _ProducerRoutesViewState extends State<ProducerRoutesView> {
       const PopupMenuItem(value: 'weather', child: Text('Clima por parada')),
     ],
   );
-  Widget _card(ProducerJourney j) => Column(
-    children: [
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.route_outlined, color: AppColors.primary),
-        title: Text(j.title, style: Theme.of(context).textTheme.titleSmall),
-        subtitle: Text(
-          '${j.stops.length} paradas${j.distanceMeters == null ? '' : ' · ${(j.distanceMeters! / 1000).toStringAsFixed(1)} km'}${j.durationSeconds == null ? '' : ' · ${journeyDuration(j.durationSeconds!)}'} · ${j.status == 'cancelado'
-              ? 'Cancelado'
-              : j.calculation == null
-              ? 'Borrador'
-              : 'Guardado'}',
-        ),
-        onTap: j.calculation == null
-            ? () => _planAction(j, 'edit')
-            : () => _viewPlan(j),
-        trailing: _planMenu(j),
+  Widget _card(ProducerJourney j) => Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      leading: const Icon(Icons.route_outlined, color: AppColors.primary),
+      title: Text(j.title, style: Theme.of(context).textTheme.titleSmall),
+      subtitle: Text(
+        '${j.stops.length} paradas${j.distanceMeters == null ? '' : ' · ${(j.distanceMeters! / 1000).toStringAsFixed(1)} km'}${j.durationSeconds == null ? '' : ' · ${journeyDuration(j.durationSeconds!)}'} · ${j.status == 'cancelado'
+            ? 'Cancelado'
+            : j.calculation == null
+            ? 'Borrador'
+            : 'Guardado'}',
       ),
-      const Divider(height: 1),
-    ],
+      onTap: j.calculation == null
+          ? () => _planAction(j, 'edit')
+          : () => _viewPlan(j),
+      trailing: _planMenu(j),
+    ),
   );
 
   @override

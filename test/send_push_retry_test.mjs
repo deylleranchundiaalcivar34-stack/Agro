@@ -1,22 +1,10 @@
 import { strict as assert } from 'node:assert';
-import { readFile } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
-
-const source = (await readFile(new URL('../supabase/functions/send-push/index.ts', import.meta.url), 'utf8'))
-  .replace('import "jsr:@supabase/functions-js/edge-runtime.d.ts";', '')
-  .replace('const googleToken = await getGoogleAccessToken(serviceAccount);', 'const googleToken = "mock-token";');
-let handler;
-globalThis.Deno = {
-  env: { get: (name) => ({
-    SUPABASE_URL: 'https://supabase.example',
-    SUPABASE_ANON_KEY: 'anon',
-    SUPABASE_SERVICE_ROLE_KEY: 'server',
-    FCM_SERVICE_ACCOUNT_JSON: '{"project_id":"test"}',
-  })[name] },
-  serve: (callback) => { handler = callback; },
-};
-await import('data:text/javascript;base64,' + Buffer.from(stripTypeScriptTypes(source)).toString('base64'));
-
+import { createSendPushHandler } from '../supabase/functions/send-push/handler.ts';
+const handler = createSendPushHandler({
+ fetchFn: (...args) => globalThis.fetch(...args),
+ getGoogleTokenFn: async () => 'mock-token',
+ getEnv: name => ({SUPABASE_URL:'https://supabase.example',SUPABASE_ANON_KEY:'anon',SUPABASE_SERVICE_ROLE_KEY:'server',FCM_SERVICE_ACCOUNT_JSON:'{"project_id":"test"}'})[name],
+});
 const deliveries = new Map();
 const reservations = new Map();
 const eventId = '40000000-0000-0000-0000-000000000001';
@@ -139,7 +127,8 @@ try {
   globalThis.fetch = async (url,options) => String(url).endsWith('/chat05_autorizar_push_v2')
     ? new Response(JSON.stringify({code:'42501'}),{status:403}) : baseFetch(url,options);
   assert.equal((await invoke()).status,403);
-  assert.equal((await handler(new Request('https://example.test',{method:'POST'}))).status,401);
+  assert.equal((await handler(new Request('https://example.test',{method:'POST',body:JSON.stringify({event_type:'message',reference_id:eventId})}))).status,401);
+  assert.equal((await handler(new Request('https://example.test',{method:'POST'}))).status,400);
   assert.equal((await handler(new Request('https://example.test',{method:'POST',headers:{authorization:'Bearer test'},body:'{}'}))).status,400);
   console.log('PASS reintentos 429/503, Retry-After, liberacion de reservas y autorizacion');
 } finally { globalThis.setTimeout=realTimer; globalThis.fetch=baseFetch; }

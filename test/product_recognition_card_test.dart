@@ -32,6 +32,7 @@ void main() {
         ),
       ];
       String? applied;
+      var kept = false;
       await tester.pumpWidget(
         MaterialApp(
           home: MediaQuery(
@@ -41,11 +42,13 @@ void main() {
                 child: ProductRecognitionCard(
                   recognition: vm,
                   enabled: true,
-
+                  currentName: 'Mora',
+                  currentCategory: 18,
+                  onKeep: () => kept = true,
                   onApply: (name, category, description) {
                     applied = name;
                     expect(category, 18);
-                    expect(description, 'Banano fresco.');
+                    expect(description, isNull);
                   },
                 ),
               ),
@@ -53,10 +56,16 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Banano'), findsNWidgets(2));
+      expect(find.text('Banano'), findsOneWidget);
       expect(find.text('Frutas'), findsOneWidget);
       expect(applied, isNull);
-      await tester.tap(find.text('Banano').last);
+      expect(find.textContaining('Tu selección “Mora”'), findsOneWidget);
+      await tester.ensureVisible(find.text('Conservar selección'));
+      await tester.tap(find.text('Conservar selección'));
+      expect(kept, isTrue);
+      expect(applied, isNull);
+      await tester.ensureVisible(find.text('Usar sugerencia'));
+      await tester.tap(find.text('Usar sugerencia'));
       expect(applied, 'Banano');
       expect(tester.takeException(), isNull);
     },

@@ -7,10 +7,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:proyecto_agro/core/behavior/device_features.dart';
+import 'package:proyecto_agro/core/constants/app_routes.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/core/widgets/agro_brand_loading.dart';
 import 'package:proyecto_agro/features/auth/data/repositories/profile_repository.dart';
@@ -156,6 +158,49 @@ void main() {
         phaseName: 'Preventa',
       );
 
+  testWidgets('mapa → perfil público por ID → regresar conserva cámara y búsqueda', (tester) async {
+    final service = _NoSession();
+    final auth = AuthViewModel(supabaseService: service,
+      profileRepository: ProfileRepository(supabaseService: service))..setRole(UserRole.buyer);
+    addTearDown(auth.dispose);
+    var opened = 0;
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, _) => MapView(showTiles: false,
+        locationRepository: _EmptyLocations(Future.value([zone])),
+        productsRepository: _TestProducts([product('p1')]))),
+      GoRoute(path: AppRoutes.publicProducerProfile, builder: (_, state) {
+        opened++;
+        expect(state.pathParameters['producerId'], 'p1');
+        return Scaffold(appBar: AppBar(title: const Text('Perfil público de prueba')));
+      }),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider.value(value: auth,
+      child: MaterialApp.router(routerConfig: router)));
+    await tester.pumpAndSettle();
+    final mapState = tester.state(find.byType(MapView));
+    final camera = tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController!;
+    camera.move(const LatLng(-1.67, -78.65), 11);
+    await tester.enterText(find.byType(TextField).first, 'Guano');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await revealPanel(tester, find.text('Finca Norte'));
+    await tester.tap(find.text('Finca Norte'));
+    await tester.pumpAndSettle();
+    await revealPanel(tester, find.text('Ver perfil del productor'));
+    await tester.tap(find.text('Ver perfil del productor'));
+    await tester.pumpAndSettle();
+    expect(opened, 1);
+    expect(find.byType(AppBar), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(MapView)), same(mapState));
+    expect(camera.camera.center.latitude, closeTo(-1.67, .00001));
+    expect(camera.camera.zoom, 11);
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, 'Guano');
+    expect(tester.takeException(), isNull);
+  });
+
   for (final role in [UserRole.buyer, UserRole.producer]) {
     testWidgets('mapa compacto y cámara estable para ${role.name}', (
       tester,
@@ -173,11 +218,12 @@ void main() {
         profileRepository: ProfileRepository(supabaseService: service),
       )..setRole(role);
       addTearDown(auth.dispose);
-      await tester.pumpWidget(
-        ChangeNotifierProvider.value(
-          value: auth,
-          child: MaterialApp(
-            home: MediaQuery(
+      var assistantOpens = 0;
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => MediaQuery(
               data: const MediaQueryData(
                 textScaler: TextScaler.linear(2),
                 disableAnimations: true,
@@ -189,6 +235,20 @@ void main() {
               ),
             ),
           ),
+          GoRoute(
+            path: AppRoutes.assistant,
+            builder: (_, _) {
+              assistantOpens++;
+              return const Scaffold(body: Text('Asistente existente'));
+            },
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: auth,
+          child: MaterialApp.router(routerConfig: router),
         ),
       );
       await tester.pumpAndSettle();
@@ -203,8 +263,37 @@ void main() {
       );
       expect(sheet.initialChildSize, lessThan(.2));
       expect(sheet.maxChildSize, lessThanOrEqualTo(.65));
+      final assistant = find.byTooltip('Abrir asistente AGRO+');
+      void checkControls() {
+        final button = tester.getRect(assistant);
+        expect(assistant.hitTestable(), findsOneWidget);
+        expect(
+          button.overlaps(
+            tester.getRect(
+              find
+                  .descendant(
+                    of: find.byType(DraggableScrollableSheet),
+                    matching: find.byType(Material),
+                  )
+                  .first,
+            ),
+          ),
+          isFalse,
+        );
+        expect(
+          button.overlaps(tester.getRect(find.byTooltip('Buscar cerca de mí'))),
+          isFalse,
+        );
+        expect(
+          button.overlaps(tester.getRect(find.byType(TextField).first)),
+          isFalse,
+        );
+      }
+
+      checkControls();
       sheet.controller!.jumpTo(sheet.maxChildSize);
       await tester.pumpAndSettle();
+      checkControls();
       if (role == UserRole.producer) {
         await tester.tap(find.text('Recorridos'));
         await tester.pumpAndSettle();
@@ -226,6 +315,29 @@ void main() {
       expect(controller.camera.center.latitude, closeTo(-2, .001));
       expect(controller.camera.zoom, 10);
       expect(find.text('© OpenStreetMap'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'Tomate');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final mapState = tester.state(find.byType(FlutterMap));
+      final panelSize = sheet.controller!.size;
+      await tester.tap(assistant);
+      await tester.tap(assistant);
+      await tester.pumpAndSettle();
+      expect(find.text('Asistente existente'), findsOneWidget);
+      expect(assistantOpens, 1);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(FlutterMap)), same(mapState));
+      expect(controller.camera.center.latitude, closeTo(-2, .001));
+      expect(controller.camera.zoom, 10);
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        'Tomate',
+      );
+      expect(sheet.controller!.size, panelSize);
+      tester.view.physicalSize = const Size(430, 900);
+      await tester.pumpAndSettle();
+      checkControls();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
@@ -477,11 +589,67 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await revealPanel(tester, find.text('Aún no hay productores disponibles.'));
-    await revealPanel(tester, find.text('Aún no hay productores disponibles.'));
-    expect(find.text('Aún no hay productores disponibles.'), findsOneWidget);
+    expect(find.text('Sin resultados'), findsOneWidget);
+    expect(find.text('Revisar filtros').hitTestable(), findsOneWidget);
+    await revealPanel(tester, find.text('Revisar filtros'));
+    expect(find.text('Sin resultados'), findsOneWidget);
+    expect(find.text('Revisar filtros'), findsOneWidget);
     expect(find.byIcon(Icons.agriculture), findsNothing);
   });
+
+  testWidgets(
+    'vacío con teclado mantiene una acción visible y limpiar no cambia cámara',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: MapView(
+            showTiles: false,
+            locationRepository: _EmptyLocations(),
+            productsRepository: _TestProducts(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final surface = tester.widget<FlutterMap>(find.byType(FlutterMap));
+      final camera = surface.mapController!;
+      final mapState = tester.state(find.byType(FlutterMap));
+      camera.move(const LatLng(-2, -79), 10);
+      await tester.enterText(find.byType(TextField).first, 'Sin coincidencias');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Abrir asistente AGRO+'), findsNothing);
+      expect(find.text('Sin resultados'), findsOneWidget);
+      expect(
+        find.text('Quitar búsqueda y filtros').hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byTooltip('Filtrar productores').hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.byType(TextField).first).bottom,
+        lessThan(tester.getRect(find.text('Sin resultados')).top),
+      );
+      await tester.tap(find.text('Quitar búsqueda y filtros'));
+      await tester.pumpAndSettle();
+      expect(find.text('Revisar filtros').hitTestable(), findsOneWidget);
+      expect(camera.camera.center.latitude, closeTo(-2, .001));
+      expect(camera.camera.zoom, 10);
+      expect(tester.state(find.byType(FlutterMap)), same(mapState));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('la marca compacta acompaña los datos sin ocultar el mapa', (
     tester,
@@ -506,8 +674,8 @@ void main() {
     locations.complete([]);
     await tester.pump();
     expect(find.byType(AgroBrandLoading), findsNothing);
-    await revealPanel(tester, find.text('Aún no hay productores disponibles.'));
-    expect(find.text('Aún no hay productores disponibles.'), findsOneWidget);
+    await revealPanel(tester, find.text('Revisar filtros'));
+    expect(find.text('Sin resultados'), findsOneWidget);
   });
 
   testWidgets(

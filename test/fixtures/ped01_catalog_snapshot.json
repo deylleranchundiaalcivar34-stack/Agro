@@ -1,0 +1,2464 @@
+{
+  "source": "Supabase Agro PostgreSQL catalog, read-only",
+  "project": "tatxjpawpldvlfsxozxd",
+  "recoveredAt": "2026-12-19 23:50:52 UTC",
+  "functions": [
+    {
+      "schema": "private",
+      "proname": "agro_contexto_pedido_valido",
+      "args": "p_acuerdo private.negociaciones_comerciales",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.agro_contexto_pedido_valido(p_acuerdo private.negociaciones_comerciales)\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\r\n  SELECT EXISTS (\r\n    SELECT FROM public.conversaciones_privadas c\r\n    WHERE c.id_conversacion = p_acuerdo.id_conversacion AND c.habilitada_en IS NOT NULL\r\n      AND c.usuario_menor = least(p_acuerdo.id_comprador,p_acuerdo.id_productor)\r\n      AND c.usuario_mayor = greatest(p_acuerdo.id_comprador,p_acuerdo.id_productor)\r\n  );\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "agro_motivo_confirmacion",
+      "args": "p_acuerdo private.negociaciones_comerciales, p_propuesta private.propuestas_comerciales, p_producto productos, p_fase text, p_ultimo movimientos_inventario",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.agro_motivo_confirmacion(p_acuerdo private.negociaciones_comerciales, p_propuesta private.propuestas_comerciales, p_producto productos, p_fase text, p_ultimo movimientos_inventario)\n RETURNS text\n LANGUAGE plpgsql\n STABLE\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  actor uuid := auth.uid();\r\n  motivo text;\r\nBEGIN\r\n  IF actor IS NULL OR private.has_role('producer') IS DISTINCT FROM true\r\n    OR p_acuerdo.id_productor IS DISTINCT FROM actor OR p_producto.id_productor IS DISTINCT FROM actor THEN\r\n    RETURN 'no_autorizado';\r\n  END IF;\r\n  IF p_acuerdo.id_producto IS DISTINCT FROM p_producto.id_producto\r\n    OR NOT private.agro_contexto_pedido_valido(p_acuerdo) THEN\r\n    RETURN 'contexto_no_autorizado';\r\n  END IF;\r\n  IF p_acuerdo.origen = 'negociada' THEN\r\n    IF NOT EXISTS (\r\n      SELECT FROM public.solicitudes_contacto s\r\n      WHERE s.id_solicitud = p_acuerdo.id_solicitud AND s.estado_solicitud = 'aceptada'\r\n        AND s.id_conversacion = p_acuerdo.id_conversacion AND s.id_producto = p_acuerdo.id_producto\r\n        AND s.id_comprador = p_acuerdo.id_comprador AND s.id_destinatario = actor\r\n    ) THEN\r\n      RETURN 'contexto_no_autorizado';\r\n    END IF;\r\n  ELSIF p_acuerdo.origen IS DISTINCT FROM 'precio_publicado' OR p_acuerdo.id_solicitud IS NOT NULL THEN\r\n    RETURN 'origen_no_elegible';\r\n  END IF;\r\n  IF p_propuesta.id_propuesta IS NULL OR p_propuesta.id_negociacion IS DISTINCT FROM p_acuerdo.id_negociacion\r\n    OR p_propuesta.id_propuesta IS DISTINCT FROM p_acuerdo.id_propuesta_actual\r\n    OR p_acuerdo.estado IS DISTINCT FROM 'aceptada' OR p_propuesta.estado IS DISTINCT FROM 'aceptada'\r\n    OR p_propuesta.id_autor NOT IN (p_acuerdo.id_comprador,actor)\r\n    OR p_propuesta.id_responde NOT IN (p_acuerdo.id_comprador,actor)\r\n    OR p_propuesta.id_autor = p_propuesta.id_responde\r\n    OR (p_acuerdo.origen = 'precio_publicado' AND (p_propuesta.version <> 1\r\n      OR p_propuesta.id_autor <> p_acuerdo.id_comprador OR p_propuesta.id_responde <> actor)) THEN\r\n    RETURN 'acuerdo_no_vigente';\r\n  END IF;\r\n  IF p_fase IS DISTINCT FROM 'venta directa' OR p_propuesta.fase IS DISTINCT FROM p_fase THEN\r\n    RETURN 'fase_no_elegible';\r\n  END IF;\r\n  IF p_producto.estado_publicacion IS DISTINCT FROM true THEN RETURN 'no_publicado'; END IF;\r\n  motivo := private.agro_motivo_inventario(p_producto,p_fase,p_ultimo);\r\n  IF motivo IS NOT NULL THEN RETURN motivo; END IF;\r\n  IF p_propuesta.unidad IS DISTINCT FROM p_ultimo.unidad_medida THEN RETURN 'unidad_incompatible'; END IF;\r\n  IF NOT private.agro_negociacion_elegible(p_producto,p_fase,p_propuesta.unidad,p_propuesta.cantidad) THEN\r\n    RETURN 'saldo_insuficiente';\r\n  END IF;\r\n  RETURN NULL;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "agro_negociacion_elegible",
+      "args": "p_producto productos, p_fase text, p_unidad text, p_cantidad numeric",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.agro_negociacion_elegible(p_producto productos, p_fase text, p_unidad text, p_cantidad numeric)\n RETURNS boolean\n LANGUAGE sql\n IMMUTABLE\n SET search_path TO ''\nAS $function$\r\n  SELECT coalesce(p_producto.estado_publicacion IS TRUE\r\n    AND p_fase IN ('preventa','venta directa')\r\n    AND p_unidad IN ('kg','lb','unidad') AND p_unidad = p_producto.unidad_medida\r\n    AND p_producto.cantidad_disponible BETWEEN 0.01 AND 99999999.99\r\n    AND p_cantidad <= p_producto.cantidad_disponible, false);\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "neg01_contexto",
+      "args": "p_solicitud uuid",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.neg01_contexto(p_solicitud uuid)\n RETURNS solicitudes_contacto\n LANGUAGE plpgsql\n STABLE\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  actor uuid := auth.uid();\r\n  solicitud public.solicitudes_contacto;\r\nBEGIN\r\n  SELECT s.* INTO solicitud FROM public.solicitudes_contacto s\r\n  JOIN public.conversaciones_privadas c USING (id_conversacion)\r\n  WHERE s.id_solicitud = p_solicitud AND s.estado_solicitud = 'aceptada'\r\n    AND actor IN (s.id_comprador,s.id_destinatario)\r\n    AND c.usuario_menor = least(s.id_comprador,s.id_destinatario)\r\n    AND c.usuario_mayor = greatest(s.id_comprador,s.id_destinatario)\r\n    AND c.habilitada_en IS NOT NULL;\r\n  IF NOT FOUND\r\n    OR (actor = solicitud.id_comprador AND private.has_role('buyer') IS DISTINCT FROM true\r\n      AND private.has_role('producer') IS DISTINCT FROM true)\r\n    OR (actor = solicitud.id_destinatario AND private.has_role('producer') IS DISTINCT FROM true) THEN\r\n    RAISE EXCEPTION 'Negociación no autorizada.' USING ERRCODE = '42501';\r\n  END IF;\r\n  RETURN solicitud;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "public",
+      "proname": "agro_confirmar_pedido",
+      "args": "p_negociacion uuid, p_propuesta uuid, p_version integer, p_clave uuid",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION public.agro_confirmar_pedido(p_negociacion uuid, p_propuesta uuid, p_version integer, p_clave uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  actor uuid := auth.uid();\r\n  negocio private.negociaciones_comerciales%ROWTYPE;\r\n  propuesta private.propuestas_comerciales%ROWTYPE;\r\n  producto public.productos%ROWTYPE;\r\n  ultimo public.movimientos_inventario%ROWTYPE;\r\n  pedido public.pedidos%ROWTYPE;\r\n  previo private.recibos_pedido%ROWTYPE;\r\n  fase text;\r\n  argumentos jsonb := jsonb_build_array(p_negociacion, p_propuesta, p_version);\r\n  recibo jsonb;\r\n  detalle uuid;\r\n  reserva uuid;\r\n  saldo numeric;\r\n  motivo text;\r\nBEGIN\r\n  IF actor IS NULL OR private.has_role('producer') IS DISTINCT FROM true THEN\r\n    PERFORM private.agro_rechazar_operacion('no_autorizado');\r\n  END IF;\r\n  IF num_nonnulls(p_negociacion,p_propuesta,p_version,p_clave) <> 4 OR p_version < 1 THEN\r\n    RAISE EXCEPTION 'Identidad o versión de operación inválida.' USING ERRCODE = '22023';\r\n  END IF;\r\n  PERFORM pg_advisory_xact_lock(hashtextextended('agro:ped01:' || actor || ':' || p_clave, 0));\r\n  SELECT * INTO previo FROM private.recibos_pedido WHERE id_actor = actor AND clave_operacion = p_clave;\r\n  IF FOUND THEN\r\n    IF previo.argumentos IS DISTINCT FROM argumentos THEN\r\n      RAISE EXCEPTION 'Clave de operación incompatible.' USING ERRCODE = '23505';\r\n    END IF;\r\n    RETURN previo.recibo;\r\n  END IF;\r\n\r\n  -- Producto antes que negociación, igual que en la aceptación comercial.\r\n  SELECT * INTO negocio FROM private.negociaciones_comerciales\r\n    WHERE id_negociacion = p_negociacion AND id_productor = actor;\r\n  IF NOT FOUND THEN\r\n    PERFORM private.agro_rechazar_operacion('no_autorizado');\r\n  END IF;\r\n  SELECT * INTO STRICT producto FROM public.productos WHERE id_producto = negocio.id_producto FOR UPDATE;\r\n  SELECT * INTO STRICT negocio FROM private.negociaciones_comerciales\r\n    WHERE id_negociacion = p_negociacion FOR UPDATE;\r\n  IF negocio.id_producto IS DISTINCT FROM producto.id_producto OR negocio.id_productor IS DISTINCT FROM actor THEN\r\n    PERFORM private.agro_rechazar_operacion('contexto_no_autorizado');\r\n  END IF;\r\n\r\n  SELECT * INTO pedido FROM public.pedidos WHERE id_negociacion = p_negociacion;\r\n  IF FOUND THEN\r\n    IF NOT private.agro_contexto_pedido_valido(negocio) THEN\r\n      PERFORM private.agro_rechazar_operacion('contexto_no_autorizado');\r\n    END IF;\r\n    IF pedido.id_propuesta IS DISTINCT FROM p_propuesta OR pedido.version_propuesta IS DISTINCT FROM p_version THEN\r\n      RAISE EXCEPTION 'El acuerdo ya fue convertido con otra revisión.' USING ERRCODE = '23505';\r\n    END IF;\r\n    recibo := jsonb_build_object('id_pedido',pedido.id_pedido,'id_negociacion',p_negociacion,\r\n      'resultado','existente','estado',pedido.estado_pedido);\r\n  ELSE\r\n    SELECT * INTO propuesta FROM private.propuestas_comerciales\r\n      WHERE id_negociacion = p_negociacion AND id_propuesta = p_propuesta AND version = p_version;\r\n    SELECT lower(btrim(nombre_fase)) INTO fase FROM public.fases_comercializacion\r\n      WHERE id_fase = producto.id_fase_actual FOR SHARE;\r\n    SELECT * INTO ultimo FROM public.movimientos_inventario WHERE id_producto = producto.id_producto\r\n      ORDER BY id_movimiento DESC LIMIT 1;\r\n    motivo := private.agro_motivo_confirmacion(negocio,propuesta,producto,fase,ultimo);\r\n    PERFORM private.agro_rechazar_operacion(motivo,\r\n      CASE WHEN motivo IN ('inventario_sin_apertura','inventario_no_conciliado') THEN '23514' END);\r\n    PERFORM private.agro_exigir_operacion_habilitada('confirmar_pedidos');\r\n\r\n    -- El detalle, la reserva, el descuento y la señal se confirman juntos.\r\n    detalle := gen_random_uuid();\r\n    saldo := ultimo.saldo_posterior - propuesta.cantidad;\r\n    INSERT INTO public.pedidos (id_comprador,id_productor,monto_total,estado_pedido,id_negociacion,\r\n      id_propuesta,version_propuesta,estado_propuesta,id_conversacion,origen,confirmado_en,moneda,id_detalle_canonico)\r\n    VALUES (negocio.id_comprador,actor,propuesta.total,'confirmado',p_negociacion,p_propuesta,p_version,\r\n      'aceptada',negocio.id_conversacion,negocio.origen,clock_timestamp(),propuesta.moneda,detalle)\r\n    RETURNING * INTO pedido;\r\n    INSERT INTO public.detalles_pedido (id_detalle,id_pedido,id_producto,id_negociacion,cantidad_solicitada,\r\n      precio_unitario_congelado,subtotal,nombre_producto_historico,unidad_pactada)\r\n    VALUES (detalle,pedido.id_pedido,producto.id_producto,p_negociacion,propuesta.cantidad,propuesta.precio_unitario,\r\n      propuesta.total,coalesce(negocio.nombre_producto_publicado,producto.nombre_producto),propuesta.unidad);\r\n    INSERT INTO private.reservas_pedido (id_pedido,id_detalle,id_producto)\r\n    VALUES (pedido.id_pedido,detalle,producto.id_producto) RETURNING id_reserva INTO reserva;\r\n    INSERT INTO public.movimientos_inventario (id_producto,tipo,unidad_medida,cantidad,saldo_anterior,\r\n      saldo_posterior,id_responsable,motivo,clave_operacion,id_reserva)\r\n    VALUES (producto.id_producto,'reserva',propuesta.unidad,propuesta.cantidad,ultimo.saldo_posterior,\r\n      saldo,actor,'Reserva de pedido confirmado',gen_random_uuid(),reserva);\r\n    UPDATE public.productos SET cantidad_disponible = saldo WHERE id_producto = producto.id_producto;\r\n    recibo := jsonb_build_object('id_pedido',pedido.id_pedido,'id_negociacion',p_negociacion,\r\n      'resultado','confirmado','estado',pedido.estado_pedido);\r\n    INSERT INTO public.neg01_actualizaciones AS a (id_conversacion) VALUES (negocio.id_conversacion)\r\n      ON CONFLICT (id_conversacion) DO UPDATE SET revision = a.revision + 1;\r\n  END IF;\r\n  INSERT INTO private.recibos_pedido (id_actor,clave_operacion,id_pedido,argumentos,recibo)\r\n    VALUES (actor,p_clave,pedido.id_pedido,argumentos,recibo);\r\n  RETURN recibo;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "public",
+      "proname": "agro_operar_pedido",
+      "args": "p_pedido uuid, p_accion text, p_revision bigint, p_clave uuid, p_motivo text, p_categoria text, p_recuperada numeric, p_perdida numeric",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION public.agro_operar_pedido(p_pedido uuid, p_accion text, p_revision bigint, p_clave uuid, p_motivo text DEFAULT NULL::text, p_categoria text DEFAULT NULL::text, p_recuperada numeric DEFAULT NULL::numeric, p_perdida numeric DEFAULT NULL::numeric)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  actor uuid := auth.uid();\r\n  pedido public.pedidos%ROWTYPE;\r\n  reserva private.reservas_pedido%ROWTYPE;\r\n  detalle public.detalles_pedido%ROWTYPE;\r\n  producto public.productos%ROWTYPE;\r\n  ultimo public.movimientos_inventario%ROWTYPE;\r\n  previo private.recibos_pedido%ROWTYPE;\r\n  motivo text := nullif(btrim(p_motivo),'');\r\n  argumentos jsonb;\r\n  recibo jsonb;\r\n  evento uuid;\r\n  nuevo text;\r\n  productor boolean;\r\n  revision bigint;\r\n  comprometido numeric;\r\n  recuperada numeric := coalesce(p_recuperada,0);\r\n  perdida numeric := coalesce(p_perdida,0);\r\n  entregada numeric := 0;\r\n  libre numeric;\r\n  despacho timestamptz;\r\n  autorizada timestamptz;\r\n  etapa_previa text;\r\nBEGIN\r\n  IF actor IS NULL THEN\r\n    RAISE EXCEPTION 'Se requiere sesión.' USING ERRCODE = '42501';\r\n  END IF;\r\n  IF num_nonnulls(p_pedido,p_accion,p_revision,p_clave) <> 4 OR p_revision < 0\r\n    OR char_length(motivo) > 500\r\n    OR p_accion NOT IN ('preparar','despachar','confirmar_recepcion','reportar_incidencia',\r\n      'reanudar','solicitar_cancelacion','autorizar_cancelacion','conciliar_cancelacion')\r\n    OR (p_accion <> 'conciliar_cancelacion' AND num_nonnulls(p_recuperada,p_perdida) > 0)\r\n    OR (p_accion <> 'reportar_incidencia' AND p_categoria IS NOT NULL)\r\n    OR (p_accion IN ('reportar_incidencia','solicitar_cancelacion','conciliar_cancelacion') AND motivo IS NULL)\r\n    OR NOT (recuperada BETWEEN 0 AND 99999999.99 AND perdida BETWEEN 0 AND 99999999.99\r\n      AND recuperada = round(recuperada,2) AND perdida = round(perdida,2)) THEN\r\n    RAISE EXCEPTION 'Argumentos de operación inválidos.' USING ERRCODE = '22023';\r\n  END IF;\r\n\r\n  -- Misma clave por actor que confirmación. Luego producto, acuerdo, pedido y reserva.\r\n  PERFORM pg_advisory_xact_lock(hashtextextended('agro:ped01:' || actor || ':' || p_clave,0));\r\n  SELECT * INTO pedido FROM public.pedidos WHERE id_pedido = p_pedido AND id_negociacion IS NOT NULL\r\n    AND actor IN (id_comprador,id_productor);\r\n  IF NOT FOUND THEN\r\n    RAISE EXCEPTION 'Pedido no autorizado.' USING ERRCODE = '42501';\r\n  END IF;\r\n  argumentos := jsonb_build_array(p_pedido,p_accion,p_revision,motivo,p_categoria,recuperada,perdida);\r\n  SELECT * INTO previo FROM private.recibos_pedido WHERE id_actor = actor AND clave_operacion = p_clave;\r\n  IF FOUND THEN\r\n    IF previo.argumentos IS DISTINCT FROM argumentos THEN\r\n      RAISE EXCEPTION 'Clave de operación incompatible.' USING ERRCODE = '23505';\r\n    END IF;\r\n    RETURN previo.recibo;\r\n  END IF;\r\n  SELECT * INTO STRICT reserva FROM private.reservas_pedido WHERE id_pedido = p_pedido;\r\n  SELECT * INTO STRICT producto FROM public.productos WHERE id_producto = reserva.id_producto FOR UPDATE;\r\n  PERFORM 1 FROM private.negociaciones_comerciales WHERE id_negociacion = pedido.id_negociacion FOR UPDATE;\r\n  SELECT * INTO STRICT pedido FROM public.pedidos WHERE id_pedido = p_pedido FOR UPDATE;\r\n  SELECT * INTO STRICT reserva FROM private.reservas_pedido WHERE id_pedido = p_pedido FOR UPDATE;\r\n  SELECT * INTO STRICT detalle FROM public.detalles_pedido WHERE id_detalle = reserva.id_detalle;\r\n  IF actor NOT IN (pedido.id_comprador,pedido.id_productor) OR reserva.id_producto <> producto.id_producto THEN\r\n    RAISE EXCEPTION 'Pedido no autorizado.' USING ERRCODE = '42501';\r\n  END IF;\r\n\r\n  productor := actor = pedido.id_productor;\r\n  nuevo := pedido.estado_pedido;\r\n  revision := coalesce(pedido.revision_ciclo,0);\r\n  despacho := pedido.despachado_en;\r\n  autorizada := pedido.cancelacion_autorizada_en;\r\n  etapa_previa := pedido.etapa_previa_incidencia;\r\n  IF (p_accion IN ('preparar','despachar','reanudar','conciliar_cancelacion') AND NOT productor)\r\n    OR (p_accion IN ('confirmar_recepcion','autorizar_cancelacion') AND productor) THEN\r\n    RAISE EXCEPTION 'Acción no autorizada para este participante.' USING ERRCODE = '42501';\r\n  END IF;\r\n  IF revision <> p_revision THEN\r\n    RAISE EXCEPTION 'La revisión del pedido cambió.' USING ERRCODE = '40001';\r\n  END IF;\r\n  comprometido := private.ped01_comprometido(reserva.id_producto,reserva.id_reserva);\r\n  IF comprometido <= 0 THEN\r\n    RAISE EXCEPTION 'El pedido no tiene reserva pendiente.' USING ERRCODE = '23514';\r\n  END IF;\r\n\r\n  -- El despacho persiste durante incidencias y solicitudes de cancelación.\r\n  CASE p_accion\r\n    WHEN 'preparar' THEN\r\n      IF nuevo = 'confirmado' THEN nuevo := 'en_preparacion'; ELSE nuevo := NULL; END IF;\r\n    WHEN 'despachar' THEN\r\n      IF nuevo = 'en_preparacion' THEN\r\n        nuevo := 'en_entrega';\r\n        despacho := clock_timestamp();\r\n      ELSE nuevo := NULL; END IF;\r\n    WHEN 'confirmar_recepcion' THEN\r\n      IF nuevo = 'en_entrega' AND comprometido = detalle.cantidad_solicitada THEN\r\n        nuevo := 'entregado';\r\n        entregada := comprometido;\r\n      ELSE nuevo := NULL; END IF;\r\n    WHEN 'reportar_incidencia' THEN\r\n      IF nuevo IN ('confirmado','en_preparacion','en_entrega') AND p_categoria IN\r\n        ('transporte','via_cerrada','clima','dano_producto','comprador_no_disponible','otro') THEN\r\n        etapa_previa := nuevo;\r\n        nuevo := 'con_incidencia';\r\n      ELSE nuevo := NULL; END IF;\r\n    WHEN 'reanudar' THEN\r\n      IF nuevo = 'con_incidencia' AND comprometido = detalle.cantidad_solicitada THEN\r\n        nuevo := etapa_previa;\r\n        etapa_previa := NULL;\r\n      ELSE nuevo := NULL; END IF;\r\n    WHEN 'solicitar_cancelacion' THEN\r\n      IF nuevo IN ('confirmado','en_preparacion','en_entrega','con_incidencia') THEN\r\n        nuevo := 'cancelacion_solicitada';\r\n        etapa_previa := NULL;\r\n        IF NOT productor THEN autorizada := clock_timestamp(); END IF;\r\n      ELSE nuevo := NULL; END IF;\r\n    WHEN 'autorizar_cancelacion' THEN\r\n      IF nuevo = 'cancelacion_solicitada' AND despacho IS NOT NULL AND autorizada IS NULL THEN\r\n        autorizada := clock_timestamp();\r\n      ELSE nuevo := NULL; END IF;\r\n    WHEN 'conciliar_cancelacion' THEN\r\n      IF nuevo <> 'cancelacion_solicitada' OR (despacho IS NOT NULL AND autorizada IS NULL)\r\n        OR recuperada + perdida NOT BETWEEN 0.01 AND comprometido\r\n        OR (detalle.unidad_pactada = 'unidad'\r\n          AND (recuperada <> trunc(recuperada) OR perdida <> trunc(perdida))) THEN\r\n        nuevo := NULL;\r\n      ELSIF recuperada + perdida = comprometido THEN\r\n        nuevo := 'cancelado';\r\n      END IF;\r\n  END CASE;\r\n  IF nuevo IS NULL THEN\r\n    RAISE EXCEPTION 'Transición o conciliación no permitida.' USING ERRCODE = '23514';\r\n  END IF;\r\n\r\n  revision := revision + 1;\r\n  INSERT INTO private.eventos_pedido (id_pedido,id_reserva,revision,id_actor,clave_operacion,\r\n    accion,estado_anterior,estado_nuevo,categoria_incidencia,motivo)\r\n  VALUES (p_pedido,reserva.id_reserva,revision,actor,p_clave,p_accion,pedido.estado_pedido,nuevo,\r\n    p_categoria,motivo) RETURNING id_evento INTO evento;\r\n\r\n  -- Liberar solo recuperación apta. Entrega y pérdida consumen exclusivamente comprometido.\r\n  IF recuperada + perdida + entregada > 0 THEN\r\n    SELECT * INTO STRICT ultimo FROM public.movimientos_inventario\r\n      WHERE id_producto = reserva.id_producto ORDER BY id_movimiento DESC LIMIT 1;\r\n    libre := ultimo.saldo_posterior;\r\n    IF libre IS DISTINCT FROM producto.cantidad_disponible OR ultimo.unidad_medida <> detalle.unidad_pactada THEN\r\n      RAISE EXCEPTION 'Se requiere inventario conciliado.' USING ERRCODE = '23514';\r\n    END IF;\r\n    IF perdida + entregada > 0 THEN\r\n      INSERT INTO public.movimientos_inventario (id_producto,id_reserva,id_evento_pedido,tipo,unidad_medida,\r\n        cantidad,saldo_anterior,saldo_posterior,id_responsable,motivo,clave_operacion)\r\n      VALUES (reserva.id_producto,reserva.id_reserva,evento,\r\n        CASE WHEN entregada > 0 THEN 'entrega_reserva' ELSE 'perdida_reservada' END,\r\n        detalle.unidad_pactada,perdida + entregada,libre,libre,actor,\r\n        coalesce(motivo,'Recepción completa confirmada'),gen_random_uuid());\r\n    END IF;\r\n    IF recuperada > 0 THEN\r\n      INSERT INTO public.movimientos_inventario (id_producto,id_reserva,id_evento_pedido,tipo,unidad_medida,\r\n        cantidad,saldo_anterior,saldo_posterior,id_responsable,motivo,clave_operacion)\r\n      VALUES (reserva.id_producto,reserva.id_reserva,evento,'liberacion_reserva',detalle.unidad_pactada,\r\n        recuperada,libre,libre + recuperada,actor,motivo,gen_random_uuid());\r\n      UPDATE public.productos SET cantidad_disponible = libre + recuperada WHERE id_producto = reserva.id_producto;\r\n    END IF;\r\n  END IF;\r\n  UPDATE public.pedidos SET estado_pedido = nuevo, revision_ciclo = revision, despachado_en = despacho,\r\n    etapa_previa_incidencia = etapa_previa, cancelacion_autorizada_en = autorizada WHERE id_pedido = p_pedido;\r\n  recibo := jsonb_build_object('id_pedido',p_pedido,'id_evento',evento,'estado',nuevo,'revision',revision,\r\n    'comprometido',comprometido - recuperada - perdida - entregada);\r\n  INSERT INTO private.recibos_pedido (id_actor,clave_operacion,id_pedido,argumentos,recibo)\r\n    VALUES (actor,p_clave,p_pedido,argumentos,recibo);\r\n  INSERT INTO public.neg01_actualizaciones AS a (id_conversacion) VALUES (pedido.id_conversacion)\r\n    ON CONFLICT (id_conversacion) DO UPDATE SET revision = a.revision + 1;\r\n  RETURN recibo;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "public",
+      "proname": "comp01_operar",
+      "args": "p_accion text, p_referencia uuid, p_clave uuid, p_cantidad numeric, p_unidad text, p_precio_visto numeric",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION public.comp01_operar(p_accion text, p_referencia uuid, p_clave uuid, p_cantidad numeric DEFAULT NULL::numeric, p_unidad text DEFAULT NULL::text, p_precio_visto numeric DEFAULT NULL::numeric)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  actor uuid := auth.uid();\r\n  producto public.productos%ROWTYPE;\r\n  negocio private.negociaciones_comerciales%ROWTYPE;\r\n  propuesta private.propuestas_comerciales%ROWTYPE;\r\n  previo private.eventos_negociacion%ROWTYPE;\r\n  sala uuid;\r\n  fase text;\r\n  precio numeric;\r\n  propuesta_id uuid;\r\n  estado_final text := 'pendiente';\r\n  argumentos jsonb;\r\n  recibo jsonb;\r\nBEGIN\r\n  IF actor IS NULL OR (private.has_role('buyer') IS DISTINCT FROM true\r\n    AND private.has_role('producer') IS DISTINCT FROM true) THEN\r\n    RAISE EXCEPTION 'Cuenta sin acceso a compra directa.' USING ERRCODE = '42501';\r\n  END IF;\r\n  IF p_clave IS NULL OR p_referencia IS NULL OR p_accion IS NULL\r\n    OR p_accion NOT IN ('crear','aceptar','rechazar','cancelar') THEN\r\n    RAISE EXCEPTION 'Operación inválida.' USING ERRCODE = '22023';\r\n  END IF;\r\n  PERFORM pg_advisory_xact_lock(hashtextextended('agro:neg01:' || actor || ':' || p_clave, 0));\r\n  argumentos := jsonb_build_array('comp01',p_accion,p_referencia,p_cantidad,p_unidad,p_precio_visto);\r\n  SELECT * INTO previo FROM private.eventos_negociacion WHERE id_actor=actor AND clave_operacion=p_clave;\r\n  IF FOUND THEN\r\n    IF previo.argumentos IS DISTINCT FROM argumentos THEN\r\n      RAISE EXCEPTION 'Clave de operación incompatible.' USING ERRCODE = '23505';\r\n    END IF;\r\n    RETURN previo.recibo;\r\n  END IF;\r\n\r\n  IF p_accion = 'crear' THEN\r\n    SELECT * INTO producto FROM public.productos WHERE id_producto=p_referencia FOR SHARE;\r\n    IF NOT FOUND OR producto.id_productor IS NULL OR producto.id_productor=actor THEN\r\n      RAISE EXCEPTION 'Producto no disponible para esta cuenta.' USING ERRCODE='42501';\r\n    END IF;\r\n    SELECT lower(btrim(nombre_fase)) INTO fase FROM public.fases_comercializacion\r\n    WHERE id_fase=producto.id_fase_actual FOR SHARE;\r\n    precio := producto.precio_unitario;\r\n    IF p_cantidad IS NULL OR NOT (p_cantidad BETWEEN 0.01 AND 99999999.99)\r\n      OR p_cantidad <> round(p_cantidad,2) OR (p_unidad='unidad' AND p_cantidad<>trunc(p_cantidad)) THEN\r\n      RAISE EXCEPTION 'Cantidad inválida.' USING ERRCODE='22023';\r\n    END IF;\r\n    IF fase IS DISTINCT FROM 'venta directa'\r\n      OR NOT private.agro_negociacion_elegible(producto,fase,p_unidad,p_cantidad)\r\n      OR precio IS NULL OR NOT (precio BETWEEN 0.0001 AND 99999999.99)\r\n      OR precio <> round(precio,4) OR NOT (round(precio*p_cantidad,2) BETWEEN 0.01 AND 99999999.99) THEN\r\n      RAISE EXCEPTION 'El producto no admite esta compra.' USING ERRCODE='23514';\r\n    END IF;\r\n    IF precio IS DISTINCT FROM p_precio_visto THEN\r\n      RAISE EXCEPTION 'El precio publicado cambió. Actualiza el producto.' USING ERRCODE='P0001';\r\n    END IF;\r\n\r\n    INSERT INTO public.conversaciones_privadas (usuario_menor,usuario_mayor)\r\n    VALUES (least(actor,producto.id_productor),greatest(actor,producto.id_productor))\r\n    ON CONFLICT (usuario_menor,usuario_mayor) DO NOTHING;\r\n    SELECT id_conversacion INTO STRICT sala FROM public.conversaciones_privadas\r\n    WHERE usuario_menor=least(actor,producto.id_productor) AND usuario_mayor=greatest(actor,producto.id_productor);\r\n\r\n    propuesta_id := gen_random_uuid();\r\n    INSERT INTO private.negociaciones_comerciales\r\n      (id_conversacion,id_producto,id_comprador,id_productor,origen,nombre_producto_publicado,estado,id_propuesta_actual)\r\n    VALUES (sala,producto.id_producto,actor,producto.id_productor,'precio_publicado',\r\n            producto.nombre_producto,'pendiente',propuesta_id)\r\n    RETURNING * INTO negocio;\r\n    INSERT INTO private.propuestas_comerciales\r\n      (id_propuesta,id_negociacion,version,id_autor,fase,cantidad,unidad,precio_unitario,estado)\r\n    VALUES (propuesta_id,negocio.id_negociacion,1,actor,fase,p_cantidad,p_unidad,precio,'pendiente')\r\n    RETURNING * INTO propuesta;\r\n  ELSE\r\n    SELECT * INTO negocio FROM private.negociaciones_comerciales\r\n    WHERE id_negociacion=p_referencia AND origen='precio_publicado'\r\n      AND ((p_accion='cancelar' AND actor=id_comprador)\r\n        OR (p_accion<>'cancelar' AND actor=id_productor AND private.has_role('producer') IS TRUE));\r\n    IF NOT FOUND OR NOT private.chat03_acceso(negocio.id_conversacion,false) THEN\r\n      RAISE EXCEPTION 'Solicitud de compra no autorizada.' USING ERRCODE='42501';\r\n    END IF;\r\n    IF p_accion='aceptar' THEN\r\n      SELECT * INTO producto FROM public.productos WHERE id_producto=negocio.id_producto FOR SHARE;\r\n    END IF;\r\n    SELECT * INTO STRICT negocio FROM private.negociaciones_comerciales\r\n    WHERE id_negociacion=p_referencia FOR UPDATE;\r\n    IF negocio.estado <> 'pendiente' THEN\r\n      RAISE EXCEPTION 'La solicitud de compra ya fue resuelta.' USING ERRCODE='P0001';\r\n    END IF;\r\n    SELECT * INTO STRICT propuesta FROM private.propuestas_comerciales\r\n    WHERE id_propuesta=negocio.id_propuesta_actual AND id_negociacion=negocio.id_negociacion;\r\n    IF p_accion='aceptar' THEN\r\n      SELECT lower(btrim(nombre_fase)) INTO fase FROM public.fases_comercializacion\r\n      WHERE id_fase=producto.id_fase_actual FOR SHARE;\r\n      IF producto.id_productor IS DISTINCT FROM negocio.id_productor\r\n        OR fase IS DISTINCT FROM 'venta directa'\r\n        OR NOT private.agro_negociacion_elegible(producto,fase,propuesta.unidad,propuesta.cantidad) THEN\r\n        RAISE EXCEPTION 'La disponibilidad o las condiciones cambiaron.' USING ERRCODE='23514';\r\n      END IF;\r\n      -- La aceptación permite conversar, sin crear ni responder un contacto.\r\n      UPDATE public.conversaciones_privadas SET habilitada_en=now()\r\n      WHERE id_conversacion=negocio.id_conversacion AND habilitada_en IS NULL;\r\n    END IF;\r\n    estado_final := CASE p_accion WHEN 'aceptar' THEN 'aceptada'\r\n      WHEN 'rechazar' THEN 'rechazada' ELSE 'cancelada' END;\r\n    UPDATE private.propuestas_comerciales SET estado=estado_final,id_responde=actor,respondido_en=clock_timestamp()\r\n    WHERE id_propuesta=propuesta.id_propuesta;\r\n    UPDATE private.negociaciones_comerciales SET estado=estado_final WHERE id_negociacion=negocio.id_negociacion;\r\n  END IF;\r\n\r\n  recibo := jsonb_build_object('id_negociacion',negocio.id_negociacion,'id_conversacion',negocio.id_conversacion,\r\n    'id_propuesta',propuesta.id_propuesta,'version',propuesta.version,'estado',estado_final);\r\n  INSERT INTO private.eventos_negociacion(id_actor,clave_operacion,id_negociacion,accion,argumentos,recibo)\r\n  VALUES (actor,p_clave,negocio.id_negociacion,p_accion,argumentos,recibo);\r\n  INSERT INTO public.neg01_actualizaciones AS a (id_conversacion) VALUES (negocio.id_conversacion)\r\n  ON CONFLICT (id_conversacion) DO UPDATE SET revision=a.revision+1;\r\n  RETURN recibo;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "public",
+      "proname": "neg01_operar",
+      "args": "p_accion text, p_solicitud uuid, p_clave uuid, p_negociacion uuid, p_propuesta uuid, p_version integer, p_cantidad numeric, p_unidad text, p_precio numeric, p_fase text, p_observacion text",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION public.neg01_operar(p_accion text, p_solicitud uuid, p_clave uuid, p_negociacion uuid DEFAULT NULL::uuid, p_propuesta uuid DEFAULT NULL::uuid, p_version integer DEFAULT NULL::integer, p_cantidad numeric DEFAULT NULL::numeric, p_unidad text DEFAULT NULL::text, p_precio numeric DEFAULT NULL::numeric, p_fase text DEFAULT NULL::text, p_observacion text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  actor uuid := auth.uid();\r\n  solicitud public.solicitudes_contacto;\r\n  producto public.productos%ROWTYPE;\r\n  negocio private.negociaciones_comerciales%ROWTYPE;\r\n  propuesta private.propuestas_comerciales%ROWTYPE;\r\n  previo private.eventos_negociacion%ROWTYPE;\r\n  propuesta_id uuid;\r\n  fase_actual text;\r\n  estado_final text := 'pendiente';\r\n  observacion text := nullif(btrim(p_observacion),'');\r\n  argumentos jsonb;\r\n  recibo jsonb;\r\nBEGIN\r\n  IF p_clave IS NULL OR p_accion IS NULL OR p_accion NOT IN\r\n      ('crear','contraofertar','aceptar','rechazar','cancelar')\r\n    OR (p_accion = 'crear' AND num_nonnulls(p_negociacion,p_propuesta,p_version) <> 0)\r\n    OR (p_accion <> 'crear' AND num_nonnulls(p_negociacion,p_propuesta,p_version) <> 3) THEN\r\n    RAISE EXCEPTION 'Acción o contexto inválido.' USING ERRCODE = '22023';\r\n  END IF;\r\n  solicitud := private.neg01_contexto(p_solicitud);\r\n  PERFORM pg_advisory_xact_lock(hashtextextended('agro:neg01:' || actor || ':' || p_clave, 0));\r\n  argumentos := jsonb_build_array(p_accion,p_solicitud,solicitud.id_producto,solicitud.id_conversacion,\r\n    p_negociacion,p_propuesta,p_version,p_cantidad,p_unidad,p_precio,p_fase,observacion);\r\n  SELECT * INTO previo FROM private.eventos_negociacion WHERE id_actor = actor AND clave_operacion = p_clave;\r\n  IF FOUND THEN\r\n    IF previo.argumentos IS DISTINCT FROM argumentos THEN\r\n      RAISE EXCEPTION 'Clave de operación incompatible.' USING ERRCODE = '23505';\r\n    END IF;\r\n    RETURN previo.recibo;\r\n  END IF;\r\n\r\n  SELECT * INTO producto FROM public.productos WHERE id_producto = solicitud.id_producto FOR SHARE;\r\n  IF NOT FOUND THEN RAISE EXCEPTION 'Producto no disponible.' USING ERRCODE = '23514'; END IF;\r\n\r\n  IF p_accion <> 'crear' THEN\r\n    SELECT n.* INTO negocio FROM private.negociaciones_comerciales n\r\n    WHERE n.id_negociacion = p_negociacion AND n.id_solicitud = p_solicitud\r\n      AND n.id_conversacion = solicitud.id_conversacion AND n.id_producto = solicitud.id_producto\r\n      AND n.id_comprador = solicitud.id_comprador AND n.id_productor = solicitud.id_destinatario FOR UPDATE;\r\n    IF NOT FOUND THEN RAISE EXCEPTION 'Negociación no autorizada.' USING ERRCODE = '42501'; END IF;\r\n    SELECT p.* INTO propuesta FROM private.propuestas_comerciales p\r\n    WHERE p.id_propuesta = negocio.id_propuesta_actual AND p.id_negociacion = negocio.id_negociacion;\r\n    IF negocio.estado <> 'pendiente' OR propuesta.estado IS DISTINCT FROM 'pendiente'\r\n      OR propuesta.id_propuesta IS DISTINCT FROM p_propuesta OR propuesta.version IS DISTINCT FROM p_version THEN\r\n      RAISE EXCEPTION 'La propuesta ya no es vigente.' USING ERRCODE = 'P0001';\r\n    END IF;\r\n    IF (p_accion = 'cancelar') IS DISTINCT FROM (actor = propuesta.id_autor) THEN\r\n      RAISE EXCEPTION 'Acción no autorizada para este participante.' USING ERRCODE = '42501';\r\n    END IF;\r\n  END IF;\r\n\r\n  IF p_accion IN ('crear','contraofertar','aceptar') THEN\r\n    SELECT lower(btrim(nombre_fase)) INTO fase_actual FROM public.fases_comercializacion\r\n    WHERE id_fase = producto.id_fase_actual FOR SHARE;\r\n    IF producto.id_productor IS DISTINCT FROM solicitud.id_destinatario\r\n      OR producto.unidad_medida IS DISTINCT FROM p_unidad OR fase_actual IS DISTINCT FROM p_fase THEN\r\n      RAISE EXCEPTION 'Revisa la unidad, fase y titular vigentes.' USING ERRCODE = 'P0001';\r\n    END IF;\r\n    IF p_accion = 'aceptar' THEN\r\n      IF fase_actual IS DISTINCT FROM propuesta.fase\r\n        OR NOT private.agro_negociacion_elegible(producto,fase_actual,propuesta.unidad,propuesta.cantidad) THEN\r\n        RAISE EXCEPTION 'La propuesta requiere condiciones actualizadas.' USING ERRCODE = '23514';\r\n      END IF;\r\n    ELSE\r\n      IF p_cantidad IS NULL OR p_precio IS NULL\r\n        OR NOT (p_cantidad BETWEEN 0.01 AND 99999999.99) OR p_cantidad <> round(p_cantidad,2)\r\n        OR NOT (p_precio BETWEEN 0.0001 AND 99999999.99) OR p_precio <> round(p_precio,4)\r\n        OR (p_unidad = 'unidad' AND p_cantidad <> trunc(p_cantidad))\r\n        OR char_length(observacion) > 500\r\n        OR NOT (round(p_cantidad * p_precio,2) BETWEEN 0.01 AND 99999999.99) THEN\r\n        RAISE EXCEPTION 'Condiciones fuera del contrato.' USING ERRCODE = '22023';\r\n      END IF;\r\n      IF NOT private.agro_negociacion_elegible(producto,fase_actual,p_unidad,p_cantidad) THEN\r\n        RAISE EXCEPTION 'El producto no admite estas condiciones.' USING ERRCODE = '23514';\r\n      END IF;\r\n    END IF;\r\n  END IF;\r\n\r\n  IF p_accion IN ('crear','contraofertar') THEN\r\n    propuesta_id := gen_random_uuid();\r\n    IF p_accion = 'crear' THEN\r\n      INSERT INTO private.negociaciones_comerciales\r\n        (id_conversacion,id_solicitud,id_producto,id_comprador,id_productor,estado,id_propuesta_actual)\r\n      VALUES (solicitud.id_conversacion,p_solicitud,solicitud.id_producto,solicitud.id_comprador,\r\n              solicitud.id_destinatario,'pendiente',propuesta_id)\r\n      RETURNING * INTO negocio;\r\n    ELSE\r\n      UPDATE private.propuestas_comerciales SET estado = 'sustituida',\r\n        respondido_en = clock_timestamp(), id_responde = actor WHERE id_propuesta = propuesta.id_propuesta;\r\n      UPDATE private.negociaciones_comerciales SET id_propuesta_actual = propuesta_id\r\n      WHERE id_negociacion = negocio.id_negociacion;\r\n    END IF;\r\n    INSERT INTO private.propuestas_comerciales\r\n      (id_propuesta,id_negociacion,version,id_anterior,id_autor,fase,cantidad,unidad,precio_unitario,observacion,estado)\r\n    VALUES (propuesta_id,negocio.id_negociacion,coalesce(propuesta.version,0)+1,propuesta.id_propuesta,\r\n      actor,fase_actual,p_cantidad,p_unidad,p_precio,observacion,'pendiente')\r\n    RETURNING * INTO propuesta;\r\n  ELSE\r\n    estado_final := CASE p_accion WHEN 'aceptar' THEN 'aceptada'\r\n      WHEN 'rechazar' THEN 'rechazada' WHEN 'cancelar' THEN 'cancelada' END;\r\n    UPDATE private.propuestas_comerciales SET estado = estado_final,\r\n      respondido_en = clock_timestamp(), id_responde = actor\r\n    WHERE id_propuesta = propuesta.id_propuesta;\r\n    UPDATE private.negociaciones_comerciales SET estado = estado_final\r\n    WHERE id_negociacion = negocio.id_negociacion;\r\n  END IF;\r\n\r\n  recibo := jsonb_build_object('id_negociacion',negocio.id_negociacion,'id_propuesta',propuesta.id_propuesta,\r\n    'version',propuesta.version,'estado',estado_final);\r\n  INSERT INTO private.eventos_negociacion(id_actor,clave_operacion,id_negociacion,accion,argumentos,recibo)\r\n  VALUES (actor,p_clave,negocio.id_negociacion,p_accion,argumentos,recibo);\r\n  INSERT INTO public.neg01_actualizaciones AS a (id_conversacion)\r\n  VALUES (solicitud.id_conversacion)\r\n  ON CONFLICT (id_conversacion) DO UPDATE SET revision = a.revision + 1;\r\n  RETURN recibo;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "agro_exigir_operacion_habilitada",
+      "args": "p_operacion text",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.agro_exigir_operacion_habilitada(p_operacion text)\n RETURNS void\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  estado boolean;\r\nBEGIN\r\n  SELECT habilitada INTO estado FROM private.agro_operaciones_comerciales\r\n  WHERE operacion = p_operacion FOR SHARE;\r\n  IF estado IS DISTINCT FROM true THEN\r\n    PERFORM private.agro_rechazar_operacion('operacion_pausada');\r\n  END IF;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "agro_inventario_abrir",
+      "args": "p_producto uuid, p_responsable uuid, p_motivo text, p_clave uuid",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.agro_inventario_abrir(p_producto uuid, p_responsable uuid, p_motivo text, p_clave uuid)\n RETURNS movimientos_inventario\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  producto public.productos%ROWTYPE;\r\n  movimiento public.movimientos_inventario%ROWTYPE;\r\n  fase text;\r\nBEGIN\r\n  SELECT p.* INTO producto FROM public.productos p\r\n  WHERE p.id_producto = p_producto FOR UPDATE;\r\n  IF NOT FOUND THEN\r\n    RAISE EXCEPTION 'Producto inexistente.' USING ERRCODE = 'P0002';\r\n  END IF;\r\n\r\n  SELECT m.* INTO movimiento FROM public.movimientos_inventario m\r\n  WHERE m.id_producto = p_producto AND m.tipo = 'apertura';\r\n  IF FOUND THEN\r\n    IF movimiento.clave_operacion = p_clave\r\n      AND movimiento.id_responsable = p_responsable\r\n      AND movimiento.motivo = pg_catalog.btrim(p_motivo) THEN\r\n      RETURN movimiento;\r\n    END IF;\r\n    RAISE EXCEPTION 'El inventario ya fue incorporado.' USING ERRCODE = '23505';\r\n  END IF;\r\n\r\n  SELECT pg_catalog.lower(pg_catalog.btrim(f.nombre_fase)) INTO fase\r\n  FROM public.fases_comercializacion f WHERE f.id_fase = producto.id_fase_actual;\r\n  IF fase IS NULL OR fase NOT IN ('venta directa','canales alternativos')\r\n    OR producto.unidad_medida IS NULL OR producto.unidad_medida NOT IN ('kg','lb','unidad') THEN\r\n    RAISE EXCEPTION 'La fase o unidad requiere conciliación antes de la apertura.' USING ERRCODE = '23514';\r\n  END IF;\r\n\r\n  INSERT INTO public.movimientos_inventario (\r\n    id_producto,tipo,unidad_medida,cantidad,saldo_anterior,saldo_posterior,\r\n    id_responsable,motivo,clave_operacion\r\n  ) VALUES (\r\n    p_producto,'apertura',producto.unidad_medida,producto.cantidad_disponible,0,\r\n    producto.cantidad_disponible,p_responsable,pg_catalog.btrim(p_motivo),p_clave\r\n  ) RETURNING * INTO movimiento;\r\n\r\n  -- Materializar una nueva versión de la fila impide que una sesión con una\r\n  -- instantánea anterior a la apertura modifique el producto sin ver el libro.\r\n  UPDATE public.productos SET cantidad_disponible = producto.cantidad_disponible\r\n  WHERE id_producto = p_producto AND id_productor = producto.id_productor\r\n    AND id_fase_actual = producto.id_fase_actual\r\n    AND unidad_medida = producto.unidad_medida\r\n  RETURNING * INTO producto;\r\n  IF NOT FOUND OR producto.cantidad_disponible IS DISTINCT FROM movimiento.saldo_posterior\r\n    OR producto.unidad_medida IS DISTINCT FROM movimiento.unidad_medida THEN\r\n    RAISE EXCEPTION 'No se pudo confirmar la apertura.' USING ERRCODE = '55000';\r\n  END IF;\r\n  RETURN movimiento;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "agro_inventario_proteger_saldo",
+      "args": "",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.agro_inventario_proteger_saldo()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  ultimo public.movimientos_inventario%ROWTYPE;\r\n  fase text;\r\nBEGIN\r\n  IF TG_OP = 'UPDATE'\r\n    AND NEW.cantidad_disponible IS NOT DISTINCT FROM OLD.cantidad_disponible\r\n    AND NEW.unidad_medida IS NOT DISTINCT FROM OLD.unidad_medida\r\n    AND NEW.id_fase_actual IS NOT DISTINCT FROM OLD.id_fase_actual\r\n    AND NEW.estado_publicacion IS NOT DISTINCT FROM OLD.estado_publicacion\r\n    AND NEW.id_productor IS NOT DISTINCT FROM OLD.id_productor THEN\r\n    RETURN NEW;\r\n  END IF;\r\n\r\n  SELECT lower(btrim(f.nombre_fase)) INTO fase FROM public.fases_comercializacion f\r\n  WHERE f.id_fase = NEW.id_fase_actual;\r\n  IF fase = 'aprovechamiento orgánico' AND NEW.estado_publicacion IS DISTINCT FROM false THEN\r\n    RAISE EXCEPTION 'El aprovechamiento orgánico debe quedar fuera del catálogo de ventas.'\r\n      USING ERRCODE = '23514';\r\n  END IF;\r\n\r\n  IF TG_OP = 'INSERT' OR NEW.id_fase_actual IS DISTINCT FROM OLD.id_fase_actual THEN\r\n    IF fase IN ('venta directa','canales alternativos') AND NOT EXISTS (\r\n      SELECT FROM public.movimientos_inventario m\r\n      WHERE m.id_producto = NEW.id_producto AND m.tipo = 'apertura'\r\n    ) THEN\r\n      RAISE EXCEPTION 'La fase comercial requiere una apertura de inventario en la misma operación.'\r\n        USING ERRCODE = '23514';\r\n    END IF;\r\n  END IF;\r\n\r\n  IF TG_OP = 'INSERT' AND (NEW.cantidad_disponible IS NULL OR NEW.cantidad_disponible <= 0) THEN\r\n    RAISE EXCEPTION 'La cantidad inicial debe ser positiva.' USING ERRCODE = '23514';\r\n  END IF;\r\n\r\n  SELECT m.* INTO ultimo FROM public.movimientos_inventario m\r\n  WHERE m.id_producto = NEW.id_producto ORDER BY m.id_movimiento DESC LIMIT 1;\r\n  IF FOUND THEN\r\n    IF NEW.cantidad_disponible IS DISTINCT FROM (CASE WHEN ultimo.tipo = 'destino_organico'\r\n         THEN ultimo.cantidad ELSE ultimo.saldo_posterior END)\r\n      OR NEW.unidad_medida IS DISTINCT FROM ultimo.unidad_medida\r\n      OR (ultimo.tipo = 'destino_organico' AND NEW.estado_publicacion IS DISTINCT FROM false)\r\n      OR (TG_OP = 'UPDATE' AND NEW.id_productor IS DISTINCT FROM OLD.id_productor) THEN\r\n      RAISE EXCEPTION 'El inventario incorporado requiere una operación compatible con el libro.'\r\n        USING ERRCODE = '23514';\r\n    END IF;\r\n  ELSIF NEW.cantidad_disponible = 0 THEN\r\n    RAISE EXCEPTION 'El saldo cero requiere un inventario incorporado.' USING ERRCODE = '23514';\r\n  END IF;\r\n  RETURN NEW;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "agro_motivo_inventario",
+      "args": "p_producto productos, p_fase text, p_ultimo movimientos_inventario",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.agro_motivo_inventario(p_producto productos, p_fase text, p_ultimo movimientos_inventario)\n RETURNS text\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\r\n  SELECT CASE\r\n    WHEN p_fase IS NULL OR p_fase NOT IN ('venta directa','canales alternativos')\r\n      OR p_ultimo.tipo = 'destino_organico' THEN 'fase_no_elegible'\r\n    WHEN p_ultimo.id_movimiento IS NULL OR NOT EXISTS (\r\n      SELECT FROM public.movimientos_inventario m\r\n      WHERE m.id_producto = p_producto.id_producto AND m.tipo = 'apertura'\r\n    ) THEN 'inventario_sin_apertura'\r\n    WHEN p_producto.cantidad_disponible IS DISTINCT FROM p_ultimo.saldo_posterior\r\n      OR p_producto.unidad_medida IS DISTINCT FROM p_ultimo.unidad_medida THEN 'inventario_no_conciliado'\r\n  END;\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "agro_operacion_habilitada",
+      "args": "p_operacion text",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.agro_operacion_habilitada(p_operacion text)\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\r\n  SELECT coalesce((SELECT habilitada FROM private.agro_operaciones_comerciales\r\n    WHERE operacion = p_operacion), false);\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "agro_rechazar_operacion",
+      "args": "p_motivo text, p_codigo text",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.agro_rechazar_operacion(p_motivo text, p_codigo text DEFAULT NULL::text)\n RETURNS void\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\r\nBEGIN\r\n  IF p_motivo IS NULL THEN RETURN; END IF;\r\n  RAISE EXCEPTION '%', CASE p_motivo\r\n    WHEN 'operacion_pausada' THEN 'Esta operación está temporalmente pausada.'\r\n    WHEN 'no_autorizado' THEN 'Solo el productor titular puede realizar esta operación.'\r\n    WHEN 'contexto_no_autorizado' THEN 'El contexto comercial no corresponde al acuerdo.'\r\n    WHEN 'fase_no_elegible' THEN 'La fase del producto no admite esta operación.'\r\n    WHEN 'no_publicado' THEN 'La publicación no está visible para confirmar pedidos.'\r\n    WHEN 'inventario_sin_apertura' THEN 'El producto requiere una apertura de inventario.'\r\n    WHEN 'inventario_no_conciliado' THEN 'El inventario requiere conciliación.'\r\n    WHEN 'acuerdo_no_vigente' THEN 'Se requiere la revisión vigente aceptada del acuerdo.'\r\n    WHEN 'origen_no_elegible' THEN 'El origen del acuerdo no admite confirmación.'\r\n    WHEN 'unidad_incompatible' THEN 'La unidad no coincide con la del inventario.'\r\n    WHEN 'saldo_insuficiente' THEN 'El saldo libre es insuficiente.'\r\n    WHEN 'capacidad_excedida' THEN 'La cantidad supera la capacidad del inventario.'\r\n    ELSE 'La operación no cumple las condiciones vigentes.'\r\n  END USING DETAIL = p_motivo, ERRCODE = coalesce(p_codigo, CASE\r\n    WHEN p_motivo IN ('no_autorizado','contexto_no_autorizado','operacion_pausada') THEN '42501'\r\n    WHEN p_motivo IN ('inventario_sin_apertura','inventario_no_conciliado') THEN '55000'\r\n    ELSE '23514'\r\n  END);\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "chat03_acceso",
+      "args": "p_id uuid, p_escritura boolean",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.chat03_acceso(p_id uuid, p_escritura boolean)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\n  SELECT EXISTS (\r\n    SELECT 1 FROM public.conversaciones_privadas v\r\n    WHERE (v.id_conversacion = p_id OR EXISTS (\r\n      SELECT 1 FROM public.conversaciones_chats_historicos h\r\n      WHERE h.id_chat = p_id AND h.id_conversacion = v.id_conversacion\r\n    ))\r\n    AND (SELECT auth.uid()) IN (v.usuario_menor, v.usuario_mayor)\r\n    AND (NOT p_escritura OR v.habilitada_en IS NOT NULL)\r\n  );\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "ped01_comprometido",
+      "args": "p_producto uuid, p_reserva uuid",
+      "owner": "postgres",
+      "prosecdef": false,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.ped01_comprometido(p_producto uuid, p_reserva uuid DEFAULT NULL::uuid)\n RETURNS numeric\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\r\n  SELECT coalesce(sum(CASE WHEN tipo = 'reserva' THEN cantidad ELSE -cantidad END), 0)\r\n  FROM public.movimientos_inventario\r\n  WHERE id_producto = p_producto AND id_reserva IS NOT NULL\r\n    AND (p_reserva IS NULL OR id_reserva = p_reserva);\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "ped01_guardar_capacidad",
+      "args": "",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.ped01_guardar_capacidad()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  delta numeric := 0;\r\n  libre numeric;\r\n  unidad text;\r\nBEGIN\r\n  PERFORM 1 FROM public.productos WHERE id_producto = NEW.id_producto FOR UPDATE;\r\n  IF NEW.id_reserva IS NOT NULL THEN\r\n    SELECT saldo_posterior, unidad_medida INTO libre, unidad FROM public.movimientos_inventario\r\n      WHERE id_producto = NEW.id_producto ORDER BY id_movimiento DESC LIMIT 1;\r\n    IF NEW.saldo_anterior IS DISTINCT FROM libre OR NEW.unidad_medida IS DISTINCT FROM unidad THEN\r\n      RAISE EXCEPTION 'El asiento reservado no coincide con el libro.' USING ERRCODE = '23514';\r\n    END IF;\r\n    IF NEW.tipo = 'reserva' THEN\r\n      IF NOT EXISTS (SELECT FROM private.reservas_pedido r JOIN public.detalles_pedido d USING (id_detalle)\r\n          WHERE r.id_reserva = NEW.id_reserva AND d.cantidad_solicitada = NEW.cantidad\r\n            AND d.unidad_pactada = NEW.unidad_medida) THEN\r\n        RAISE EXCEPTION 'La reserva inicial debe coincidir con el detalle.' USING ERRCODE = '23514';\r\n      END IF;\r\n      delta := NEW.cantidad;\r\n    ELSE\r\n      delta := -NEW.cantidad;\r\n      IF private.ped01_comprometido(NEW.id_producto, NEW.id_reserva) + delta < 0 THEN\r\n        RAISE EXCEPTION 'La reserva no tiene saldo suficiente.' USING ERRCODE = '23514';\r\n      END IF;\r\n    END IF;\r\n  END IF;\r\n  IF NEW.saldo_posterior + private.ped01_comprometido(NEW.id_producto) + delta > 99999999.99 THEN\r\n    RAISE EXCEPTION 'El saldo libre y comprometido excede la capacidad.' USING ERRCODE = '23514';\r\n  END IF;\r\n  RETURN NEW;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "ped01_validar_detalle",
+      "args": "",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.ped01_validar_detalle()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\nDECLARE\r\n  pedido public.pedidos%ROWTYPE;\r\nBEGIN\r\n  SELECT * INTO pedido FROM public.pedidos WHERE id_pedido = NEW.id_pedido;\r\n  IF NEW.id_negociacion IS DISTINCT FROM pedido.id_negociacion OR\r\n    (pedido.id_detalle_canonico IS NOT NULL AND (NEW.id_detalle IS DISTINCT FROM pedido.id_detalle_canonico\r\n      OR NEW.id_producto IS NULL OR nullif(btrim(NEW.nombre_producto_historico),'') IS NULL\r\n      OR NEW.unidad_pactada IS NULL OR NEW.cantidad_solicitada <= 0)) THEN\r\n    RAISE EXCEPTION 'El pedido canónico requiere un único detalle completo.' USING ERRCODE = '23514';\r\n  END IF;\r\n  RETURN NEW;\r\nEND;\r\n$function$\n"
+    },
+    {
+      "schema": "private",
+      "proname": "ped01_verificar_conversion",
+      "args": "",
+      "owner": "postgres",
+      "prosecdef": true,
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "acl": "{postgres=X/postgres}",
+      "definition": "CREATE OR REPLACE FUNCTION private.ped01_verificar_conversion()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\r\nBEGIN\r\n  IF NOT EXISTS (\r\n    SELECT FROM public.detalles_pedido d JOIN private.reservas_pedido r\r\n      ON r.id_pedido = d.id_pedido AND r.id_detalle = d.id_detalle AND r.id_producto = d.id_producto\r\n    JOIN private.negociaciones_comerciales n ON n.id_negociacion = d.id_negociacion\r\n      AND n.id_producto = d.id_producto\r\n    JOIN public.movimientos_inventario m ON m.id_reserva = r.id_reserva AND m.tipo = 'reserva'\r\n    WHERE d.id_pedido = NEW.id_pedido AND d.id_detalle = NEW.id_detalle_canonico\r\n      AND d.id_negociacion = NEW.id_negociacion\r\n  ) OR (SELECT count(*) FROM public.detalles_pedido WHERE id_pedido = NEW.id_pedido) <> 1 THEN\r\n    RAISE EXCEPTION 'Falta el detalle único y su reserva.' USING ERRCODE = '23514';\r\n  END IF;\r\n  RETURN NEW;\r\nEND;\r\n$function$\n"
+    }
+  ],
+  "tables": [
+    {
+      "schema": "private",
+      "relname": "agro_operaciones_comerciales",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "operacion",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "habilitada",
+          "type": "boolean",
+          "default": "false",
+          "notnull": true,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "agro_operaciones_comerciales_operacion_check",
+          "type": "c",
+          "definition": "CHECK ((operacion = ANY (ARRAY['inventario'::text, 'ventas_externas'::text, 'confirmar_pedidos'::text])))"
+        },
+        {
+          "name": "agro_operaciones_comerciales_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (operacion)"
+        }
+      ],
+      "triggers": null,
+      "policies": null,
+      "indexes": null
+    },
+    {
+      "schema": "private",
+      "relname": "eventos_negociacion",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_actor",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "clave_operacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_negociacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "accion",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "argumentos",
+          "type": "jsonb",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "recibo",
+          "type": "jsonb",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "creado_en",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "notnull": true,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "eventos_negociacion_accion_check",
+          "type": "c",
+          "definition": "CHECK ((accion = ANY (ARRAY['crear'::text, 'contraofertar'::text, 'aceptar'::text, 'rechazar'::text, 'cancelar'::text])))"
+        },
+        {
+          "name": "eventos_negociacion_id_actor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_actor) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT"
+        },
+        {
+          "name": "eventos_negociacion_id_negociacion_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_negociacion) REFERENCES private.negociaciones_comerciales(id_negociacion) ON DELETE RESTRICT"
+        },
+        {
+          "name": "eventos_negociacion_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_actor, clave_operacion)"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "chat06_aviso_comercial",
+          "function": "private.chat06_notificar_evento_comercial()",
+          "definition": "CREATE TRIGGER chat06_aviso_comercial AFTER INSERT ON private.eventos_negociacion FOR EACH ROW EXECUTE FUNCTION private.chat06_notificar_evento_comercial()"
+        }
+      ],
+      "policies": null,
+      "indexes": null
+    },
+    {
+      "schema": "private",
+      "relname": "eventos_pedido",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_evento",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_pedido",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_reserva",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "revision",
+          "type": "bigint",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_actor",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "clave_operacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "accion",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "estado_anterior",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "estado_nuevo",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "categoria_incidencia",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "motivo",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "ocurrido_en",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "notnull": true,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "eventos_pedido_accion_check",
+          "type": "c",
+          "definition": "CHECK ((accion = ANY (ARRAY['preparar'::text, 'despachar'::text, 'confirmar_recepcion'::text, 'reportar_incidencia'::text, 'reanudar'::text, 'solicitar_cancelacion'::text, 'autorizar_cancelacion'::text, 'conciliar_cancelacion'::text])))"
+        },
+        {
+          "name": "eventos_pedido_categoria_incidencia_check",
+          "type": "c",
+          "definition": "CHECK ((categoria_incidencia = ANY (ARRAY['transporte'::text, 'via_cerrada'::text, 'clima'::text, 'dano_producto'::text, 'comprador_no_disponible'::text, 'otro'::text])))"
+        },
+        {
+          "name": "eventos_pedido_check",
+          "type": "c",
+          "definition": "CHECK (((accion = 'reportar_incidencia'::text) = (categoria_incidencia IS NOT NULL)))"
+        },
+        {
+          "name": "eventos_pedido_id_actor_clave_operacion_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_actor, clave_operacion) REFERENCES private.recibos_pedido(id_actor, clave_operacion) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED"
+        },
+        {
+          "name": "eventos_pedido_id_actor_clave_operacion_key",
+          "type": "u",
+          "definition": "UNIQUE (id_actor, clave_operacion)"
+        },
+        {
+          "name": "eventos_pedido_id_actor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_actor) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT"
+        },
+        {
+          "name": "eventos_pedido_id_evento_id_reserva_key",
+          "type": "u",
+          "definition": "UNIQUE (id_evento, id_reserva)"
+        },
+        {
+          "name": "eventos_pedido_id_pedido_id_reserva_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_pedido, id_reserva) REFERENCES private.reservas_pedido(id_pedido, id_reserva) ON DELETE RESTRICT"
+        },
+        {
+          "name": "eventos_pedido_id_pedido_revision_key",
+          "type": "u",
+          "definition": "UNIQUE (id_pedido, revision)"
+        },
+        {
+          "name": "eventos_pedido_motivo_check",
+          "type": "c",
+          "definition": "CHECK (((char_length(motivo) >= 1) AND (char_length(motivo) <= 500)))"
+        },
+        {
+          "name": "eventos_pedido_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_evento)"
+        },
+        {
+          "name": "eventos_pedido_revision_check",
+          "type": "c",
+          "definition": "CHECK ((revision > 0))"
+        }
+      ],
+      "triggers": null,
+      "policies": null,
+      "indexes": null
+    },
+    {
+      "schema": "private",
+      "relname": "negociaciones_comerciales",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_negociacion",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_conversacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_solicitud",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_producto",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_comprador",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_productor",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "creado_en",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "origen",
+          "type": "text",
+          "default": "'negociada'::text",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "estado",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_propuesta_actual",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "nombre_producto_publicado",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "negociacion_origen_contexto",
+          "type": "c",
+          "definition": "CHECK ((((origen = 'negociada'::text) AND (id_solicitud IS NOT NULL) AND (nombre_producto_publicado IS NULL)) OR ((origen = 'precio_publicado'::text) AND (id_solicitud IS NULL) AND (nombre_producto_publicado IS NOT NULL))))"
+        },
+        {
+          "name": "negociacion_propuesta_actual",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_negociacion, id_propuesta_actual, estado) REFERENCES private.propuestas_comerciales(id_negociacion, id_propuesta, estado) DEFERRABLE INITIALLY DEFERRED"
+        },
+        {
+          "name": "negociaciones_comerciales_check",
+          "type": "c",
+          "definition": "CHECK ((id_comprador <> id_productor))"
+        },
+        {
+          "name": "negociaciones_comerciales_estado_check",
+          "type": "c",
+          "definition": "CHECK ((estado = ANY (ARRAY['pendiente'::text, 'aceptada'::text, 'rechazada'::text, 'cancelada'::text])))"
+        },
+        {
+          "name": "negociaciones_comerciales_id_comprador_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_comprador) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT"
+        },
+        {
+          "name": "negociaciones_comerciales_id_conversacion_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_conversacion) REFERENCES conversaciones_privadas(id_conversacion) ON DELETE RESTRICT"
+        },
+        {
+          "name": "negociaciones_comerciales_id_negociacion_id_conversacion_id_key",
+          "type": "u",
+          "definition": "UNIQUE (id_negociacion, id_conversacion, id_comprador, id_productor, origen)"
+        },
+        {
+          "name": "negociaciones_comerciales_id_producto_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_producto) REFERENCES productos(id_producto) ON DELETE RESTRICT"
+        },
+        {
+          "name": "negociaciones_comerciales_id_productor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_productor) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT"
+        },
+        {
+          "name": "negociaciones_comerciales_id_solicitud_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_solicitud) REFERENCES solicitudes_contacto(id_solicitud) ON DELETE RESTRICT"
+        },
+        {
+          "name": "negociaciones_comerciales_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_negociacion)"
+        }
+      ],
+      "triggers": null,
+      "policies": null,
+      "indexes": [
+        "CREATE INDEX comp01_historial_conversacion ON private.negociaciones_comerciales USING btree (id_conversacion, creado_en, id_negociacion) WHERE (origen = 'precio_publicado'::text)",
+        "CREATE INDEX negociaciones_solicitud_pagina ON private.negociaciones_comerciales USING btree (id_solicitud, creado_en DESC, id_negociacion DESC)"
+      ]
+    },
+    {
+      "schema": "private",
+      "relname": "ped01_confirmacion_piloto",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_actor",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_producto",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "vence_en",
+          "type": "timestamp with time zone",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "ped01_confirmacion_piloto_id_actor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_actor) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT"
+        },
+        {
+          "name": "ped01_confirmacion_piloto_id_producto_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_producto) REFERENCES productos(id_producto) ON DELETE RESTRICT"
+        },
+        {
+          "name": "ped01_confirmacion_piloto_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_actor, id_producto)"
+        },
+        {
+          "name": "ped01_confirmacion_piloto_vence_en_check",
+          "type": "c",
+          "definition": "CHECK (isfinite(vence_en))"
+        }
+      ],
+      "triggers": null,
+      "policies": null,
+      "indexes": null
+    },
+    {
+      "schema": "private",
+      "relname": "propuestas_comerciales",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_propuesta",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_negociacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_anterior",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "version_anterior",
+          "type": "integer",
+          "default": "(version - 1)",
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_autor",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "fase",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "cantidad",
+          "type": "numeric",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "unidad",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "precio_unitario",
+          "type": "numeric",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "moneda",
+          "type": "text",
+          "default": "'USD'::text",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "total",
+          "type": "numeric",
+          "default": "round((cantidad * precio_unitario), 2)",
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "observacion",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "creado_en",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "respondido_en",
+          "type": "timestamp with time zone",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_responde",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "estado",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "propuestas_comerciales_cantidad_check",
+          "type": "c",
+          "definition": "CHECK ((((cantidad >= 0.01) AND (cantidad <= 99999999.99)) AND (cantidad = round(cantidad, 2))))"
+        },
+        {
+          "name": "propuestas_comerciales_check",
+          "type": "c",
+          "definition": "CHECK (((unidad <> 'unidad'::text) OR (cantidad = trunc(cantidad))))"
+        },
+        {
+          "name": "propuestas_comerciales_check1",
+          "type": "c",
+          "definition": "CHECK (((version = 1) = (id_anterior IS NULL)))"
+        },
+        {
+          "name": "propuestas_comerciales_check2",
+          "type": "c",
+          "definition": "CHECK ((((estado = 'pendiente'::text) AND (respondido_en IS NULL) AND (id_responde IS NULL)) OR ((estado <> 'pendiente'::text) AND (respondido_en IS NOT NULL) AND (id_responde IS NOT NULL))))"
+        },
+        {
+          "name": "propuestas_comerciales_estado_check",
+          "type": "c",
+          "definition": "CHECK ((estado = ANY (ARRAY['pendiente'::text, 'sustituida'::text, 'aceptada'::text, 'rechazada'::text, 'cancelada'::text])))"
+        },
+        {
+          "name": "propuestas_comerciales_fase_check",
+          "type": "c",
+          "definition": "CHECK ((fase = ANY (ARRAY['preventa'::text, 'venta directa'::text])))"
+        },
+        {
+          "name": "propuestas_comerciales_id_autor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_autor) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT"
+        },
+        {
+          "name": "propuestas_comerciales_id_negociacion_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_negociacion) REFERENCES private.negociaciones_comerciales(id_negociacion) ON DELETE RESTRICT"
+        },
+        {
+          "name": "propuestas_comerciales_id_negociacion_id_anterior_version__fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_negociacion, id_anterior, version_anterior) REFERENCES private.propuestas_comerciales(id_negociacion, id_propuesta, version)"
+        },
+        {
+          "name": "propuestas_comerciales_id_negociacion_id_propuesta_estado_key",
+          "type": "u",
+          "definition": "UNIQUE (id_negociacion, id_propuesta, estado)"
+        },
+        {
+          "name": "propuestas_comerciales_id_negociacion_id_propuesta_version_key",
+          "type": "u",
+          "definition": "UNIQUE (id_negociacion, id_propuesta, version)"
+        },
+        {
+          "name": "propuestas_comerciales_id_negociacion_version_key",
+          "type": "u",
+          "definition": "UNIQUE (id_negociacion, version)"
+        },
+        {
+          "name": "propuestas_comerciales_id_responde_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_responde) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT"
+        },
+        {
+          "name": "propuestas_comerciales_moneda_check",
+          "type": "c",
+          "definition": "CHECK ((moneda = 'USD'::text))"
+        },
+        {
+          "name": "propuestas_comerciales_observacion_check",
+          "type": "c",
+          "definition": "CHECK (((char_length(observacion) >= 1) AND (char_length(observacion) <= 500)))"
+        },
+        {
+          "name": "propuestas_comerciales_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_propuesta)"
+        },
+        {
+          "name": "propuestas_comerciales_precio_unitario_check",
+          "type": "c",
+          "definition": "CHECK ((((precio_unitario >= 0.0001) AND (precio_unitario <= 99999999.99)) AND (precio_unitario = round(precio_unitario, 4))))"
+        },
+        {
+          "name": "propuestas_comerciales_total_check",
+          "type": "c",
+          "definition": "CHECK (((total >= 0.01) AND (total <= 99999999.99)))"
+        },
+        {
+          "name": "propuestas_comerciales_unidad_check",
+          "type": "c",
+          "definition": "CHECK ((unidad = ANY (ARRAY['kg'::text, 'lb'::text, 'unidad'::text])))"
+        },
+        {
+          "name": "propuestas_comerciales_version_check",
+          "type": "c",
+          "definition": "CHECK ((version > 0))"
+        }
+      ],
+      "triggers": null,
+      "policies": null,
+      "indexes": [
+        "CREATE UNIQUE INDEX propuestas_una_pendiente ON private.propuestas_comerciales USING btree (id_negociacion) WHERE (estado = 'pendiente'::text)",
+        "CREATE UNIQUE INDEX propuestas_una_aceptada ON private.propuestas_comerciales USING btree (id_negociacion) WHERE (estado = 'aceptada'::text)"
+      ]
+    },
+    {
+      "schema": "private",
+      "relname": "recibos_pedido",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_actor",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "clave_operacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_pedido",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "argumentos",
+          "type": "jsonb",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "recibo",
+          "type": "jsonb",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "recibos_pedido_id_actor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_actor) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT"
+        },
+        {
+          "name": "recibos_pedido_id_pedido_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_pedido) REFERENCES pedidos(id_pedido) ON DELETE RESTRICT"
+        },
+        {
+          "name": "recibos_pedido_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_actor, clave_operacion)"
+        }
+      ],
+      "triggers": null,
+      "policies": null,
+      "indexes": null
+    },
+    {
+      "schema": "private",
+      "relname": "reservas_pedido",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_reserva",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_pedido",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_detalle",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_producto",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "creado_en",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "notnull": true,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "reservas_pedido_id_detalle_id_producto_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_detalle, id_producto) REFERENCES detalles_pedido(id_detalle, id_producto) ON DELETE RESTRICT"
+        },
+        {
+          "name": "reservas_pedido_id_detalle_key",
+          "type": "u",
+          "definition": "UNIQUE (id_detalle)"
+        },
+        {
+          "name": "reservas_pedido_id_pedido_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_pedido) REFERENCES pedidos(id_pedido) ON DELETE RESTRICT"
+        },
+        {
+          "name": "reservas_pedido_id_pedido_id_detalle_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_pedido, id_detalle) REFERENCES detalles_pedido(id_pedido, id_detalle) ON DELETE RESTRICT"
+        },
+        {
+          "name": "reservas_pedido_id_pedido_id_reserva_key",
+          "type": "u",
+          "definition": "UNIQUE (id_pedido, id_reserva)"
+        },
+        {
+          "name": "reservas_pedido_id_pedido_key",
+          "type": "u",
+          "definition": "UNIQUE (id_pedido)"
+        },
+        {
+          "name": "reservas_pedido_id_producto_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_producto) REFERENCES productos(id_producto) ON DELETE RESTRICT"
+        },
+        {
+          "name": "reservas_pedido_id_reserva_id_producto_key",
+          "type": "u",
+          "definition": "UNIQUE (id_reserva, id_producto)"
+        },
+        {
+          "name": "reservas_pedido_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_reserva)"
+        }
+      ],
+      "triggers": null,
+      "policies": null,
+      "indexes": null
+    },
+    {
+      "schema": "public",
+      "relname": "conversaciones_privadas",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=r/postgres}",
+      "columns": [
+        {
+          "name": "id_conversacion",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "usuario_menor",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "usuario_mayor",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "creada_en",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "habilitada_en",
+          "type": "timestamp with time zone",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "conversaciones_privadas_check",
+          "type": "c",
+          "definition": "CHECK ((usuario_menor < usuario_mayor))"
+        },
+        {
+          "name": "conversaciones_privadas_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_conversacion)"
+        },
+        {
+          "name": "conversaciones_privadas_usuario_mayor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (usuario_mayor) REFERENCES usuarios(id_usuario)"
+        },
+        {
+          "name": "conversaciones_privadas_usuario_menor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (usuario_menor) REFERENCES usuarios(id_usuario)"
+        },
+        {
+          "name": "conversaciones_privadas_usuario_menor_usuario_mayor_key",
+          "type": "u",
+          "definition": "UNIQUE (usuario_menor, usuario_mayor)"
+        }
+      ],
+      "triggers": null,
+      "policies": [
+        {
+          "name": "conversaciones_privadas_participantes",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((( SELECT auth.uid() AS uid) = usuario_menor) OR (( SELECT auth.uid() AS uid) = usuario_mayor))",
+          "command": "r",
+          "permissive": true
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX conversaciones_privadas_usuario_mayor_idx ON public.conversaciones_privadas USING btree (usuario_mayor)"
+      ]
+    },
+    {
+      "schema": "public",
+      "relname": "detalles_pedido",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres,anon=r/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "columns": [
+        {
+          "name": "id_detalle",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_pedido",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_producto",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "cantidad_solicitada",
+          "type": "numeric(10,2)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "precio_unitario_congelado",
+          "type": "numeric(12,4)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "subtotal",
+          "type": "numeric(10,2)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_negociacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "nombre_producto_historico",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "unidad_pactada",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "detalles_pedido_id_detalle_id_producto_key",
+          "type": "u",
+          "definition": "UNIQUE (id_detalle, id_producto)"
+        },
+        {
+          "name": "detalles_pedido_id_pedido_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_pedido) REFERENCES pedidos(id_pedido) ON DELETE CASCADE"
+        },
+        {
+          "name": "detalles_pedido_id_pedido_id_detalle_key",
+          "type": "u",
+          "definition": "UNIQUE (id_pedido, id_detalle)"
+        },
+        {
+          "name": "detalles_pedido_id_producto_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_producto) REFERENCES productos(id_producto)"
+        },
+        {
+          "name": "detalles_pedido_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_detalle)"
+        },
+        {
+          "name": "detalles_pedido_unidad_pactada_check",
+          "type": "c",
+          "definition": "CHECK ((unidad_pactada = ANY (ARRAY['kg'::text, 'lb'::text, 'unidad'::text])))"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "ped01_validar_detalle",
+          "function": "private.ped01_validar_detalle()",
+          "definition": "CREATE TRIGGER ped01_validar_detalle BEFORE INSERT OR UPDATE ON public.detalles_pedido FOR EACH ROW EXECUTE FUNCTION private.ped01_validar_detalle()"
+        }
+      ],
+      "policies": [
+        {
+          "name": "detalles_pedido_select_participants",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "private.can_access_order(id_pedido)",
+          "command": "r",
+          "permissive": true
+        },
+        {
+          "name": "ped01_detalle_aislado",
+          "check": null,
+          "roles": null,
+          "using": "((id_negociacion IS NULL) OR (EXISTS ( SELECT\n   FROM pedidos p\n  WHERE ((p.id_pedido = detalles_pedido.id_pedido) AND ((( SELECT auth.uid() AS uid) = p.id_comprador) OR (( SELECT auth.uid() AS uid) = p.id_productor))))))",
+          "command": "r",
+          "permissive": false
+        },
+        {
+          "name": "ped01_detalle_participante",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((id_negociacion IS NOT NULL) AND (EXISTS ( SELECT\n   FROM pedidos p\n  WHERE ((p.id_pedido = detalles_pedido.id_pedido) AND ((( SELECT auth.uid() AS uid) = p.id_comprador) OR (( SELECT auth.uid() AS uid) = p.id_productor))))))",
+          "command": "r",
+          "permissive": true
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX detalles_id_producto_idx ON public.detalles_pedido USING btree (id_producto)",
+        "CREATE INDEX detalles_id_pedido_idx ON public.detalles_pedido USING btree (id_pedido)",
+        "CREATE UNIQUE INDEX detalles_pedido_canonico_unico ON public.detalles_pedido USING btree (id_pedido) WHERE (id_negociacion IS NOT NULL)"
+      ]
+    },
+    {
+      "schema": "public",
+      "relname": "fases_comercializacion",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres,anon=arwdxtm/postgres,authenticated=arwdxtm/postgres,service_role=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_fase",
+          "type": "integer",
+          "default": "nextval('fases_comercializacion_id_fase_seq'::regclass)",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "nombre_fase",
+          "type": "character varying(100)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "fases_comercializacion_nombre_fase_key",
+          "type": "u",
+          "definition": "UNIQUE (nombre_fase)"
+        },
+        {
+          "name": "fases_comercializacion_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_fase)"
+        }
+      ],
+      "triggers": null,
+      "policies": [
+        {
+          "name": "agro_rpc_fase_select",
+          "check": null,
+          "roles": [
+            "agro_direct_sale_executor"
+          ],
+          "using": "true",
+          "command": "r",
+          "permissive": true
+        },
+        {
+          "name": "fases_select_authenticated",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "true",
+          "command": "r",
+          "permissive": true
+        }
+      ],
+      "indexes": null
+    },
+    {
+      "schema": "public",
+      "relname": "movimientos_inventario",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_movimiento",
+          "type": "bigint",
+          "default": null,
+          "notnull": true,
+          "identity": "a"
+        },
+        {
+          "name": "id_producto",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "tipo",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "unidad_medida",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "cantidad",
+          "type": "numeric(10,2)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "saldo_anterior",
+          "type": "numeric(10,2)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "saldo_posterior",
+          "type": "numeric(10,2)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_responsable",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "registrado_en",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "motivo",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "clave_operacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_reserva",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_evento_pedido",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "movimientos_inventario_balance_check",
+          "type": "c",
+          "definition": "CHECK ((((tipo = 'apertura'::text) AND (saldo_anterior = (0)::numeric) AND (saldo_posterior = cantidad)) OR ((cantidad > (0)::numeric) AND (tipo = ANY (ARRAY['entrada'::text, 'ajuste_positivo'::text, 'regularizacion_cosecha'::text, 'correccion_venta_externa'::text, 'liberacion_reserva'::text])) AND (saldo_posterior = (saldo_anterior + cantidad))) OR ((tipo = 'destino_organico'::text) AND (cantidad > (0)::numeric) AND (cantidad = saldo_anterior) AND (saldo_posterior = (0)::numeric)) OR ((cantidad > (0)::numeric) AND (tipo = ANY (ARRAY['ajuste_negativo'::text, 'perdida'::text, 'venta_externa'::text, 'reserva'::text])) AND (saldo_posterior = (saldo_anterior - cantidad))) OR ((cantidad > (0)::numeric) AND (tipo = ANY (ARRAY['entrega_reserva'::text, 'perdida_reservada'::text])) AND (saldo_posterior = saldo_anterior))))"
+        },
+        {
+          "name": "movimientos_inventario_check",
+          "type": "c",
+          "definition": "CHECK ((((cantidad >= (0)::numeric) AND (cantidad <= 99999999.99)) AND ((saldo_anterior >= (0)::numeric) AND (saldo_anterior <= 99999999.99)) AND ((saldo_posterior >= (0)::numeric) AND (saldo_posterior <= 99999999.99))))"
+        },
+        {
+          "name": "movimientos_inventario_check1",
+          "type": "c",
+          "definition": "CHECK (((unidad_medida <> 'unidad'::text) OR ((cantidad = trunc(cantidad)) AND (saldo_anterior = trunc(saldo_anterior)) AND (saldo_posterior = trunc(saldo_posterior)))))"
+        },
+        {
+          "name": "movimientos_inventario_id_evento_pedido_id_reserva_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_evento_pedido, id_reserva) REFERENCES private.eventos_pedido(id_evento, id_reserva) ON DELETE RESTRICT"
+        },
+        {
+          "name": "movimientos_inventario_id_producto_clave_operacion_key",
+          "type": "u",
+          "definition": "UNIQUE (id_producto, clave_operacion)"
+        },
+        {
+          "name": "movimientos_inventario_id_producto_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_producto) REFERENCES productos(id_producto) ON DELETE RESTRICT"
+        },
+        {
+          "name": "movimientos_inventario_id_reserva_id_producto_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_reserva, id_producto) REFERENCES private.reservas_pedido(id_reserva, id_producto) ON DELETE RESTRICT"
+        },
+        {
+          "name": "movimientos_inventario_id_responsable_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_responsable) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT"
+        },
+        {
+          "name": "movimientos_inventario_motivo_check",
+          "type": "c",
+          "definition": "CHECK (((char_length(btrim(motivo)) >= 1) AND (char_length(btrim(motivo)) <= 500)))"
+        },
+        {
+          "name": "movimientos_inventario_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_movimiento)"
+        },
+        {
+          "name": "movimientos_inventario_tipo_check",
+          "type": "c",
+          "definition": "CHECK ((((id_reserva IS NULL) AND (tipo = ANY (ARRAY['apertura'::text, 'entrada'::text, 'ajuste_positivo'::text, 'ajuste_negativo'::text, 'perdida'::text, 'regularizacion_cosecha'::text, 'destino_organico'::text, 'venta_externa'::text, 'correccion_venta_externa'::text]))) OR ((id_reserva IS NOT NULL) AND (tipo = ANY (ARRAY['reserva'::text, 'liberacion_reserva'::text, 'entrega_reserva'::text, 'perdida_reservada'::text])))))"
+        },
+        {
+          "name": "movimientos_inventario_unidad_medida_check",
+          "type": "c",
+          "definition": "CHECK ((unidad_medida = ANY (ARRAY['kg'::text, 'lb'::text, 'unidad'::text])))"
+        },
+        {
+          "name": "movimientos_resolucion_evento",
+          "type": "c",
+          "definition": "CHECK (((id_evento_pedido IS NOT NULL) = (tipo = ANY (ARRAY['liberacion_reserva'::text, 'entrega_reserva'::text, 'perdida_reservada'::text]))))"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "ped01_guardar_capacidad",
+          "function": "private.ped01_guardar_capacidad()",
+          "definition": "CREATE TRIGGER ped01_guardar_capacidad BEFORE INSERT ON public.movimientos_inventario FOR EACH ROW EXECUTE FUNCTION private.ped01_guardar_capacidad()"
+        }
+      ],
+      "policies": null,
+      "indexes": [
+        "CREATE UNIQUE INDEX movimientos_resolucion_evento_tipo ON public.movimientos_inventario USING btree (id_evento_pedido, tipo) WHERE (id_evento_pedido IS NOT NULL)",
+        "CREATE INDEX movimientos_inventario_producto_orden ON public.movimientos_inventario USING btree (id_producto, id_movimiento DESC)",
+        "CREATE INDEX movimientos_venta_externa_producto ON public.movimientos_inventario USING btree (id_producto) WHERE (tipo = ANY (ARRAY['venta_externa'::text, 'correccion_venta_externa'::text]))",
+        "CREATE UNIQUE INDEX movimientos_entrega_reserva_unica ON public.movimientos_inventario USING btree (id_reserva) WHERE (tipo = 'entrega_reserva'::text)",
+        "CREATE INDEX movimientos_reserva_producto ON public.movimientos_inventario USING btree (id_producto, id_reserva) WHERE (id_reserva IS NOT NULL)",
+        "CREATE UNIQUE INDEX movimientos_inventario_apertura_unica ON public.movimientos_inventario USING btree (id_producto) WHERE (tipo = 'apertura'::text)",
+        "CREATE UNIQUE INDEX movimientos_reserva_inicial ON public.movimientos_inventario USING btree (id_reserva) WHERE (tipo = 'reserva'::text)"
+      ]
+    },
+    {
+      "schema": "public",
+      "relname": "neg01_actualizaciones",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres,authenticated=r/postgres}",
+      "columns": [
+        {
+          "name": "id_conversacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "revision",
+          "type": "bigint",
+          "default": "1",
+          "notnull": true,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "neg01_actualizaciones_id_conversacion_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_conversacion) REFERENCES conversaciones_privadas(id_conversacion) ON DELETE RESTRICT"
+        },
+        {
+          "name": "neg01_actualizaciones_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_conversacion)"
+        }
+      ],
+      "triggers": null,
+      "policies": [
+        {
+          "name": "neg01_actualizaciones_participantes",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(EXISTS ( SELECT\n   FROM conversaciones_privadas c\n  WHERE ((c.id_conversacion = neg01_actualizaciones.id_conversacion) AND ((( SELECT auth.uid() AS uid) = c.usuario_menor) OR (( SELECT auth.uid() AS uid) = c.usuario_mayor)))))",
+          "command": "r",
+          "permissive": true
+        }
+      ],
+      "indexes": null
+    },
+    {
+      "schema": "public",
+      "relname": "pedidos",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres,anon=r/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "columns": [
+        {
+          "name": "id_pedido",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_comprador",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_productor",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_ubicacion_entrega",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_metodo_pago",
+          "type": "integer",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "monto_total",
+          "type": "numeric(10,2)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "estado_pedido",
+          "type": "character varying(50)",
+          "default": "'Pendiente'::character varying",
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_negociacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_propuesta",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "version_propuesta",
+          "type": "integer",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "estado_propuesta",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_conversacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "origen",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "confirmado_en",
+          "type": "timestamp with time zone",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "moneda",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_detalle_canonico",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "revision_ciclo",
+          "type": "bigint",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "despachado_en",
+          "type": "timestamp with time zone",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "etapa_previa_incidencia",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "cancelacion_autorizada_en",
+          "type": "timestamp with time zone",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "ped01_verificar_conversion",
+          "type": "t",
+          "definition": "TRIGGER DEFERRABLE INITIALLY DEFERRED"
+        },
+        {
+          "name": "pedidos_ciclo_canonico",
+          "type": "c",
+          "definition": "CHECK ((((id_negociacion IS NULL) AND (num_nonnulls(revision_ciclo, despachado_en, etapa_previa_incidencia, cancelacion_autorizada_en) = 0)) OR ((id_negociacion IS NOT NULL) AND (estado_pedido IS NOT NULL) AND ((estado_pedido)::text = ANY ((ARRAY['confirmado'::character varying, 'en_preparacion'::character varying, 'en_entrega'::character varying, 'con_incidencia'::character varying, 'cancelacion_solicitada'::character varying, 'entregado'::character varying, 'cancelado'::character varying])::text[])) AND ((COALESCE(revision_ciclo, (0)::bigint) > 0) OR ((revision_ciclo IS NULL) AND ((estado_pedido)::text = 'confirmado'::text))) AND (((estado_pedido)::text = 'con_incidencia'::text) = (etapa_previa_incidencia IS NOT NULL)) AND ((etapa_previa_incidencia IS NULL) OR (etapa_previa_incidencia = ANY (ARRAY['confirmado'::text, 'en_preparacion'::text, 'en_entrega'::text]))) AND (((estado_pedido)::text <> ALL ((ARRAY['en_entrega'::character varying, 'entregado'::character varying])::text[])) OR (despachado_en IS NOT NULL)) AND ((cancelacion_autorizada_en IS NULL) OR ((estado_pedido)::text = ANY ((ARRAY['cancelacion_solicitada'::character varying, 'cancelado'::character varying])::text[]))))))"
+        },
+        {
+          "name": "pedidos_contexto_canonico",
+          "type": "c",
+          "definition": "CHECK ((((id_negociacion IS NULL) AND (num_nonnulls(id_propuesta, version_propuesta, estado_propuesta, id_conversacion, origen, confirmado_en, moneda, id_detalle_canonico) = 0)) OR ((id_negociacion IS NOT NULL) AND (num_nonnulls(id_propuesta, version_propuesta, estado_propuesta, id_conversacion, origen, confirmado_en, moneda, id_detalle_canonico, id_comprador, id_productor) = 10) AND (estado_propuesta = 'aceptada'::text) AND (moneda = 'USD'::text))))"
+        },
+        {
+          "name": "pedidos_id_comprador_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_comprador) REFERENCES usuarios(id_usuario)"
+        },
+        {
+          "name": "pedidos_id_metodo_pago_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_metodo_pago) REFERENCES metodos_pago(id_metodo)"
+        },
+        {
+          "name": "pedidos_id_negociacion_id_conversacion_id_comprador_id_pro_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_negociacion, id_conversacion, id_comprador, id_productor, origen) REFERENCES private.negociaciones_comerciales(id_negociacion, id_conversacion, id_comprador, id_productor, origen) ON DELETE RESTRICT"
+        },
+        {
+          "name": "pedidos_id_negociacion_id_propuesta_estado_propuesta_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_negociacion, id_propuesta, estado_propuesta) REFERENCES private.propuestas_comerciales(id_negociacion, id_propuesta, estado) ON DELETE RESTRICT"
+        },
+        {
+          "name": "pedidos_id_negociacion_id_propuesta_version_propuesta_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_negociacion, id_propuesta, version_propuesta) REFERENCES private.propuestas_comerciales(id_negociacion, id_propuesta, version) ON DELETE RESTRICT"
+        },
+        {
+          "name": "pedidos_id_negociacion_key",
+          "type": "u",
+          "definition": "UNIQUE (id_negociacion)"
+        },
+        {
+          "name": "pedidos_id_productor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_productor) REFERENCES usuarios(id_usuario)"
+        },
+        {
+          "name": "pedidos_id_ubicacion_entrega_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_ubicacion_entrega) REFERENCES ubicaciones_geograficas(id_ubicacion)"
+        },
+        {
+          "name": "pedidos_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_pedido)"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "ped01_verificar_conversion",
+          "function": "private.ped01_verificar_conversion()",
+          "definition": "CREATE CONSTRAINT TRIGGER ped01_verificar_conversion AFTER INSERT OR UPDATE ON public.pedidos DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((new.id_negociacion IS NOT NULL)) EXECUTE FUNCTION private.ped01_verificar_conversion()"
+        }
+      ],
+      "policies": [
+        {
+          "name": "ped01_pedido_aislado",
+          "check": null,
+          "roles": null,
+          "using": "((id_negociacion IS NULL) OR ((( SELECT auth.uid() AS uid) = id_comprador) OR (( SELECT auth.uid() AS uid) = id_productor)))",
+          "command": "r",
+          "permissive": false
+        },
+        {
+          "name": "ped01_pedido_participante",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((id_negociacion IS NOT NULL) AND ((( SELECT auth.uid() AS uid) = id_comprador) OR (( SELECT auth.uid() AS uid) = id_productor)))",
+          "command": "r",
+          "permissive": true
+        },
+        {
+          "name": "pedidos_select_participants",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "private.can_access_order(id_pedido)",
+          "command": "r",
+          "permissive": true
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX pedidos_id_metodo_pago_idx ON public.pedidos USING btree (id_metodo_pago)",
+        "CREATE INDEX pedidos_id_productor_idx ON public.pedidos USING btree (id_productor)",
+        "CREATE INDEX pedidos_id_comprador_idx ON public.pedidos USING btree (id_comprador)",
+        "CREATE INDEX pedidos_id_ubicacion_entrega_idx ON public.pedidos USING btree (id_ubicacion_entrega)"
+      ]
+    },
+    {
+      "schema": "public",
+      "relname": "productos",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres,anon=ardxtm/postgres,authenticated=ardxtm/postgres,service_role=arwdDxtm/postgres,agro_direct_sale_executor=r/postgres}",
+      "columns": [
+        {
+          "name": "id_producto",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_productor",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_categoria",
+          "type": "integer",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_fase_actual",
+          "type": "integer",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "nombre_producto",
+          "type": "character varying(150)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "cantidad_disponible",
+          "type": "numeric(10,2)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "precio_unitario",
+          "type": "numeric(10,2)",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "fecha_estimada_cosecha",
+          "type": "date",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "estado_publicacion",
+          "type": "boolean",
+          "default": "true",
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "unidad_medida",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "descripcion",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "productos_cantidad_disponible_no_negativa",
+          "type": "c",
+          "definition": "CHECK (((cantidad_disponible >= (0)::numeric) AND (cantidad_disponible <= 99999999.99)))"
+        },
+        {
+          "name": "productos_descripcion_max_length",
+          "type": "c",
+          "definition": "CHECK (((descripcion IS NULL) OR (char_length(descripcion) <= 500)))"
+        },
+        {
+          "name": "productos_id_categoria_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_categoria) REFERENCES categorias_agricolas(id_categoria)"
+        },
+        {
+          "name": "productos_id_fase_actual_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_fase_actual) REFERENCES fases_comercializacion(id_fase)"
+        },
+        {
+          "name": "productos_id_productor_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_productor) REFERENCES usuarios(id_usuario)"
+        },
+        {
+          "name": "productos_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_producto)"
+        },
+        {
+          "name": "productos_precio_unitario_no_negativo",
+          "type": "c",
+          "definition": "CHECK ((precio_unitario >= (0)::numeric))"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "agro_impedir_venta_organica",
+          "function": "agro_impedir_venta_organica()",
+          "definition": "CREATE TRIGGER agro_impedir_venta_organica BEFORE INSERT OR UPDATE ON public.productos FOR EACH ROW EXECUTE FUNCTION agro_impedir_venta_organica()"
+        },
+        {
+          "name": "agro_inventario_alta",
+          "function": "private.agro_inventario_alta()",
+          "definition": "CREATE TRIGGER agro_inventario_alta AFTER INSERT ON public.productos FOR EACH ROW EXECUTE FUNCTION private.agro_inventario_alta()"
+        },
+        {
+          "name": "agro_inventario_cambio_fase",
+          "function": "private.agro_inventario_cambio_fase()",
+          "definition": "CREATE TRIGGER agro_inventario_cambio_fase AFTER UPDATE ON public.productos FOR EACH ROW WHEN ((old.id_fase_actual IS DISTINCT FROM new.id_fase_actual)) EXECUTE FUNCTION private.agro_inventario_cambio_fase()"
+        },
+        {
+          "name": "agro_inventario_proteger_saldo",
+          "function": "private.agro_inventario_proteger_saldo()",
+          "definition": "CREATE TRIGGER agro_inventario_proteger_saldo AFTER INSERT OR UPDATE ON public.productos FOR EACH ROW EXECUTE FUNCTION private.agro_inventario_proteger_saldo()"
+        },
+        {
+          "name": "chat03_proteger_producto",
+          "function": "private.chat03_proteger_producto()",
+          "definition": "CREATE TRIGGER chat03_proteger_producto BEFORE DELETE ON public.productos FOR EACH ROW EXECUTE FUNCTION private.chat03_proteger_producto()"
+        },
+        {
+          "name": "ped01_proteger_producto_borrado",
+          "function": "private.ped01_proteger_producto()",
+          "definition": "CREATE TRIGGER ped01_proteger_producto_borrado BEFORE DELETE ON public.productos FOR EACH ROW EXECUTE FUNCTION private.ped01_proteger_producto()"
+        },
+        {
+          "name": "ped01_proteger_producto_edicion",
+          "function": "private.ped01_proteger_producto()",
+          "definition": "CREATE TRIGGER ped01_proteger_producto_edicion BEFORE UPDATE ON public.productos FOR EACH ROW WHEN (((old.id_fase_actual IS DISTINCT FROM new.id_fase_actual) OR (old.id_productor IS DISTINCT FROM new.id_productor) OR (old.unidad_medida IS DISTINCT FROM new.unidad_medida))) EXECUTE FUNCTION private.ped01_proteger_producto()"
+        },
+        {
+          "name": "productos_proteger_eliminacion",
+          "function": "private.proteger_eliminacion_producto()",
+          "definition": "CREATE TRIGGER productos_proteger_eliminacion BEFORE DELETE ON public.productos FOR EACH ROW EXECUTE FUNCTION private.proteger_eliminacion_producto()"
+        },
+        {
+          "name": "productos_record_initial_phase",
+          "function": "private.record_initial_product_phase()",
+          "definition": "CREATE TRIGGER productos_record_initial_phase AFTER INSERT ON public.productos FOR EACH ROW EXECUTE FUNCTION private.record_initial_product_phase()"
+        },
+        {
+          "name": "productos_set_updated_at",
+          "function": "private.set_updated_at()",
+          "definition": "CREATE TRIGGER productos_set_updated_at BEFORE UPDATE ON public.productos FOR EACH ROW EXECUTE FUNCTION private.set_updated_at()"
+        }
+      ],
+      "policies": [
+        {
+          "name": "agro_rpc_producto_select",
+          "check": null,
+          "roles": [
+            "agro_direct_sale_executor"
+          ],
+          "using": "(id_productor = ( SELECT agro_direct_sale_private.jwt_user_id() AS jwt_user_id))",
+          "command": "r",
+          "permissive": true
+        },
+        {
+          "name": "agro_rpc_producto_update",
+          "check": "(id_productor = ( SELECT agro_direct_sale_private.jwt_user_id() AS jwt_user_id))",
+          "roles": [
+            "agro_direct_sale_executor"
+          ],
+          "using": "(id_productor = ( SELECT agro_direct_sale_private.jwt_user_id() AS jwt_user_id))",
+          "command": "w",
+          "permissive": true
+        },
+        {
+          "name": "productos_delete_owner_producer",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "private.owns_product(id_producto)",
+          "command": "d",
+          "permissive": true
+        },
+        {
+          "name": "productos_insert_owner_producer",
+          "check": "((id_productor = ( SELECT auth.uid() AS uid)) AND private.has_role('producer'::text))",
+          "roles": [
+            "authenticated"
+          ],
+          "using": null,
+          "command": "a",
+          "permissive": true
+        },
+        {
+          "name": "productos_select_published_or_owner",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((estado_publicacion = true) OR private.owns_product(id_producto))",
+          "command": "r",
+          "permissive": true
+        },
+        {
+          "name": "productos_update_owner_producer",
+          "check": "((id_productor = ( SELECT auth.uid() AS uid)) AND private.has_role('producer'::text))",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "private.owns_product(id_producto)",
+          "command": "w",
+          "permissive": true
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX productos_catalogo_idx ON public.productos USING btree (estado_publicacion, id_fase_actual, id_categoria)",
+        "CREATE INDEX productos_id_fase_actual_idx ON public.productos USING btree (id_fase_actual)",
+        "CREATE INDEX productos_id_productor_idx ON public.productos USING btree (id_productor)",
+        "CREATE INDEX productos_id_categoria_idx ON public.productos USING btree (id_categoria)",
+        "CREATE INDEX productos_catalogo_reciente_idx ON public.productos USING btree (created_at DESC) WHERE (estado_publicacion = true)"
+      ]
+    },
+    {
+      "schema": "public",
+      "relname": "solicitudes_contacto",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "acl": "{postgres=arwdDxtm/postgres,anon=rxtm/postgres,authenticated=rxtm/postgres,service_role=arwdDxtm/postgres}",
+      "columns": [
+        {
+          "name": "id_solicitud",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_producto",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_comprador",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "cantidad_solicitada",
+          "type": "numeric",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "mensaje_inicial",
+          "type": "text",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "estado_solicitud",
+          "type": "text",
+          "default": "'pendiente'::text",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_chat",
+          "type": "uuid",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "responded_at",
+          "type": "timestamp with time zone",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "id_conversacion",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "id_destinatario",
+          "type": "uuid",
+          "default": null,
+          "notnull": true,
+          "identity": ""
+        },
+        {
+          "name": "producto_nombre_contacto",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        },
+        {
+          "name": "unidad_contacto",
+          "type": "text",
+          "default": null,
+          "notnull": false,
+          "identity": ""
+        }
+      ],
+      "constraints": [
+        {
+          "name": "solicitudes_contacto_cantidad_solicitada_check",
+          "type": "c",
+          "definition": "CHECK ((cantidad_solicitada > (0)::numeric))"
+        },
+        {
+          "name": "solicitudes_contacto_destinatario_distinto",
+          "type": "c",
+          "definition": "CHECK ((id_comprador <> id_destinatario))"
+        },
+        {
+          "name": "solicitudes_contacto_estado_solicitud_check",
+          "type": "c",
+          "definition": "CHECK ((estado_solicitud = ANY (ARRAY['pendiente'::text, 'aceptada'::text, 'rechazada'::text])))"
+        },
+        {
+          "name": "solicitudes_contacto_id_chat_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_chat) REFERENCES chats_negociacion(id_chat) ON DELETE SET NULL"
+        },
+        {
+          "name": "solicitudes_contacto_id_chat_key",
+          "type": "u",
+          "definition": "UNIQUE (id_chat)"
+        },
+        {
+          "name": "solicitudes_contacto_id_comprador_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_comprador) REFERENCES usuarios(id_usuario) ON DELETE CASCADE"
+        },
+        {
+          "name": "solicitudes_contacto_id_conversacion_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_conversacion) REFERENCES conversaciones_privadas(id_conversacion)"
+        },
+        {
+          "name": "solicitudes_contacto_id_destinatario_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_destinatario) REFERENCES usuarios(id_usuario)"
+        },
+        {
+          "name": "solicitudes_contacto_id_producto_fkey",
+          "type": "f",
+          "definition": "FOREIGN KEY (id_producto) REFERENCES productos(id_producto) ON DELETE RESTRICT"
+        },
+        {
+          "name": "solicitudes_contacto_mensaje_inicial_check",
+          "type": "c",
+          "definition": "CHECK (((length(TRIM(BOTH FROM mensaje_inicial)) >= 1) AND (length(TRIM(BOTH FROM mensaje_inicial)) <= 2000)))"
+        },
+        {
+          "name": "solicitudes_contacto_pkey",
+          "type": "p",
+          "definition": "PRIMARY KEY (id_solicitud)"
+        }
+      ],
+      "triggers": [
+        {
+          "name": "agro_inventario_validar_solicitud",
+          "function": "private.agro_inventario_validar_solicitud()",
+          "definition": "CREATE TRIGGER agro_inventario_validar_solicitud BEFORE INSERT ON public.solicitudes_contacto FOR EACH ROW EXECUTE FUNCTION private.agro_inventario_validar_solicitud()"
+        },
+        {
+          "name": "solicitudes_contacto_notify_insert",
+          "function": "private.notify_contact_request()",
+          "definition": "CREATE TRIGGER solicitudes_contacto_notify_insert AFTER INSERT ON public.solicitudes_contacto FOR EACH ROW EXECUTE FUNCTION private.notify_contact_request()"
+        },
+        {
+          "name": "solicitudes_contacto_notify_response",
+          "function": "private.notify_contact_request()",
+          "definition": "CREATE TRIGGER solicitudes_contacto_notify_response AFTER UPDATE OF estado_solicitud ON public.solicitudes_contacto FOR EACH ROW EXECUTE FUNCTION private.notify_contact_request()"
+        }
+      ],
+      "policies": [
+        {
+          "name": "chat03_cierre_insert_solicitud",
+          "check": "false",
+          "roles": [
+            "authenticated",
+            "anon"
+          ],
+          "using": null,
+          "command": "a",
+          "permissive": false
+        },
+        {
+          "name": "chat03_cierre_update_solicitud",
+          "check": null,
+          "roles": [
+            "authenticated",
+            "anon"
+          ],
+          "using": "false",
+          "command": "w",
+          "permissive": false
+        },
+        {
+          "name": "chat03_solicitud_aislamiento",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((( SELECT auth.uid() AS uid) = id_comprador) OR (( SELECT auth.uid() AS uid) = id_destinatario))",
+          "command": "r",
+          "permissive": false
+        },
+        {
+          "name": "chat03_solicitud_select",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((( SELECT auth.uid() AS uid) = id_comprador) OR (( SELECT auth.uid() AS uid) = id_destinatario))",
+          "command": "r",
+          "permissive": true
+        },
+        {
+          "name": "solicitudes_contacto_insert_buyer",
+          "check": "((id_comprador = ( SELECT auth.uid() AS uid)) AND (private.has_role('buyer'::text) OR private.has_role('producer'::text)) AND (EXISTS ( SELECT 1\n   FROM productos p\n  WHERE ((p.id_producto = solicitudes_contacto.id_producto) AND (p.estado_publicacion IS TRUE) AND (p.cantidad_disponible > (0)::numeric) AND (p.id_productor <> ( SELECT auth.uid() AS uid))))))",
+          "roles": [
+            "authenticated"
+          ],
+          "using": null,
+          "command": "a",
+          "permissive": true
+        },
+        {
+          "name": "solicitudes_contacto_select_participants",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((id_comprador = ( SELECT auth.uid() AS uid)) OR (EXISTS ( SELECT 1\n   FROM productos p\n  WHERE ((p.id_producto = solicitudes_contacto.id_producto) AND (p.id_productor = ( SELECT auth.uid() AS uid))))))",
+          "command": "r",
+          "permissive": true
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX solicitudes_contacto_conversacion_idx ON public.solicitudes_contacto USING btree (id_conversacion, created_at, id_solicitud)",
+        "CREATE UNIQUE INDEX solicitudes_contacto_unica_pendiente_idx ON public.solicitudes_contacto USING btree (id_producto, id_comprador) WHERE (estado_solicitud = 'pendiente'::text)",
+        "CREATE INDEX solicitudes_destinatario_reciente_idx ON public.solicitudes_contacto USING btree (id_destinatario, created_at DESC)",
+        "CREATE INDEX solicitudes_contacto_comprador_created_idx ON public.solicitudes_contacto USING btree (id_comprador, created_at DESC)",
+        "CREATE INDEX solicitudes_contacto_producto_estado_idx ON public.solicitudes_contacto USING btree (id_producto, estado_solicitud, created_at DESC)"
+      ]
+    }
+  ],
+  "generated": [
+    {
+      "schema": "private",
+      "relname": "propuestas_comerciales",
+      "attname": "version_anterior",
+      "attgenerated": "s"
+    },
+    {
+      "schema": "private",
+      "relname": "propuestas_comerciales",
+      "attname": "total",
+      "attgenerated": "s"
+    }
+  ],
+  "definitionHashes": [
+    {
+      "name": "private.agro_contexto_pedido_valido",
+      "definition_md5": "a340c9e31297231e0590bfce775e9dd3"
+    },
+    {
+      "name": "private.agro_motivo_confirmacion",
+      "definition_md5": "11cfe9bf92307c4e70e86fa412ce6e76"
+    },
+    {
+      "name": "public.agro_operar_pedido",
+      "definition_md5": "bf93b3ee36674fdf4465da09abfd6010"
+    },
+    {
+      "name": "private.agro_negociacion_elegible",
+      "definition_md5": "fe3c19f2fec2e8755e5153d656709f10"
+    },
+    {
+      "name": "private.neg01_contexto",
+      "definition_md5": "0112f034465fc6f50e95ea46a2e3134d"
+    },
+    {
+      "name": "public.neg01_operar",
+      "definition_md5": "17b5221d69833ddc35ca7f20573677dc"
+    },
+    {
+      "name": "public.comp01_operar",
+      "definition_md5": "1a8a09b0561d62eedc27c7bbbb458e8f"
+    },
+    {
+      "name": "public.agro_confirmar_pedido",
+      "definition_md5": "4f5c8b7472fecad11c2efb009fefc1f7"
+    }
+  ],
+  "authorizationDefinitions": [
+    {
+      "nspname": "private",
+      "proname": "can_access_order",
+      "args": "order_id uuid",
+      "definition": "CREATE OR REPLACE FUNCTION private.can_access_order(order_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  select exists (\n    select 1\n    from public.pedidos\n    where id_pedido = order_id\n      and (id_comprador = (select auth.uid()) or id_productor = (select auth.uid()))\n  );\n$function$\n"
+    },
+    {
+      "nspname": "private",
+      "proname": "has_role",
+      "args": "expected_role text",
+      "definition": "CREATE OR REPLACE FUNCTION private.has_role(expected_role text)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n  select exists (\n    select 1\n    from public.usuarios u\n    join public.tipos_usuario t on t.id_tipo_usuario = u.id_tipo_usuario\n    where u.id_usuario = (select auth.uid())\n      and t.nombre_tipo = expected_role\n  );\n$function$\n"
+    }
+  ]
+}

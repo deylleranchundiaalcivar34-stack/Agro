@@ -1,14 +1,14 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/agro_image_source.dart';
-import '../../../products/presentation/widgets/purchase_amount_format.dart';
 import '../../data/repositories/canonical_purchases_repository.dart';
 import '../../data/repositories/chat_orders_repository.dart';
 import '../../utils/chat_timestamp_formatter.dart';
 import '../../data/models/unified_chat.dart' show ped01Enabled;
 import 'chat_order_section.dart';
+import 'commercial_terms_dialog.dart';
+import 'unified_negotiation_details.dart' show CommercialProposalHistory;
 
 /// Muestra el precio congelado y las acciones de compra, separadas del contacto.
 class CanonicalPurchaseCard extends StatelessWidget {
@@ -19,6 +19,7 @@ class CanonicalPurchaseCard extends StatelessWidget {
     this.onAction,
     this.busy = false,
     this.ordersRepository,
+    this.onCounterOffer,
   });
   final CanonicalPurchase purchase;
   final String account;
@@ -26,30 +27,32 @@ class CanonicalPurchaseCard extends StatelessWidget {
   final bool busy;
   // La sección de pedido conserva su repositorio habitual si no se inyecta uno.
   final ChatOrdersRepository? ordersRepository;
+  final ValueChanged<Map<String, String>>? onCounterOffer;
 
   @override
   Widget build(BuildContext context) {
-    final proposal = purchase.deal.proposals.single;
+    final proposal = purchase.deal.proposals.firstWhere(
+      (p) => p.id == purchase.deal.currentProposalId,
+    );
     final photo = purchase.photo;
     final theme = Theme.of(context).textTheme;
     final accepted = purchase.deal.status == 'aceptada';
-    final status = switch (purchase.deal.status) {
-      'aceptada' => 'Aceptada',
-      'rechazada' => 'Rechazada',
-      'cancelada' => 'Cancelada',
-      _ => 'Pendiente',
-    };
+    final published = purchase.deal.proposals
+        .where((p) => p.version == 1)
+        .firstOrNull
+        ?.price;
     return Card(
-      color: AppColors.surface,
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      color: Theme.of(context).colorScheme.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // La etiqueta y la ficha siguen el estilo de las solicitudes de contacto.
-            Chip(label: Text(status)),
-            const SizedBox(height: 8),
             Row(
               children: [
                 if (photo != null) ...[
@@ -79,34 +82,39 @@ class CanonicalPurchaseCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                 ],
-                Expanded(child: Text(purchase.name, style: theme.titleSmall)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Propuesta comercial',
+                        style: theme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                      Text(purchase.name, style: theme.titleSmall),
+                    ],
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Compra al precio publicado · ${ChatTimestampFormatter.dateTimeLabel(purchase.createdAt)}',
-              style: theme.bodySmall?.copyWith(color: AppColors.textSecondary),
-            ),
-            const Divider(height: 24),
-            Text('Cantidad: ${proposal.quantity} ${proposal.unit.symbol}'),
-            const SizedBox(height: 4),
-            Text(
-              'Precio unitario: ${formatPurchaseAmount(proposal.price)} ${proposal.currency}',
-            ),
-            const SizedBox(height: 10),
-            // El importe persistido se distingue de los datos unitarios.
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.primarySurface,
-                borderRadius: BorderRadius.circular(8),
+            if (proposal.createdAt == null)
+              Text(
+                ChatTimestampFormatter.dateTimeLabel(purchase.createdAt),
+                style: theme.bodySmall,
               ),
-              child: Text(
-                '${accepted ? 'Total acordado' : 'Total'}: ${formatPurchaseAmount(proposal.total)} ${proposal.currency}',
-                style: theme.titleSmall?.copyWith(color: AppColors.primaryDark),
-              ),
+            CommercialProposalHistory(
+              deal: purchase.deal,
+              account: account,
+              canOffer: false,
+              writable: false,
+              publishedPrice: published,
+              onAction: (_, _) {},
             ),
+            if (busy) ...[
+              const LinearProgressIndicator(minHeight: 2),
+              const Text('Enviando…'),
+            ],
             if (accepted) ...[
               const SizedBox(height: 8),
               Text('Acuerdo comercial aceptado', style: theme.labelLarge),
@@ -125,19 +133,42 @@ class CanonicalPurchaseCard extends StatelessWidget {
             if (onAction != null)
               Wrap(
                 spacing: 8,
+                runSpacing: 4,
                 children: [
                   for (final action in purchase.actionsFor(account))
                     if (action == 'aceptar')
                       FilledButton(
                         onPressed: busy ? null : () => onAction!(action),
-                        child: const Text('Aceptar compra'),
+                        child: const Text('Aceptar'),
+                      )
+                    else if (action == 'contraofertar')
+                      OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : onCounterOffer == null
+                            ? () => onAction!('contraofertar')
+                            : () async {
+                                final terms = await showCommercialTermsSheet(
+                                  context,
+                                  name: purchase.name,
+                                  unit: proposal.unit,
+                                  quantity: proposal.quantity,
+                                  price: proposal.price,
+                                  counter: true,
+                                  publishedPrice: published,
+                                );
+                                if (context.mounted && terms != null) {
+                                  onCounterOffer!(terms);
+                                }
+                              },
+                        child: const Text('Contraofertar'),
                       )
                     else
-                      OutlinedButton(
+                      TextButton(
                         onPressed: busy ? null : () => onAction!(action),
                         child: Text(
                           action == 'rechazar'
-                              ? 'Rechazar compra'
+                              ? 'Rechazar'
                               : 'Cancelar solicitud',
                         ),
                       ),

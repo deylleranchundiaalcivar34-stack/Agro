@@ -222,7 +222,8 @@ void main() {
             ),
             child: child!,
           ),
-          home: SharedJourneysView(repository: repo, showTiles: false),
+          home: SharedJourneysView(repository: repo, showTiles: false,
+            showLiveLocation: true),
         ),
       );
       await tester.pumpAndSettle();

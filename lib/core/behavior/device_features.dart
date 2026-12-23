@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum DeviceFeature { location, notifications, photos }
+enum DeviceFeature { location, notifications, photos, microphone }
 
 class DeviceFeatures extends ChangeNotifier {
   DeviceFeatures();

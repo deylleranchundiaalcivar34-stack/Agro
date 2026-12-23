@@ -342,6 +342,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       await revealPanel(tester, find.text('Elegir origen'));
+      expect(find.text('Elegir origen'), findsOneWidget);
+      expect(find.text('Guardar borrador'), findsNothing);
+      expect(find.text('Nombre del recorrido'), findsNothing);
+      await tester.tap(find.text('Elegir origen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Seleccionar en el mapa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancelar selección').hitTestable(), findsOneWidget);
+      expect(find.text('Elegir origen'), findsNothing);
+      await tester.tap(find.text('Cancelar selección'));
+      await tester.pumpAndSettle();
+      expect(find.text('Elegir origen').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Elegir origen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Seleccionar en el mapa'));
@@ -367,6 +379,9 @@ void main() {
           .widgetList<MarkerLayer>(find.byType(MarkerLayer))
           .last;
       expect(markers.markers.single.point, stopA.point);
+      await revealPanel(tester, find.text('Origen del recorrido'));
+      expect(find.text('Origen del recorrido'), findsOneWidget);
+      expect(find.byTooltip('Arrastrar parada A'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();

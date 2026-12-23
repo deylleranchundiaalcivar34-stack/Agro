@@ -16,6 +16,11 @@ class ProductStatusBadge extends StatelessWidget {
   final TextStyle? style;
   final bool multiline;
   @override
-  Widget build(BuildContext context) =>
-      AgroTag(label, muted: muted, style: style, multiline: multiline);
+  Widget build(BuildContext context) => AgroTag(
+    label,
+    muted:
+        muted || label.trim().toLowerCase().startsWith('canales alternativos'),
+    style: style,
+    multiline: multiline,
+  );
 }

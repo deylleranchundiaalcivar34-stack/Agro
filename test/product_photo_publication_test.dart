@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:proyecto_agro/core/network/supabase_service.dart';
 import 'package:proyecto_agro/features/products/data/models/product_unit.dart';
+import 'package:proyecto_agro/features/products/data/models/phase_proposal.dart';
 import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
 import 'package:proyecto_agro/features/products/data/services/product_storage_service.dart';
 import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
@@ -152,6 +153,9 @@ void main() {
           'fake-key',
           httpClient: MockClient((r) async {
             if (r.url.path.endsWith('/usuarios')) return _profileResponse(r);
+            if (r.url.path.endsWith('/agro_plazo_preventa')) {
+              return http.Response('15', 200, request: r);
+            }
             if (r.method == 'POST') {
               writes.add(r);
               expect(r.url.path, endsWith('/productos'));
@@ -181,6 +185,7 @@ void main() {
         expect(
           await vm.createPreorderProduct(
             name: 'Tomates',
+            estimatedHarvestDate: phaseToday(),
             categoryId: 1,
             quantity: 5,
             unit: unit,
@@ -266,6 +271,9 @@ void main() {
         'fake-key',
         httpClient: MockClient((r) async {
           if (r.url.path.endsWith('/usuarios')) return _profileResponse(r);
+          if (r.url.path.endsWith('/agro_plazo_preventa')) {
+            return http.Response('15', 200, request: r);
+          }
           if (r.method == 'POST') {
             expect(uploaded, isTrue);
             writes.add(r);
@@ -306,6 +314,7 @@ void main() {
       );
       Future<bool> publish() => vm.createPreorderProduct(
         name: 'Tomates',
+        estimatedHarvestDate: phaseToday(),
         categoryId: 1,
         quantity: 5,
         unit: ProductUnit.kg,

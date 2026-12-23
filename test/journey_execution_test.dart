@@ -129,6 +129,26 @@ class _Journeys extends ProducerJourneysRepository {
 }
 
 void main() {
+  test(
+    'tiempo real conserva días abiertos y retraso usa el fin planificado',
+    () {
+      final e = JourneyExecution.fromMap(fixture());
+      final later = e.end.add(const Duration(days: 2, minutes: 1));
+      expect(executionDuration(172865), '2 d 0 h 1 min 5 s');
+      expect(executionDelayLabel(e, later), contains('2 d 0 h 1 min'));
+      expect(executionDelayLabel(e, later), contains('sigue abierto'));
+      expect(e.elapsed(later), later.difference(e.startedAt!));
+      final closed = JourneyExecution.fromMap({
+        ...fixture(state: 'finalizada'),
+        'fin_real_at': e.end.toIso8601String(),
+      });
+      expect(
+        closed.elapsed(later),
+        closed.elapsed(later.add(const Duration(days: 5))),
+      );
+      expect(executionDelayLabel(closed, later), contains('sin retraso'));
+    },
+  );
   testWidgets('el panel activo permite arrastre continuo hasta el máximo', (
     tester,
   ) async {
@@ -139,10 +159,26 @@ void main() {
     final model = JourneyExecutionViewModel(_Repo());
     await model.load();
     await tester.pumpWidget(
-      MaterialApp(home: JourneyExecutionView(model: model, showTiles: false)),
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(1.6)),
+          child: child!,
+        ),
+        home: JourneyExecutionView(model: model, showTiles: false),
+      ),
     );
     await tester.pumpAndSettle();
     final panel = tester.widget<AgroMapPanel>(find.byType(AgroMapPanel));
+    expect(find.textContaining('Próxima parada').hitTestable(), findsOneWidget);
+    expect(
+      find.textContaining('Llegada estimada:').hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(FilledButton, 'Llegué').hitTestable(),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<DraggableScrollableSheet>(
@@ -168,8 +204,10 @@ void main() {
     expect(action.hitTestable(), findsOneWidget);
     expect(tester.getRect(action), actionBounds);
     expect(
-      tester.getRect(find.byType(AgroMapPanel)).bottom,
-      lessThanOrEqualTo(actionBounds.top),
+      tester.getRect(find.byType(CustomScrollView)).bottom,
+      lessThanOrEqualTo(
+        tester.getRect(find.textContaining('Próxima parada')).top,
+      ),
     );
     await tester.pumpWidget(const SizedBox());
     model.dispose();

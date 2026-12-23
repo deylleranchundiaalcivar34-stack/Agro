@@ -1,7 +1,6 @@
 import '../widgets/journey_inline_weather.dart';
 import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
-import '../widgets/journey_feedback.dart';
 import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../widgets/journey_design.dart';
 
@@ -735,6 +734,9 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
 
   Widget _footer() {
     if (widget.readOnly) {
+      if (widget.onSchedule == null && widget.onStart == null) {
+        return const SizedBox.shrink();
+      }
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: Wrap(
@@ -758,6 +760,45 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
         ),
       );
     }
+    if (_choosing) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _editingLocation == null
+                  ? 'Toca una vía junto al acceso del lugar.'
+                  : 'Elige la nueva ubicación de la parada.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            TextButton.icon(
+              onPressed: () => setState(() {
+                _choosing = false;
+                _editingLocation = null;
+              }),
+              icon: const Icon(Icons.close),
+              label: const Text('Cancelar selección'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_model.stops.isEmpty && _model.title.trim().isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _model.saving || _model.calculating || _reading
+                ? null
+                : _addStop,
+            icon: const Icon(Icons.add_location_alt_outlined),
+            label: const Text('Elegir origen'),
+          ),
+        ),
+      );
+    }
     final calculate = _model.stops.length >= 2 && _model.calculation == null;
     final busy = _model.saving || _model.calculating || _reading;
     return Padding(
@@ -766,51 +807,67 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _model.canAdd && !busy ? _addStop : null,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(
-                    _reading
-                        ? 'Cargando…'
-                        : _model.canAdd
-                        ? (_model.stops.isEmpty
-                              ? 'Elegir origen'
-                              : 'Añadir parada')
-                        : '12 puntos',
+          LayoutBuilder(
+            builder: (context, bounds) {
+              final stacked =
+                  bounds.maxWidth < 360 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 20;
+              final width = stacked
+                  ? bounds.maxWidth
+                  : (bounds.maxWidth - 8) / 2;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  SizedBox(
+                    width: width,
+                    child: OutlinedButton.icon(
+                      onPressed: _model.canAdd && !busy ? _addStop : null,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: Text(
+                        _reading
+                            ? 'Cargando…'
+                            : _model.canAdd
+                            ? (_model.stops.isEmpty
+                                  ? 'Elegir origen'
+                                  : 'Añadir parada')
+                            : '12 puntos',
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed:
-                      busy ||
-                          (!_model.persistent && _model.stops.length < 2) ||
-                          (_model.stops.isEmpty && _model.title.trim().isEmpty)
-                      ? null
-                      : calculate
-                      ? () => _model.calculate(_routeRepository)
-                      : _saveNamed,
-                  icon: Icon(calculate ? Icons.route_outlined : Icons.check),
-                  label: Text(
-                    _model.saving
-                        ? 'Guardando…'
-                        : _model.calculating
-                        ? 'Calculando…'
-                        : calculate
-                        ? 'Calcular recorrido'
-                        : _model.persistent
-                        ? (_model.calculation == null
-                              ? 'Guardar borrador'
-                              : 'Guardar calculado')
-                        : 'Conservar en sesión',
+                  SizedBox(
+                    width: width,
+                    child: FilledButton.icon(
+                      onPressed:
+                          busy ||
+                              (!_model.persistent && _model.stops.length < 2) ||
+                              (_model.stops.isEmpty &&
+                                  _model.title.trim().isEmpty)
+                          ? null
+                          : calculate
+                          ? () => _model.calculate(_routeRepository)
+                          : _saveNamed,
+                      icon: Icon(
+                        calculate ? Icons.route_outlined : Icons.check,
+                      ),
+                      label: Text(
+                        _model.saving
+                            ? 'Guardando…'
+                            : _model.calculating
+                            ? 'Calculando…'
+                            : calculate
+                            ? 'Calcular recorrido'
+                            : _model.persistent
+                            ? (_model.calculation == null
+                                  ? 'Guardar borrador'
+                                  : 'Guardar calculado')
+                            : 'Conservar en sesión',
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
           if (!_model.persistent)
             Text(
@@ -881,6 +938,10 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
           if (!_model.saving) _exit();
         },
       ),
+      bottomNavigationBar:
+          widget.readOnly && widget.onStart == null && widget.onSchedule == null
+          ? null
+          : AgroMapDock(child: _footer()),
       body: SafeArea(
         top: false,
         child: LayoutBuilder(
@@ -968,7 +1029,9 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                   bottom:
                       8 +
                       bounds.maxHeight *
-                          (_panel.isAttached ? _panel.size : .36),
+                          (_panel.isAttached
+                              ? _panel.size
+                              : AgroMapPanel.minimum(bounds.maxHeight)),
                   child: const MapAttribution(),
                 ),
               ),
@@ -979,7 +1042,9 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                   bottom:
                       12 +
                       bounds.maxHeight *
-                          (_panel.isAttached ? _panel.size : .36),
+                          (_panel.isAttached
+                              ? _panel.size
+                              : AgroMapPanel.minimum(bounds.maxHeight)),
                   child: Material(
                     color: AppColors.surface,
                     borderRadius: BorderRadius.circular(12),
@@ -1009,54 +1074,21 @@ class _JourneyPlannerViewState extends State<JourneyPlannerView>
                 title: _choosing
                     ? 'Toca el mapa para elegir'
                     : 'Paradas · ${_model.stops.length}/12',
-                footer: _footer(),
+                subtitle: _model.stops.isEmpty
+                    ? 'Selecciona el origen para comenzar'
+                    : [
+                        _model.stops.first.name,
+                        if (_model.stops.length > 1) _model.stops.last.name,
+                      ].join(' → '),
+
                 slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: _planSummary(),
-                    ),
-                  ),
-                  if (_choosing)
+                  if (_model.stops.isNotEmpty ||
+                      _model.title.trim().isNotEmpty ||
+                      _model.departure != null)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.lock_outline,
-                              size: 16,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 8),
-                            const Expanded(
-                              child: Text(
-                                'Toca una vía junto al acceso del lugar.',
-                              ),
-                            ),
-                            if (_choosing)
-                              IconButton(
-                                tooltip: 'Cancelar selección',
-                                onPressed: () =>
-                                    setState(() => _choosing = false),
-                                icon: const Icon(Icons.close),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  if (_model.stops.isEmpty)
-                    const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16),
-                        child: JourneyFeedback(
-                          'Añade tu origen para empezar.',
-                          icon: Icons.add_location_alt_outlined,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: _planSummary(),
                       ),
                     ),
                   SliverReorderableList(

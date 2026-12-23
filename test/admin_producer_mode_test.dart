@@ -1,3 +1,4 @@
+import 'package:proyecto_agro/features/products/data/models/product_phase.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -117,6 +118,7 @@ class _Products extends ProductsRepository {
     int offset = 0,
     String query = '',
     String? category,
+    ProductPhase? phase,
     String? excludedProducer,
     List<String>? productIds,
   }) async => [];
@@ -363,6 +365,16 @@ void main() {
       await tester.tap(producerChip);
       await renderNavigation();
       expect(find.byType(HomeView), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byType(WeatherSummaryCard),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(HomeView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.byType(WeatherSummaryCard), findsOneWidget);
       expect(find.byType(AccountNavigationDrawer).hitTestable(), findsNothing);
       expect(find.text('Comprar'), findsWidgets);

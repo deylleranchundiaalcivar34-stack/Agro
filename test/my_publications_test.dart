@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:proyecto_agro/features/products/data/models/agricultural_category.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ import 'package:proyecto_agro/features/chat/data/repositories/contact_requests_r
 import 'package:proyecto_agro/features/favorites/data/repositories/favorites_repository.dart';
 import 'package:proyecto_agro/features/favorites/presentation/viewmodels/favorites_viewmodel.dart';
 import 'package:proyecto_agro/features/products/data/models/product_inventory.dart';
+import 'package:proyecto_agro/features/products/data/models/agricultural_product.dart';
 import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
 import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'package:proyecto_agro/features/products/presentation/views/products_catalog_view.dart';
@@ -27,8 +29,28 @@ import 'package:proyecto_agro/features/profile/presentation/views/profile_orders
 import 'package:proyecto_agro/features/products/presentation/views/product_create_view.dart';
 import 'package:proyecto_agro/features/products/presentation/views/product_edit_view.dart';
 import 'package:proyecto_agro/features/products/presentation/views/product_detail_view.dart';
+import 'package:proyecto_agro/features/products/presentation/views/product_inventory_view.dart';
 
 import 'product_delete_test.dart' show DeleteTestSupabase;
+import 'inventory_test_support.dart';
+
+// El componente usa referencias en memoria; el caché nativo se prueba por separado.
+class _PublicationsRepository extends ProductsRepository {
+  _PublicationsRepository({required super.supabaseService});
+  @override
+  MemoryInventoryJournal inventoryJournal(String account, String productId) =>
+      MemoryInventoryJournal();
+  static const categoryRows = [
+    {'id_categoria': 1, 'nombre_categoria': 'Hortalizas'},
+    {'id_categoria': 2, 'nombre_categoria': 'Tuberculos'},
+    {'id_categoria': 3, 'nombre_categoria': 'Legumbres'},
+    {'id_categoria': 4, 'nombre_categoria': 'Frutas'},
+    {'id_categoria': 5, 'nombre_categoria': 'Cafe y cacao'},
+  ];
+  @override
+  Future<List<AgriculturalCategory>> getCategories() async =>
+      categoryRows.map(AgriculturalCategory.fromMap).toList();
+}
 
 // El detalle ajeno consulta el contacto sin abrir un canal real de Supabase.
 class _ContactosLocales extends ContactRequestsRepository {
@@ -50,6 +72,7 @@ void main() {
   late AuthViewModel auth;
   late ProductsViewModel vm;
   var calls = 0;
+  var guidanceCalls = 0;
   var emptyRows = false;
   var transitions = 0;
   var phaseEnabled = true;
@@ -70,6 +93,7 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
     emptyRows = false;
     calls = 0;
+    guidanceCalls = 0;
     transitions = 0;
     phaseEnabled = true;
     pendingCatalogue = null;
@@ -107,6 +131,10 @@ void main() {
       'fake',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient((r) async {
+        if (r.url.path.endsWith('/agro_contexto_revision_comercial')) {
+          guidanceCalls++;
+          return http.Response('{"code":"PGRST202","message":"RPC ausente"}',404,request:r);
+        }
         calls++;
         if (r.url.path.endsWith('/productos') &&
             !(r.url.queryParameters['id_productor'] ?? '').startsWith('eq.')) {
@@ -216,13 +244,7 @@ void main() {
             'historial_registrado': true,
           };
         } else if (r.url.path.endsWith('/categorias_agricolas')) {
-          body = [
-            {'id_categoria': 1, 'nombre_categoria': 'Hortalizas'},
-            {'id_categoria': 2, 'nombre_categoria': 'Tuberculos'},
-            {'id_categoria': 3, 'nombre_categoria': 'Legumbres'},
-            {'id_categoria': 4, 'nombre_categoria': 'Frutas'},
-            {'id_categoria': 5, 'nombre_categoria': 'Cafe y cacao'},
-          ];
+          body = _PublicationsRepository.categoryRows;
         } else {
           body = r.url.queryParameters.containsKey('id_producto')
               ? rows.first
@@ -252,7 +274,7 @@ void main() {
     );
     await auth.initialLoad;
     vm = ProductsViewModel(
-      productsRepository: ProductsRepository(supabaseService: supabase),
+      productsRepository: _PublicationsRepository(supabaseService: supabase),
     );
     addTearDown(() async {
       auth.dispose();
@@ -330,7 +352,7 @@ void main() {
     );
     await tester.pump();
     expect(find.byType(AgroModuleLoading), findsOneWidget);
-    expect(find.text('Productos disponibles'), findsOneWidget);
+    expect(find.text('Publicaciones agrícolas'), findsOneWidget);
     expect(find.byType(ProductCard), findsNothing);
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Cargando productos…'), findsOneWidget);
@@ -339,7 +361,7 @@ void main() {
     loading.complete();
     await tester.pumpAndSettle();
     expect(find.byType(AgroModuleLoading), findsNothing);
-    expect(find.text('Productos disponibles'), findsOneWidget);
+    expect(find.text('Publicaciones agrícolas'), findsOneWidget);
   });
 
   testWidgets('publicaciones en dos columnas con gestion dentro del editor', (
@@ -514,6 +536,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('fase y visibilidad se combinan y se conservan al volver del detalle', (tester) async {
+    rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
+    rows[1]['fase'] = {'nombre_fase': 'Canales alternativos'};
+    final router = GoRouter(initialLocation: '/products', routes: [
+      GoRoute(path: '/products', builder: (_, _) => const ProductsCatalogView(initialMine: true)),
+      GoRoute(path: '/products/:id', builder: (_, state) => Scaffold(
+        body: Text('Detalle de ${state.pathParameters['id']}'))),
+    ]);
+    addTearDown(router.dispose);
+    await open(tester, router: router);
+    final direct = find.widgetWithText(ChoiceChip, 'Venta directa');
+    await tester.ensureVisible(direct);
+    await tester.tap(direct);
+    await tester.pumpAndSettle();
+    expect(names(tester), ['Tomates']);
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Gestionar'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Gestionar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Detalle de p0'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(direct).selected, true);
+    final alternative = find.widgetWithText(ChoiceChip, 'Canales alternativos');
+    await tester.ensureVisible(alternative);
+    await tester.tap(alternative);
+    await tester.pumpAndSettle();
+    expect(names(tester), ['Papas']);
+    final visible = find.byKey(const ValueKey('visibility-Visibles'));
+    await tester.ensureVisible(visible);
+    await tester.tap(visible);
+    await tester.pumpAndSettle();
+    expect(find.text('No encontramos resultados'), findsOneWidget);
+    expect(find.byType(ProductCard), findsNothing);
+    final hidden = find.byKey(const ValueKey('visibility-Ocultos'));
+    await tester.tap(hidden);
+    await tester.pumpAndSettle();
+    expect(names(tester), ['Papas']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('resumen y tarjetas se adaptan a escritorio y texto ampliado', (
     tester,
   ) async {
@@ -676,6 +738,42 @@ void main() {
     producerAvatar: Future.value(null),
   );
 
+  testWidgets(
+    'abrir inventario desde una rama no conserva otro encabezado visible',
+    (tester) async {
+      await open(
+        tester,
+        page: Scaffold(
+          appBar: AppBar(title: const Text('Catálogo del productor')),
+          body: Navigator(
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () => ProductInventoryView.openForProduct(
+                    context,
+                    AgriculturalProduct.fromMap(rows.first),
+                  ),
+                  child: const Text('Abrir inventario'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir inventario'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.text('Catálogo del productor'), findsNothing);
+      expect(find.byType(ProductInventoryView), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Catálogo del productor'), findsOneWidget);
+      expect(find.text('Abrir inventario'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    skip: !inventoryEnabled,
+  );
+
   for (final size in [const Size(320, 568), const Size(760, 500)]) {
     testWidgets(
       'detalle público compacto conserva descripción y consultas en $size',
@@ -700,6 +798,7 @@ void main() {
         await tester.drag(scroll, const Offset(0, 500));
         await tester.pumpAndSettle();
         expect(calls, before);
+        expect(guidanceCalls, lessThanOrEqualTo(1));
         expect(tester.takeException(), isNull);
       },
     );
@@ -760,8 +859,13 @@ void main() {
   ) async {
     rows[0]['id_productor'] = 'otro-productor';
     rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
+    rows[0]['unidad_medida'] = 'kg';
+    rows[0]['precio_unitario'] = 3.125;
     await open(tester, page: detailOfFirstProduct());
     expect(find.text('Tomates'), findsOneWidget);
+    expect(find.text('\$3.125/kg'), findsOneWidget);
+    expect(find.text('Cantidad anunciada'), findsOneWidget);
+    expect(find.textContaining('no confirma stock libre'), findsOneWidget);
     expect(find.text('Pedidos asociados'), findsNothing);
     expect(find.text('Editar información'), findsNothing);
     expect(inventoryReads, 0);

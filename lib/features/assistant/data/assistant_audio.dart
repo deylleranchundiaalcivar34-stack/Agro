@@ -31,7 +31,9 @@ abstract class AssistantAudio {
 
 /// Audio del sistema, sin archivos, claves de Gemini ni envíos de audio a AGRO+.
 class DeviceAssistantAudio implements AssistantAudio {
-  final _speech = SpeechToText();
+  DeviceAssistantAudio({SpeechToText? speech})
+    : _speech = speech ?? SpeechToText();
+  final SpeechToText _speech;
   final _tts = FlutterTts();
   AudioSession? _session;
   StreamSubscription<AudioInterruptionEvent>? _interruptions;
@@ -39,6 +41,7 @@ class DeviceAssistantAudio implements AssistantAudio {
   @override
   VoidCallback? onInterrupted;
   bool _closed = false;
+  bool _ownsFocus = false;
   int _version = 0;
   bool _current(int version) => !_closed && version == _version;
 
@@ -51,11 +54,16 @@ class DeviceAssistantAudio implements AssistantAudio {
     final session = _session ??= await AudioSession.instance;
     if (!_current(version)) return;
     _interruptions ??= session.interruptionEventStream.listen((event) {
-      if (event.begin) onInterrupted?.call();
+      if (event.begin && _ownsFocus) onInterrupted?.call();
     });
-    _noisy ??= session.becomingNoisyEventStream.listen(
-      (_) => onInterrupted?.call(),
-    );
+    _noisy ??= session.becomingNoisyEventStream.listen((_) {
+      if (_ownsFocus || _speech.isListening) onInterrupted?.call();
+    });
+    // El reconocedor de Android pide su propio foco; competir con él cancela el dictado.
+    if (microphone && defaultTargetPlatform == TargetPlatform.android) {
+      await _releaseFocus();
+      return;
+    }
     await session.configure(
       AudioSessionConfiguration(
         avAudioSessionCategory: microphone
@@ -72,10 +80,18 @@ class DeviceAssistantAudio implements AssistantAudio {
         androidWillPauseWhenDucked: true,
       ),
     );
-    if (_current(version) && !await session.setActive(true)) {
-      throw const AssistantAudioException(
-        'El audio está ocupado. Puedes continuar por texto.',
-      );
+    if (_current(version)) {
+      _ownsFocus = true;
+      try {
+        if (!await session.setActive(true)) {
+          throw const AssistantAudioException(
+            'El audio está ocupado. Puedes continuar por texto.',
+          );
+        }
+      } catch (_) {
+        _ownsFocus = false;
+        rethrow;
+      }
     }
   }
 
@@ -124,8 +140,10 @@ class DeviceAssistantAudio implements AssistantAudio {
       options: [SpeechToText.androidNoBluetooth],
     );
     if (!_current(version)) return;
-    if (!available) {
-      final permission = !await _speech.hasPermission;
+    // initialize conserva su resultado; verifica el permiso real en cada intento.
+    final permission = !await _speech.hasPermission;
+    if (!_current(version)) return;
+    if (!available || permission) {
       throw AssistantAudioException(
         permission
             ? 'Permite el micrófono y el reconocimiento de voz en Ajustes.'
@@ -242,6 +260,9 @@ class DeviceAssistantAudio implements AssistantAudio {
   }
 
   Future<void> _releaseFocus() async {
+    final held = _ownsFocus;
+    _ownsFocus = false;
+    if (!held) return;
     try {
       await _session?.setActive(false);
     } catch (_) {

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../core/network/marketplace_revision.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_phase.dart';
 import '../../data/repositories/products_repository.dart';
 
 /// Estado de exploracion separado de Inicio y de las publicaciones privadas.
@@ -32,6 +33,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
   String? error;
   String query = '';
   String? category, excludedProducer, _owner;
+  ProductPhase? phase;
   DateTime? _loadedAt;
   int _offset = 0, _request = 0, _revision = MarketplaceRevision.value;
   Future<void>? _pending;
@@ -40,6 +42,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
   Future<void> load({
     String query = '',
     String? category,
+    ProductPhase? phase,
     String? excludedProducer,
     bool force = false,
   }) {
@@ -49,6 +52,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
       owner,
       query.trim(),
       category,
+      phase,
       excludedProducer,
       MarketplaceRevision.value,
     );
@@ -57,6 +61,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
         owner != _owner ||
         this.query != query.trim() ||
         this.category != category ||
+        this.phase != phase ||
         this.excludedProducer != excludedProducer;
     if (!changed &&
         !force &&
@@ -67,6 +72,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
     }
     this.query = query.trim();
     this.category = category;
+    this.phase = phase;
     this.excludedProducer = excludedProducer;
     _owner = owner;
     _items = const [];
@@ -86,6 +92,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
       return load(
         query: query,
         category: category,
+        phase: phase,
         excludedProducer: excludedProducer,
         force: true,
       );
@@ -95,6 +102,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
       _owner,
       query,
       category,
+      phase,
       excludedProducer,
       MarketplaceRevision.value,
     );
@@ -128,6 +136,7 @@ class CataloguePagingViewModel extends ChangeNotifier {
             offset: _offset,
             query: query,
             category: category,
+            phase: phase,
             excludedProducer: excludedProducer,
             productIds: productIds,
           )

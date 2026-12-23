@@ -3,30 +3,37 @@
 import 'dart:async';
 
 import '../../../../core/services/agro_vision_service.dart';
-import '../../data/models/product_name_suggestion.dart';
 import '../../data/services/product_storage_service.dart';
 import '../../data/models/product_initial_phase.dart';
+import '../../data/models/preorder_policy.dart';
 
 import 'package:flutter/material.dart';
 
 import '../widgets/product_scaffold.dart';
+import '../widgets/commercial_period_hint.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../widgets/agricultural_type_selector.dart';
 import '../widgets/product_image_picker.dart';
 import '../widgets/product_recognition_card.dart';
 import '../widgets/product_name_field.dart';
+import '../../data/models/phase_proposal.dart';
 import '../../data/models/product_unit.dart';
 import '../widgets/product_quantity_fields.dart';
+import '../widgets/product_offer_preview.dart';
+import '../widgets/product_description_field.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/widgets/agro_page_app_bar.dart';
 import '../../../../core/widgets/agro_select_field.dart';
 import '../../../../core/widgets/unsaved_changes_guard.dart';
+import '../../../../core/widgets/agro_ui.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
+import '../viewmodels/phase_viewmodel.dart';
 import '../viewmodels/products_viewmodel.dart';
 import '../viewmodels/product_recognition_viewmodel.dart';
 
@@ -37,11 +44,13 @@ class ProductCreateView extends StatefulWidget {
     this.visionService,
     this.storageService,
     this.connectionCheck,
+    this.typesEnabled,
   });
 
   final Future<bool> Function()? connectionCheck;
   final AgroVisionService? visionService;
   final ProductStorageService? storageService;
+  final bool? typesEnabled;
   @override
   State<ProductCreateView> createState() => _ProductCreateViewState();
 }
@@ -54,21 +63,37 @@ class _ProductCreateViewState extends State<ProductCreateView> {
   final _description = TextEditingController();
   final _quantity = TextEditingController();
   final _price = TextEditingController();
-  ProductInitialPhase _initialPhase = ProductInitialPhase.preorder;
+  ProductInitialPhase _initialPhase = ProductInitialPhase.directSale;
   ProductUnit? _unit;
   int? _category;
+  int? _selectedReferenceId;
+  String? _createdProductIdPendingClassification;
+  String? _classificationError;
+  bool _classifying = false;
   bool _searchingProduct = false;
   bool _checkingConnection = false;
   bool _categoryFromCatalogue = false;
   bool _identityLocked = false;
-  bool _identityFromImage = false;
+
   int _nameGeneration = 0;
-  String? _imageDescription;
+  bool _recognitionResolved = false;
   XFile? _selectedImage;
   bool _isSelectingImage = false;
   late final ProductRecognitionViewModel _recognition;
   AgroVisionService? _ownedVisionService;
+  late final AgroVisionService _vision;
   DateTime? _harvest;
+  PreorderPolicy _preorderPolicy = const PreorderPolicy();
+
+  Future<void> _loadPreorderPolicy() async {
+    try {
+      final policy = await context.read<ProductsViewModel>().preorderPolicy();
+      if (mounted) setState(() => _preorderPolicy = policy);
+    } catch (_) {
+      // El formulario sigue disponible sin conexión; el servidor valida al guardar.
+    }
+  }
+
   bool get _dirty =>
       _name.text.isNotEmpty ||
       _description.text.isNotEmpty ||
@@ -78,14 +103,18 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       _unit != null ||
       _selectedImage != null ||
       _harvest != null ||
-      _initialPhase != ProductInitialPhase.preorder;
+      _initialPhase != ProductInitialPhase.directSale;
+
+  bool get _typesEnabled => widget.typesEnabled ?? agriculturalTypesEnabled;
   @override
   void initState() {
     super.initState();
+    unawaited(_loadPreorderPolicy());
     final vision =
         widget.visionService ??
         context.read<AgroVisionService?>() ??
         (_ownedVisionService = AgroVisionService());
+    _vision = vision;
     _recognition = ProductRecognitionViewModel(
       vision: vision,
       products: context.read<ProductsViewModel>(),
@@ -111,74 +140,29 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     super.dispose();
   }
 
-  Future<void> _confirmRecognition(
-    String name,
-    int? categoryId,
-    String? description,
-  ) async {
+  void _confirmRecognition(String name, int? categoryId, String? description) {
     if (categoryId == null || _recognition.rejected) return;
-    final imagePath = _selectedImage?.path;
-    final changesExisting =
-        (_name.text.trim().isNotEmpty &&
-            ProductNameSuggestion.normalizeQuery(_name.text) !=
-                ProductNameSuggestion.normalizeQuery(name)) ||
-        (_category != null && _category != categoryId) ||
-        (description != null &&
-            description.isNotEmpty &&
-            _description.text.trim().isNotEmpty &&
-            _description.text.trim() != description);
-    if (changesExisting) {
-      final replace = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Confirmar sugerencia'),
-          content: const Text(
-            'Esta sugerencia reemplazará datos que ya escribiste. Puedes corregirlos después.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Conservar mis datos'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Usar sugerencia'),
-            ),
-          ],
-        ),
-      );
-      if (replace != true) return;
-    }
-    if (!mounted || imagePath != _selectedImage?.path) return;
     setState(() {
       _name.value = TextEditingValue(
         text: name,
         selection: TextSelection.collapsed(offset: name.length),
       );
       _category = categoryId;
+      _selectedReferenceId = null;
       _categoryFromCatalogue = true;
       _identityLocked = true;
-      _identityFromImage = true;
+
+      _recognitionResolved = true;
       _nameGeneration++;
       _searchingProduct = false;
-      if (description != null && description.isNotEmpty) {
-        _description.text = description;
-        _imageDescription = description;
-      }
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Sugerencia aplicada. Revisa los datos antes de publicar.',
-        ),
-      ),
-    );
   }
 
   void _correctIdentity() {
     setState(() {
       _identityLocked = false;
-      _identityFromImage = false;
+      _selectedReferenceId = null;
+
       _category = null;
       _categoryFromCatalogue = false;
       _nameGeneration++;
@@ -253,22 +237,77 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     if (!mounted || confirmed != true || _name.text.trim() != name) return;
     setState(() {
       _category = category;
+      _selectedReferenceId = null;
       _categoryFromCatalogue = false;
       _identityLocked = true;
-      _identityFromImage = false;
     });
   }
 
-  /// Abre el selector de la fecha opcional sin guardar cambios todavia.
+  /// Selección civil en Ecuador, igual que la evaluación programada.
   Future<void> _pickDate() async {
-    // La fecha de cosecha es opcional y se limita a los proximos cinco anos.
+    final today = phaseToday();
     final value = await showDatePicker(
       context: context,
-      firstDate: DateTime.now(),
-      lastDate: DateTime(DateTime.now().year + 5),
-      initialDate: _harvest ?? DateTime.now(),
+      firstDate: today,
+      lastDate: _preorderPolicy.lastDate(today),
+      initialDate: _preorderPolicy.validate(_harvest) == null
+          ? _harvest!
+          : today,
     );
     if (value != null && mounted) setState(() => _harvest = value);
+  }
+
+  Future<void> _classifyCreatedProduct(String productId) async {
+    final referenceId = _selectedReferenceId;
+    final phases = context.read<PhaseViewModel?>();
+    if (!_typesEnabled || referenceId == null || phases == null) {
+      if (!mounted) return;
+      _finishCreation();
+      return;
+    }
+    setState(() {
+      _classifying = true;
+      _classificationError = null;
+    });
+    try {
+      await phases.classifyProduct(
+        productId: productId,
+        referenceId: referenceId,
+        expectedRevision: 0,
+      );
+      if (!mounted) return;
+      _createdProductIdPendingClassification = null;
+      _classifying = false;
+      _finishCreation();
+    } catch (e) {
+      if (!mounted) return;
+      if (PhaseViewModel.isRpcUnavailable(e)) {
+        // El alta ya quedó guardada; si la RPC aún no existe remotamente, continuar sin bloquear.
+        _createdProductIdPendingClassification = null;
+        _classifying = false;
+        _finishCreation();
+        return;
+      }
+      setState(() {
+        _classifying = false;
+        _createdProductIdPendingClassification = productId;
+        _classificationError =
+            'El producto se publicó correctamente, pero falló la clasificación (${PhaseViewModel.message(e)}). Puedes reintentar sin duplicar el alta.';
+      });
+    }
+  }
+
+  void _finishCreation() {
+    context.read<UsageAnalytics?>()?.record(UsageEvent.publicationCreated);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.read<ProductsViewModel>().publicationWarning ??
+              'Tu lote quedo publicado en ${_initialPhase.label}.',
+        ),
+      ),
+    );
+    context.go(AppRoutes.products);
   }
 
   /// Evita envios simultaneos, valida los campos y muestra el resultado de la publicacion.
@@ -276,24 +315,32 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     final vm = context.read<ProductsViewModel>();
     if (_checkingConnection ||
         vm.isSubmitting ||
+        _classifying ||
         vm.publicationRequiresReview ||
+        _recognition.analyzing ||
         _isSelectingImage ||
         _searchingProduct) {
       return;
     }
-    if (_recognition.hasPhoto && !_recognition.photoValidated) {
+    if (_recognition.hasPhoto && _recognition.rejected) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'La foto no está validada. Reintenta el análisis, cámbiala o elimínala para continuar.',
+            'La foto fue rechazada. Cámbiala o elimínala para continuar.',
           ),
         ),
       );
       return;
     }
     setState(() => _checkingConnection = true);
-    final online =
-        await (widget.connectionCheck?.call() ?? _recognition.hasConnection());
+    bool online;
+    try {
+      online =
+          await (widget.connectionCheck?.call() ??
+              _recognition.hasConnection());
+    } catch (_) {
+      online = false;
+    }
     if (!mounted) return;
     setState(() => _checkingConnection = false);
     if (!online) {
@@ -307,11 +354,26 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       return;
     }
     // La foto puede cambiar mientras se comprueba la conexión.
-    if (_recognition.hasPhoto && !_recognition.photoValidated) return;
+    if (_recognition.hasPhoto && _recognition.rejected) return;
+    if (_isSelectingImage || _recognition.analyzing || _searchingProduct) {
+      return;
+    }
+    if (_createdProductIdPendingClassification case final pendingId?) {
+      await _classifyCreatedProduct(pendingId);
+      return;
+    }
     // Valida el formulario y delega la publicacion en el ViewModel.
-    if (!_key.currentState!.validate() ||
-        _category == null ||
-        !_identityLocked) {
+    final invalid = _key.currentState!.validateGranularly();
+    if (invalid.isNotEmpty || _category == null || !_identityLocked) {
+      if (invalid.isNotEmpty) {
+        unawaited(
+          Scrollable.ensureVisible(
+            invalid.first.context,
+            alignment: .15,
+            duration: Duration.zero,
+          ),
+        );
+      }
       if (_category == null || !_identityLocked) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -324,7 +386,7 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       return;
     }
     // La imagen sigue siendo local aqui; el repositorio coordina su subida y asociacion.
-    final ok = await context.read<ProductsViewModel>().createPreorderProduct(
+    final ok = await vm.createPreorderProduct(
       initialPhase: _initialPhase,
       name: _name.text,
       description: _description.text,
@@ -334,27 +396,19 @@ class _ProductCreateViewState extends State<ProductCreateView> {
       unit: _unit,
       price: double.parse(_price.text.replaceAll(',', '.')),
       estimatedHarvestDate: _harvest,
+      commercialReferenceId: _typesEnabled ? _selectedReferenceId : null,
     );
     if (!mounted) return;
     if (ok) {
-      context.read<UsageAnalytics?>()?.record(UsageEvent.publicationCreated);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.read<ProductsViewModel>().publicationWarning ??
-                'Tu lote quedo publicado en ${_initialPhase.label}.',
-          ),
-        ),
-      );
-      context.go(AppRoutes.products);
+      final createdId = vm.lastCreatedProductId;
+      if (_typesEnabled && _selectedReferenceId != null && createdId != null) {
+        await _classifyCreatedProduct(createdId);
+      } else {
+        _finishCreation();
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.read<ProductsViewModel>().errorMessage ??
-                'No se pudo publicar.',
-          ),
-        ),
+        SnackBar(content: Text(vm.errorMessage ?? 'No se pudo publicar.')),
       );
     }
   }
@@ -374,276 +428,336 @@ class _ProductCreateViewState extends State<ProductCreateView> {
     return UnsavedChangesGuard(
       isDirty: () => _dirty,
       isBusy: () =>
-          context.read<ProductsViewModel>().isSubmitting || _isSelectingImage,
+          context.read<ProductsViewModel>().isSubmitting ||
+          _isSelectingImage ||
+          _classifying,
       builder: (context, back) => ProductScaffold(
         backgroundColor: AppColors.background,
         appBar: AgroPageAppBar(title: 'Publicar producto', onBack: back),
+        bottomNavigationBar: Consumer<ProductsViewModel>(
+          builder: (context, vm, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: FilledButton.icon(
+              onPressed:
+                  _checkingConnection ||
+                      _classifying ||
+                      _recognition.analyzing ||
+                      vm.isSubmitting ||
+                      _searchingProduct ||
+                      _isSelectingImage ||
+                      vm.publicationRequiresReview
+                  ? null
+                  : _submit,
+              icon: vm.isSubmitting
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.surface,
+                      ),
+                    )
+                  : const Icon(Icons.publish_outlined),
+              label: Text(
+                vm.isSubmitting ? 'Publicando...' : 'Publicar producto',
+              ),
+            ),
+          ),
+        ),
         body: Consumer<ProductsViewModel>(
           builder: (context, vm, _) => SafeArea(
             child: Form(
               key: _key,
-              child: ListView(
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                children: [
-                  Text(
-                    'Tu publicación comenzará en ${_initialPhase.label}.',
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 16),
-                  AgroSelectField<ProductInitialPhase>(
-                    initialValue: _initialPhase,
-                    decoration: const InputDecoration(
-                      labelText: 'Fase inicial',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Seleccion y vista previa; se impide publicar mientras se lee la imagen.
+                    const Text(
+                      'Foto opcional · Buena luz, producto completo y fondo sencillo.',
                     ),
-                    options: [
-                      for (final phase in ProductInitialPhase.values)
-                        AgroSelectOption(phase, phase.label),
-                    ],
-                    onChanged: vm.isSubmitting
-                        ? null
-                        : (phase) {
-                            if (phase != null) {
-                              setState(() => _initialPhase = phase);
-                            }
-                          },
-                  ),
-                  const SizedBox(height: 24),
-                  // Identificacion del lote y categoria agricola para su clasificacion.
-                  const ProductSectionHeading(
-                    'Información del producto',
-                    subtitle: 'Completa los campos obligatorios.',
-                  ),
-                  ProductNameField(
-                    key: ValueKey(_nameGeneration),
-                    controller: _name,
-                    readOnly: _identityLocked,
-                    search: vm.searchProductNames,
-                    enabled: !vm.isSubmitting,
-                    onNameChanged: () => setState(() {
-                      _category = null;
-                      _categoryFromCatalogue = false;
-                    }),
-                    onSearchingChanged: (searching) =>
-                        setState(() => _searchingProduct = searching),
-                    onCategoryResolved: (id) => setState(() {
-                      if (_identityLocked) return;
-                      _category = id;
-                      _categoryFromCatalogue = true;
-                    }),
-                    onSuggestionSelected: () {
-                      setState(() {
-                        _identityLocked = true;
-                        _identityFromImage = false;
-                      });
-                      context.read<UsageAnalytics?>()?.record(
-                        UsageEvent.autocompleteSelected,
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  AgroSelectField<int>(
-                    readOnly: true,
-                    validator: (value) => value == null
-                        ? 'Confirma un producto para asignar su categoría.'
-                        : null,
-                    initialValue: _category,
-                    decoration: InputDecoration(
-                      labelText: 'Categoría agrícola',
-                      helperText: _searchingProduct
-                          ? 'Esperando el resultado de la búsqueda…'
-                          : _categoryFromCatalogue
-                          ? 'Asignada por el catálogo agrícola'
-                          : _identityLocked
-                          ? 'Confirmada manualmente'
-                          : 'Se asigna al confirmar el producto',
-                      helperMaxLines: 2,
-                      prefixIcon: const Icon(Icons.category_outlined),
-                      suffixIcon: const Icon(Icons.lock_outline, size: 18),
+                    const SizedBox(height: 8),
+                    ProductImagePicker(
+                      enabled: !vm.isSubmitting,
+                      storageService: widget.storageService,
+                      onLoadingChanged: (loading) {
+                        setState(() => _isSelectingImage = loading);
+                      },
+                      onChanged: (image) {
+                        setState(() {
+                          if (_selectedImage?.path == image?.path) return;
+                          _recognitionResolved = false;
+                          _selectedImage = image;
+                        });
+                        _recognition.selectImage(image);
+                      },
                     ),
-                    options: [
-                      for (final category in vm.categories)
-                        AgroSelectOption(category.id, category.name),
-                    ],
-                    onChanged: null,
-                  ),
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed:
-                          vm.isSubmitting ||
-                              (_recognition.hasPhoto && _recognition.rejected)
-                          ? null
-                          : _identityLocked
-                          ? _correctIdentity
-                          : _registerUnknown,
-                      icon: Icon(
-                        _identityLocked
-                            ? Icons.edit_outlined
-                            : Icons.add_circle_outline,
-                      ),
-                      label: Text(
-                        _identityLocked
-                            ? 'Corregir producto'
-                            : 'Mi producto no está en el catálogo',
-                      ),
-                    ),
-                  ),
-                  // La descripción es opcional y se comparte entre ambas fases iniciales.
-                  TextFormField(
-                    controller: _description,
-                    minLines: 2,
-                    maxLines: 5,
-                    maxLength: 500,
-                    decoration: const InputDecoration(
-                      labelText: 'Descripción del producto',
-                      helperText: 'Describe las características, calidad o condiciones de tu producto',
-                      helperMaxLines: 3,
-                    ),
-                    validator: (value) => (value?.runes.length ?? 0) > 500
-                        ? 'Máximo 500 caracteres.'
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  // Cantidad y unidad comparten la validacion con el formulario de edicion.
-                  const ProductSectionHeading('Disponibilidad y precio'),
-                  ProductQuantityFields(
-                    controller: _quantity,
-                    unit: _unit,
-                    onUnitChanged: (unit) => setState(() => _unit = unit),
-                    enabled: !vm.isSubmitting,
-                  ),
-                  const SizedBox(height: 16),
-                  // Precio unitario y fecha estimada de cosecha opcional.
-                  TextFormField(
-                    controller: _price,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Precio unitario (USD)',
-                      helperText:
-                          'Obligatorio · Precio por unidad seleccionada',
-                      prefixIcon: Icon(Icons.payments_outlined),
-                      hintText: '0.00',
-                    ),
-                    validator: _nonNegative,
-                  ),
-                  const SizedBox(height: 16),
-                  if (_initialPhase == ProductInitialPhase.preorder)
-                    OutlinedButton.icon(
-                      onPressed: vm.isSubmitting ? null : _pickDate,
-                      icon: const Icon(Icons.calendar_today_outlined),
-                      label: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          _harvest == null
-                              ? 'Fecha estimada de cosecha (opcional)'
-                              : 'Cosecha estimada: ${_date(_harvest!)}',
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 16),
-                  // Seleccion y vista previa; se impide publicar mientras se lee la imagen.
-                  const ProductSectionHeading(
-                    'Fotografía',
-                    subtitle: 'Opcional · Usa una foto clara de tu producto.',
-                  ),
-                  ProductImagePicker(
-                    enabled: !vm.isSubmitting,
-                    storageService: widget.storageService,
-                    onLoadingChanged: (loading) {
-                      setState(() => _isSelectingImage = loading);
-                    },
-                    onChanged: (image) {
-                      setState(() {
-                        if (_selectedImage?.path == image?.path) return;
-                        if (_identityFromImage) {
-                          _name.clear();
-                          _category = null;
-                          _categoryFromCatalogue = false;
-                          _identityLocked = false;
-                          _identityFromImage = false;
-                          _nameGeneration++;
+                    ListenableBuilder(
+                      listenable: _recognition,
+                      builder: (context, _) {
+                        final detected = _recognition.detected;
+                        if (_recognitionResolved ||
+                            (!_recognition.analyzing &&
+                                detected == null &&
+                                !_recognition.noProduct &&
+                                _recognition.errorMessage == null)) {
+                          return const SizedBox.shrink();
                         }
-                        if (_imageDescription != null &&
-                            _description.text == _imageDescription) {
-                          _description.clear();
-                        }
-                        _imageDescription = null;
-                        _selectedImage = image;
-                      });
-                      _recognition.selectImage(image);
-                    },
-                  ),
-                  ListenableBuilder(
-                    listenable: _recognition,
-                    builder: (context, _) {
-                      final detected = _recognition.detected;
-                      if (!_recognition.analyzing &&
-                          detected == null &&
-                          !_recognition.noProduct &&
-                          _recognition.errorMessage == null) {
-                        return const SizedBox.shrink();
-                      }
-                      return ProductRecognitionCard(
-                        recognition: _recognition,
-                        enabled: !vm.isSubmitting,
-                        onApply: (name, category, description) => unawaited(
-                          _confirmRecognition(name, category, description),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  // Un resultado incierto requiere revisar las publicaciones antes de repetir el alta.
-                  if (vm.publicationRequiresReview)
-                    Text(
-                      vm.errorMessage ?? 'Revisa tus publicaciones antes de volver a publicar.',
+                        return ProductRecognitionCard(
+                          recognition: _recognition,
+                          enabled: !vm.isSubmitting,
+                          onApply: _confirmRecognition,
+                          currentName: _name.text,
+                          currentCategory: _category,
+                          onKeep: () =>
+                              setState(() => _recognitionResolved = true),
+                        );
+                      },
                     ),
-                  FilledButton.icon(
-                    onPressed:
-                        _checkingConnection ||
+                    const SizedBox(height: 16),
+                    // Identificacion del lote y categoria agricola para su clasificacion.
+                    ProductSectionHeading(
+                      'Información del producto',
+                      subtitle: _identityLocked
+                          ? 'Producto confirmado'
+                          : 'Busca por nombre o selecciona una sugerencia.',
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed:
                             vm.isSubmitting ||
-                            _searchingProduct ||
-                            _isSelectingImage ||
-                            vm.publicationRequiresReview
-                        ? null
-                        : _submit,
-                    icon: vm.isSubmitting
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.surface,
-                            ),
-                          )
-                        : const Icon(Icons.publish_outlined),
-                    label: Text(
-                      vm.isSubmitting ? 'Publicando...' : 'Publicar producto',
+                                (_recognition.hasPhoto && _recognition.rejected)
+                            ? null
+                            : _identityLocked
+                            ? _correctIdentity
+                            : _registerUnknown,
+                        icon: Icon(
+                          _identityLocked
+                              ? Icons.edit_outlined
+                              : Icons.add_circle_outline,
+                        ),
+                        label: Text(
+                          _identityLocked
+                              ? 'Corregir producto'
+                              : 'Mi producto no está en el catálogo',
+                        ),
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: vm.isSubmitting ? null : back,
-                    child: const Text('Cancelar'),
-                  ),
-                ],
+                    ProductNameField(
+                      key: ValueKey(_nameGeneration),
+                      controller: _name,
+                      readOnly: _identityLocked,
+                      search: vm.searchProductNames,
+                      enabled: !vm.isSubmitting,
+                      onNameChanged: () => setState(() {
+                        _selectedReferenceId = null;
+                        _category = null;
+                        _categoryFromCatalogue = false;
+                      }),
+                      onSearchingChanged: (searching) =>
+                          setState(() => _searchingProduct = searching),
+                      onCategoryResolved: (id) => setState(() {
+                        if (_identityLocked) return;
+                        if (_category != id) _selectedReferenceId = null;
+                        _category = id;
+                        _categoryFromCatalogue = true;
+                      }),
+                      onSuggestionSelected: () {
+                        setState(() {
+                          _identityLocked = true;
+                        });
+                        context.read<UsageAnalytics?>()?.record(
+                          UsageEvent.autocompleteSelected,
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    AgroSelectField<int>(
+                      readOnly: true,
+                      validator: (value) => value == null
+                          ? 'Confirma un producto para asignar su categoría.'
+                          : null,
+                      initialValue: _category,
+                      decoration: InputDecoration(
+                        labelText: 'Categoría agrícola',
+                        helperText: _searchingProduct
+                            ? 'Esperando el resultado de la búsqueda…'
+                            : _categoryFromCatalogue
+                            ? 'Asignada por el catálogo agrícola'
+                            : _identityLocked
+                            ? 'Confirmada manualmente'
+                            : 'Se asigna al confirmar el producto',
+                        helperMaxLines: 2,
+                        prefixIcon: const Icon(Icons.category_outlined),
+                        suffixIcon: const Icon(Icons.lock_outline, size: 18),
+                      ),
+                      options: [
+                        for (final category in vm.categories)
+                          AgroSelectOption(category.id, category.name),
+                      ],
+                      onChanged: null,
+                    ),
+                    const SizedBox(height: 16),
+                    AgroSelectField<ProductInitialPhase>(
+                      initialValue: _initialPhase,
+                      decoration: const InputDecoration(
+                        labelText: 'Fase inicial',
+                      ),
+                      options: [
+                        for (final phase in ProductInitialPhase.values)
+                          AgroSelectOption(phase, phase.label),
+                      ],
+                      onChanged: vm.isSubmitting
+                          ? null
+                          : (phase) {
+                              if (phase != null) {
+                                setState(() => _initialPhase = phase);
+                              }
+                            },
+                    ),
+                    const SizedBox(height: 8),
+                    if (_initialPhase == ProductInitialPhase.preorder)
+                      FormField<DateTime>(
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: (_) => _preorderPolicy.validate(_harvest),
+                        builder: (field) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: vm.isSubmitting
+                                  ? null
+                                  : () async {
+                                      await _pickDate();
+                                      if (mounted) field.didChange(_harvest);
+                                    },
+                              icon: const Icon(Icons.calendar_today_outlined),
+                              label: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  _harvest == null
+                                      ? 'Fecha estimada de disponibilidad'
+                                      : 'Cosecha estimada: ${_date(_harvest!)}',
+                                ),
+                              ),
+                            ),
+                            Text(
+                              field.errorText ??
+                                  'Hasta ${_preorderPolicy.maxDays} días. Confirmarás la cosecha antes de pasar a Venta directa.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: field.hasError ? AppColors.error : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    // Cantidad y unidad comparten la validacion con el formulario de edicion.
+                    const ProductSectionHeading('Disponibilidad y precio'),
+                    ProductQuantityFields(
+                      controller: _quantity,
+                      unit: _unit,
+                      onUnitChanged: (unit) => setState(() => _unit = unit),
+                      enabled: !vm.isSubmitting,
+                    ),
+                    const SizedBox(height: 16),
+                    // Precio unitario y fecha estimada de cosecha opcional.
+                    TextFormField(
+                      controller: _price,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: ProductOfferPreview.priceLabel(_unit),
+                        helperText: _unit == null
+                            ? 'Selecciona la unidad de medida'
+                            : 'USD por ${_unit!.symbol} · Hasta 4 decimales',
+                        helperMaxLines: 2,
+                        prefixIcon: const Icon(Icons.payments_outlined),
+                        hintText: '0.00',
+                      ),
+                      enabled: !vm.isSubmitting,
+                      inputFormatters: [ProductQuantityInputFormatter()],
+                      validator: ProductOfferPreview.validatePrice,
+                    ),
+                    ProductOfferPreview(
+                      quantity: _quantity,
+                      price: _price,
+                      unit: _unit,
+                      presale: _initialPhase == ProductInitialPhase.preorder,
+                    ),
+                    const SizedBox(height: 16),
+                    // La descripción es opcional y se comparte entre ambas fases iniciales.
+                    if (_typesEnabled) ...[
+                      AgriculturalTypeSelector(
+                        categoryId: _category,
+                        selectedReferenceId: _selectedReferenceId,
+                        enabled: widget.typesEnabled,
+                        readOnly:
+                            vm.isSubmitting ||
+                            _classifying ||
+                            _createdProductIdPendingClassification != null,
+                        onChanged: (item) => setState(
+                          () => _selectedReferenceId = item?.referencia,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    CommercialPeriodHint(
+                      categoryId: _category,
+                      referenceId: _typesEnabled ? _selectedReferenceId : null,
+                      presale: _initialPhase == ProductInitialPhase.preorder,
+                      estimatedHarvest: _harvest,
+                    ),
+                    if (_classificationError != null)
+                      AgroPanel(
+                        child: Column(
+                          children: [
+                            Text(_classificationError!),
+                            TextButton(
+                              onPressed: _classifying ? null : _submit,
+                              child: const Text('Reintentar clasificación'),
+                            ),
+                            TextButton(
+                              onPressed: _classifying ? null : _finishCreation,
+                              child: const Text('Continuar sin clasificar'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ProductDescriptionField(
+                      controller: _description,
+                      enabled: !vm.isSubmitting,
+                      identity: _identityLocked && _category != null
+                          ? '${_category}:${_name.text}'
+                          : null,
+                      generate: () => _vision.generateDescription(
+                        name: _name.text,
+                        categoryId: _category!,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Un resultado incierto requiere revisar las publicaciones antes de repetir el alta.
+                    if (vm.publicationRequiresReview)
+                      Text(
+                        vm.errorMessage ?? 'Revisa tus publicaciones antes de volver a publicar.',
+                      ),
+                    TextButton(
+                      onPressed: vm.isSubmitting ? null : back,
+                      child: const Text('Cancelar'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
     );
-  }
-
-  /// Admite precio cero y rechaza valores negativos o no finitos.
-  String? _nonNegative(String? v) {
-    // El precio admite cero; se normaliza la coma decimal antes de analizarlo.
-    final n = double.tryParse((v ?? '').replaceAll(',', '.'));
-    return n == null || !n.isFinite || n < 0
-        ? 'Ingresa un precio valido.'
-        : null;
   }
 
   /// Presenta fechas en formato dia/mes/ano sin alterar el valor seleccionado.

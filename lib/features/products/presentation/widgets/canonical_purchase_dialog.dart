@@ -7,6 +7,9 @@ import '../../data/models/agricultural_product.dart';
 import '../../data/models/direct_purchase.dart';
 import '../../data/models/product_quantity.dart';
 import 'purchase_amount_format.dart';
+import 'public_product_availability.dart';
+import 'product_quantity_fields.dart';
+import 'product_offer_preview.dart';
 
 /// Presenta una estimación local del importe que calculará el servidor.
 class CanonicalPurchaseDialog extends StatefulWidget {
@@ -28,6 +31,16 @@ class _CanonicalPurchaseDialogState extends State<CanonicalPurchaseDialog> {
   String _quantity = '1';
 
   @override
+  void initState() {
+    super.initState();
+    final announced = widget.product.availableQuantity;
+    if (announced < 1 &&
+        ProductQuantity.isValid(announced, unit: widget.product.unit)) {
+      _quantity = ProductQuantity.format(announced);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final product = widget.product;
     final unit = product.unit!;
@@ -38,7 +51,7 @@ class _CanonicalPurchaseDialogState extends State<CanonicalPurchaseDialog> {
     BigInt? cents;
     if (error == null) {
       if (ProductQuantity.parse(quantity) > product.availableQuantity) {
-        error = 'La cantidad supera la disponibilidad.';
+        error = 'La cantidad supera la cantidad anunciada.';
       } else {
         final estimate = estimatePurchaseCents(quantity, widget.price);
         if (estimate < BigInt.one || estimate > BigInt.from(9999999999)) {
@@ -95,23 +108,32 @@ class _CanonicalPurchaseDialogState extends State<CanonicalPurchaseDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(product.name, style: theme.titleSmall),
-                      Text('Disponible: ${product.quantityWithUnit}'),
                       Text(
-                        'Precio unitario: ${formatPurchaseAmount(widget.price)} USD / ${unit.symbol}',
+                        'Cantidad anunciada: ${product.quantityWithUnit}',
+                        style: theme.bodyMedium,
+                      ),
+                      Text(
+                        '${ProductOfferPreview.priceLabel(unit)}: ${formatPurchaseAmount(widget.price)}',
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
+            Text(
+              publicProductAvailabilityNotice,
+              style: theme.bodySmall?.copyWith(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
             TextFormField(
               initialValue: _quantity,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              inputFormatters: [ProductQuantityInputFormatter()],
               decoration: InputDecoration(
-                labelText: 'Cantidad (${unit.symbol})',
+                labelText: 'Cantidad solicitada (${unit.symbol})',
                 errorText: error,
                 errorMaxLines: 3,
               ),
@@ -122,6 +144,11 @@ class _CanonicalPurchaseDialogState extends State<CanonicalPurchaseDialog> {
             Text(
               total,
               style: theme.titleLarge?.copyWith(color: AppColors.primary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Precio por medida × cantidad solicitada. No confirma la compra.',
+              style: theme.bodySmall,
             ),
           ],
         ),

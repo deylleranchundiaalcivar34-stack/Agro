@@ -6,23 +6,29 @@ import 'package:flutter/semantics.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_durations.dart';
 
-/// Tres posiciones: indicador, compacto y 65%; el exceso se desplaza dentro.
+/// Panel flotante: mínimo, compacto y contenido real hasta el 65%.
 class AgroMapPanel extends StatefulWidget {
   const AgroMapPanel({
     super.key,
     required this.controller,
     required this.title,
     required this.slivers,
+    this.subtitle,
     this.footer,
+    this.persistentFooter,
     this.initialExtent = 0,
   });
   final DraggableScrollableController controller;
   final String title;
+  final String? subtitle;
   final List<Widget> slivers;
   final Widget? footer;
+  final Widget? persistentFooter;
   final double initialExtent;
   static const maximum = .65;
-  static double minimum(double height) => (64 / height).clamp(.05, maximum);
+  static const inset = 12.0;
+  static double minimum(double height) =>
+      ((64 + inset) / height).clamp(.05, maximum);
 
   @override
   State<AgroMapPanel> createState() => _AgroMapPanelState();
@@ -32,6 +38,8 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
   double _contentHeight = double.infinity;
   double? _pendingHeight;
   double _availableHeight = 1, _headerHeight = 64;
+  final _footerKey = GlobalKey();
+  double _footerHeight = 0;
   // La medición del contenido puede reconstruir el panel durante el gesto.
   double _dragStartY = 0, _dragLastY = 0, _dragStartExtent = 0;
   DraggableScrollableController get controller => widget.controller;
@@ -40,7 +48,6 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
   Widget? get footer => widget.footer;
   double get initialExtent => widget.initialExtent;
   static const maximum = AgroMapPanel.maximum;
-  static double minimum(double height) => AgroMapPanel.minimum(height);
 
   @override
   void didUpdateWidget(covariant AgroMapPanel oldWidget) {
@@ -60,10 +67,15 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
       final next = _pendingHeight;
       _pendingHeight = null;
       if (mounted && next != null) {
-        final limit = ((next + _headerHeight) / _availableHeight).clamp(
-          minimum(_availableHeight),
-          maximum,
-        );
+        final limit =
+            ((next + _headerHeight + _footerHeight + AgroMapPanel.inset) /
+                    _availableHeight)
+                .clamp(
+                  ((_headerHeight + _footerHeight + AgroMapPanel.inset) /
+                          _availableHeight)
+                      .clamp(.05, maximum),
+                  maximum,
+                );
         // Contraer antes de reconstruir evita notificar controles hermanos durante layout.
         if (controller.isAttached && controller.size > limit)
           controller.jumpTo(limit);
@@ -75,16 +87,41 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
-      final min = minimum(bounds.maxHeight);
       final header = MediaQuery.textScalerOf(context).scale(16) > 24
           ? 80.0
           : 64.0;
+      final footerHeight = widget.persistentFooter == null
+          ? 0.0
+          : _footerHeight.clamp(
+              0.0,
+              // Reserva acceso a los detalles incluso con texto ampliado.
+              (bounds.maxHeight * maximum -
+                      header -
+                      AgroMapPanel.inset -
+                      (bounds.maxHeight >= 400 ? 64 : 0))
+                  .clamp(0.0, double.infinity),
+            );
+      if (widget.persistentFooter != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final box =
+              _footerKey.currentContext?.findRenderObject() as RenderBox?;
+          if (box != null &&
+              box.hasSize &&
+              (box.size.height - _footerHeight).abs() > 1) {
+            setState(() => _footerHeight = box.size.height);
+          }
+        });
+      }
+      final min =
+          ((header + footerHeight + AgroMapPanel.inset) / bounds.maxHeight)
+              .clamp(.05, maximum);
       _availableHeight = bounds.maxHeight;
       _headerHeight = header;
-      final maxExtent = ((_contentHeight + header) / bounds.maxHeight).clamp(
-        min,
-        maximum,
-      );
+      final maxExtent =
+          ((_contentHeight + header + footerHeight + AgroMapPanel.inset) /
+                  bounds.maxHeight)
+              .clamp(min, maximum);
       final compact = (224 / bounds.maxHeight).clamp(min, maxExtent);
       void resize(bool expand) {
         if (!controller.isAttached) return;
@@ -124,150 +161,231 @@ class _AgroMapPanelState extends State<AgroMapPanel> {
             ? const Duration(milliseconds: 1)
             : const Duration(milliseconds: 220),
         snapSizes: [if (compact > min && compact < maxExtent) compact],
-        builder: (context, scroll) => Material(
-          elevation: 0,
-          shadowColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          color: AppColors.surface,
-          clipBehavior: Clip.antiAlias,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: LayoutBuilder(
-            builder: (context, panelBounds) {
-              return Column(
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragStart: (details) {
-                      FocusScope.of(context).unfocus();
-                      _dragStartY = _dragLastY = details.globalPosition.dy;
-                      _dragStartExtent = controller.isAttached
-                          ? controller.size
-                          : compact;
-                    },
-                    onVerticalDragUpdate: (d) {
-                      _dragLastY = d.globalPosition.dy;
-                      if (controller.isAttached) {
-                        controller.jumpTo(
-                          (_dragStartExtent +
-                                  (_dragStartY - _dragLastY) / bounds.maxHeight)
-                              .clamp(min, maxExtent),
-                        );
-                      }
-                    },
-                    onVerticalDragEnd: (details) {
-                      if (!controller.isAttached) return;
-                      if (details.velocity.pixelsPerSecond.dy.abs() > 250) {
-                        resize(details.velocity.pixelsPerSecond.dy < 0);
-                        return;
-                      }
-                      final sizes = [min, compact, maxExtent]
-                        ..sort(
-                          (a, b) => (a - controller.size).abs().compareTo(
-                            (b - controller.size).abs(),
-                          ),
-                        );
-                      final duration = AppDurations.resolve(
-                        context,
-                        const Duration(milliseconds: 180),
-                      );
-                      if (duration == Duration.zero) {
-                        controller.jumpTo(sizes.first);
-                      } else {
-                        controller.animateTo(
-                          sizes.first,
-                          duration: duration,
-                          curve: Curves.easeOutCubic,
-                        );
-                      }
-                    },
-                    child: Focus(
-                      onKeyEvent: (_, event) {
-                        if (event is KeyDownEvent &&
-                            (event.logicalKey == LogicalKeyboardKey.arrowUp ||
-                                event.logicalKey ==
-                                    LogicalKeyboardKey.arrowDown)) {
-                          resize(
-                            event.logicalKey == LogicalKeyboardKey.arrowUp,
-                          );
-                          return KeyEventResult.handled;
-                        }
-                        return KeyEventResult.ignored;
-                      },
-                      child: Semantics(
-                        container: true,
-                        label: 'Desplegar o minimizar $title',
-                        onIncrease: () => resize(true),
-                        onDecrease: () => resize(false),
-                        customSemanticsActions: {
-                          const CustomSemanticsAction(
-                            label: 'Expandir panel',
-                          ): () =>
-                              resize(true),
-                          const CustomSemanticsAction(
-                            label: 'Contraer panel',
-                          ): () =>
-                              resize(false),
-                        },
-                        child: SizedBox(
-                          key: const Key('agro-map-panel-handle'),
-                          height: panelBounds.maxHeight.clamp(0, header),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                width: 40,
-                                height: panelBounds.maxHeight.clamp(0, 4),
-                                decoration: BoxDecoration(
-                                  color: AppColors.textHint,
-                                  borderRadius: BorderRadius.circular(4),
+        builder: (context, scroll) => Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Material(
+                elevation: 2,
+                shadowColor: AppColors.primaryDark.withValues(alpha: .12),
+                surfaceTintColor: Colors.transparent,
+                color: AppColors.surface,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: const BorderSide(color: AppColors.divider),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, panelBounds) {
+                    return Column(
+                      children: [
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onVerticalDragStart: (details) {
+                            FocusScope.of(context).unfocus();
+                            _dragStartY = _dragLastY =
+                                details.globalPosition.dy;
+                            _dragStartExtent = controller.isAttached
+                                ? controller.size
+                                : compact;
+                          },
+                          onVerticalDragUpdate: (d) {
+                            _dragLastY = d.globalPosition.dy;
+                            if (controller.isAttached) {
+                              controller.jumpTo(
+                                (_dragStartExtent +
+                                        (_dragStartY - _dragLastY) /
+                                            bounds.maxHeight)
+                                    .clamp(min, maxExtent),
+                              );
+                            }
+                          },
+                          onVerticalDragEnd: (details) {
+                            if (!controller.isAttached) return;
+                            if (details.velocity.pixelsPerSecond.dy.abs() >
+                                250) {
+                              resize(details.velocity.pixelsPerSecond.dy < 0);
+                              return;
+                            }
+                            final sizes = [min, compact, maxExtent]
+                              ..sort(
+                                (a, b) => (a - controller.size).abs().compareTo(
+                                  (b - controller.size).abs(),
+                                ),
+                              );
+                            final duration = AppDurations.resolve(
+                              context,
+                              const Duration(milliseconds: 180),
+                            );
+                            if (duration == Duration.zero) {
+                              controller.jumpTo(sizes.first);
+                            } else {
+                              controller.animateTo(
+                                sizes.first,
+                                duration: duration,
+                                curve: Curves.easeOutCubic,
+                              );
+                            }
+                          },
+                          child: Focus(
+                            onKeyEvent: (_, event) {
+                              if (event is KeyDownEvent &&
+                                  (event.logicalKey ==
+                                          LogicalKeyboardKey.arrowUp ||
+                                      event.logicalKey ==
+                                          LogicalKeyboardKey.arrowDown)) {
+                                resize(
+                                  event.logicalKey ==
+                                      LogicalKeyboardKey.arrowUp,
+                                );
+                                return KeyEventResult.handled;
+                              }
+                              return KeyEventResult.ignored;
+                            },
+                            child: Semantics(
+                              container: true,
+                              label: 'Desplegar o minimizar $title',
+                              onIncrease: () => resize(true),
+                              onDecrease: () => resize(false),
+                              customSemanticsActions: {
+                                const CustomSemanticsAction(
+                                  label: 'Expandir panel',
+                                ): () =>
+                                    resize(true),
+                                const CustomSemanticsAction(
+                                  label: 'Contraer panel',
+                                ): () =>
+                                    resize(false),
+                              },
+                              child: SizedBox(
+                                key: const Key('agro-map-panel-handle'),
+                                height: panelBounds.maxHeight.clamp(0, header),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: panelBounds.maxHeight.clamp(0, 4),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.textHint,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                    ),
+                                    if (panelBounds.maxHeight >= 32)
+                                      const SizedBox(height: 4),
+                                    if (panelBounds.maxHeight >= 32)
+                                      Flexible(
+                                        child: Text(
+                                          title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelLarge,
+                                        ),
+                                      ),
+                                    if (widget.subtitle != null &&
+                                        panelBounds.maxHeight >= 48)
+                                      Flexible(
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
+                                          child: Text(
+                                            widget.subtitle!,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                              if (panelBounds.maxHeight >= 32)
-                                const SizedBox(height: 4),
-                              if (panelBounds.maxHeight >= 32)
-                                Flexible(
-                                  child: Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelLarge,
-                                  ),
-                                ),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: CustomScrollView(
+                            controller: scroll,
+                            cacheExtent: bounds.maxHeight * maximum,
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            slivers: [
+                              ...slivers,
+                              if (footer != null)
+                                SliverToBoxAdapter(child: footer),
+                              SliverLayoutBuilder(
+                                builder: (_, constraints) {
+                                  _measure(
+                                    constraints.precedingScrollExtent + 16,
+                                  );
+                                  return const SliverToBoxAdapter(
+                                    child: SizedBox(height: 16),
+                                  );
+                                },
+                              ),
                             ],
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: CustomScrollView(
-                      controller: scroll,
-                      cacheExtent: bounds.maxHeight * maximum,
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      slivers: [
-                        ...slivers,
-                        if (footer != null) SliverToBoxAdapter(child: footer),
-                        SliverLayoutBuilder(
-                          builder: (_, constraints) {
-                            _measure(constraints.precedingScrollExtent + 16);
-                            return const SliverToBoxAdapter(
-                              child: SizedBox(height: 16),
-                            );
-                          },
-                        ),
+                        if (widget.persistentFooter != null)
+                          SizedBox(
+                            height: footerHeight,
+                            child: SingleChildScrollView(
+                              reverse: true,
+                              child: SizedBox(
+                                key: _footerKey,
+                                width: double.infinity,
+                                child: widget.persistentFooter,
+                              ),
+                            ),
+                          ),
                       ],
-                    ),
-                  ),
-                ],
-              );
-            },
+                    );
+                  },
+                ),
+              ),
+            ),
           ),
         ),
       );
     },
+  );
+}
+
+/// Acciones fuera del área desplazable, con la misma superficie del panel.
+class AgroMapDock extends StatelessWidget {
+  const AgroMapDock({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Material(
+            color: AppColors.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: AppColors.divider),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    ),
   );
 }
 

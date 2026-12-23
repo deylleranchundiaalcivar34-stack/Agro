@@ -32,10 +32,18 @@ class SharedJourneyPoint {
         (r['longitud'] as num).toDouble(),
       ),
       arrival = DateTime.tryParse(r['horario'] ?? ''),
+      timeKind = r['tipo_horario'] as String?,
       state = r['estado'];
   final String name, state;
+  final String? timeKind;
   final LatLng point;
   final DateTime? arrival;
+  String get timeLabel => switch (timeKind) {
+    'planificado' => 'Horario planificado',
+    'real' => 'Llegada registrada',
+    'estimado_actualizado' => 'Horario estimado actualizado',
+    _ => 'Horario compartido · origen no indicado',
+  };
 }
 
 class SharedJourney {
@@ -50,6 +58,7 @@ class SharedJourney {
           : r['productor'],
       title = r['titulo'],
       state = r['estado'],
+      requestsAllowed = r['admite_solicitudes'] as bool?,
       points = [
         for (final p in r['puntos'])
           SharedJourneyPoint(Map<String, dynamic>.from(p)),
@@ -65,6 +74,10 @@ class SharedJourney {
       ),
       expires = DateTime.tryParse(r['ubicacion']?['caduca_at'] ?? '');
   final String id, producerId, producer, title, state;
+  final bool? requestsAllowed;
+  bool get acceptsRequests =>
+      requestsAllowed != false &&
+      (state == 'programada' || state == 'en_curso');
   final List<SharedJourneyPoint> points;
   final LatLng? location;
   final DateTime? updated, expires;

@@ -8,12 +8,14 @@ import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/widgets/agro_page_app_bar.dart';
+import '../../../../core/widgets/agro_expansion_tile.dart';
 import '../../../map/presentation/widgets/map_point_picker.dart';
 import '../../data/models/journey_schedule.dart';
 import '../../data/models/shared_journey.dart';
 import '../../data/repositories/visit_requests_repository.dart';
 import '../viewmodels/visit_requests_viewmodel.dart';
 import '../widgets/visit_duration_selector.dart';
+import '../widgets/visit_request_message.dart';
 
 Future<DateTime?> pickVisitTime(BuildContext context, DateTime initial) async {
   final wall = EcuadorClock.wall(initial),
@@ -59,6 +61,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
   );
   final id = const Uuid().v4(),
       name = TextEditingController(),
+      message = TextEditingController(),
       map = MapController();
   final form = GlobalKey<FormState>();
   late final producerName = model.repository.publicProducerName(
@@ -68,16 +71,55 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
   DateTime time = DateTime.now().add(const Duration(hours: 1));
   int minutes = 15;
   String? validation;
+  bool _preparingMessage = true, _messageSupported = false, _confirming = false;
+  late final String? _senderAccount;
+
+  @override
+  void initState() {
+    super.initState();
+    _senderAccount = model.repository.account;
+    message.text = visitRequestMessage(widget.journey);
+    _prepareMessage();
+  }
+
+  Future<void> _prepareMessage() async {
+    final initial = message.text;
+    final owner = _senderAccount;
+    final values = await Future.wait<Object?>([
+      model.repository.publicBuyerName().catchError((_) => null),
+      model.repository.supportsVisitMessage(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      if (owner == model.repository.account && message.text == initial) {
+        message.text = visitRequestMessage(
+          widget.journey,
+          buyerName: values[0] as String?,
+        );
+      }
+      _messageSupported =
+          owner == model.repository.account && values[1] == true;
+      _preparingMessage = false;
+    });
+  }
+
   @override
   void dispose() {
     model.dispose();
     name.dispose();
+    message.dispose();
     map.dispose();
     super.dispose();
   }
 
   Future<void> save() async {
-    if (model.busy || model.loading) return;
+    if (model.busy || model.loading || _preparingMessage || _confirming) return;
+    if (_senderAccount == null || _senderAccount != model.repository.account) {
+      setState(
+        () => validation = 'La sesión cambió. Vuelve a abrir la solicitud.',
+      );
+      return;
+    }
     if (!form.currentState!.validate()) return;
     if (selected == null || !time.isAfter(DateTime.now())) {
       setState(
@@ -86,6 +128,63 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
       return;
     }
     setState(() => validation = null);
+    final draft = message.text.trim();
+    FocusScope.of(context).unfocus();
+    setState(() => _confirming = true);
+    var closing = false;
+    void decide(BuildContext dialog, bool result) {
+      if (closing) return;
+      closing = true;
+      Navigator.pop(dialog, result);
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: const Text('Revisar visita'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${name.text.trim()} · ${EcuadorClock.format(time)} · $minutes min · Ecuador',
+              ),
+              if (draft.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(draft),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                _messageSupported && draft.isNotEmpty
+                    ? 'El productor recibirá la solicitud y este mensaje adjunto.'
+                    : 'Se enviará solo la solicitud estructurada. El mensaje no se enviará.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => decide(dialog, false),
+            child: const Text('Seguir editando'),
+          ),
+          FilledButton(
+            onPressed: () => decide(dialog, true),
+            child: const Text('Confirmar solicitud'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _confirming = false);
+    if (confirmed != true) return;
+    if (_senderAccount != model.repository.account) {
+      setState(
+        () => validation = 'La sesión cambió. Vuelve a abrir la solicitud.',
+      );
+      return;
+    }
     final ok = await model.run(
       () => model.repository.create(
         id: id,
@@ -95,6 +194,7 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
         longitude: selected!.longitude,
         time: time,
         minutes: minutes,
+        message: _messageSupported && draft.isNotEmpty ? draft : null,
       ),
     );
     if (ok && mounted) Navigator.pop(context, true);
@@ -206,8 +306,33 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
                               ? 'Escribe un nombre.'
                               : null,
                         ),
-                        ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
+                        AgroExpansionTile(
+                          title: const Text('Mensaje para el productor'),
+                          subtitle: Text(
+                            _preparingMessage
+                                ? 'Preparando borrador…'
+                                : _messageSupported
+                                ? 'Revisa y edita antes de confirmar'
+                                : 'Borrador local · el servidor aún no permite adjuntarlo',
+                          ),
+                          children: [
+                            TextFormField(
+                              key: const Key('visit-request-message'),
+                              controller: message,
+                              enabled: !model.busy && !_confirming,
+                              minLines: 3,
+                              maxLines: 5,
+                              maxLength: 1000,
+                              textCapitalization: TextCapitalization.sentences,
+                              decoration: const InputDecoration(
+                                labelText: 'Mensaje editable',
+                                helperText: 'No se envía ningún mensaje de chat automáticamente.',
+                                helperMaxLines: 2,
+                              ),
+                            ),
+                          ],
+                        ),
+                        AgroExpansionTile(
                           enabled: !model.busy,
                           title: Text('Permanencia · $minutes min'),
                           children: [
@@ -232,7 +357,13 @@ class _VisitRequestFormState extends State<VisitRequestForm> {
                 child: SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: model.busy || model.loading ? null : save,
+                    onPressed:
+                        model.busy ||
+                            model.loading ||
+                            _preparingMessage ||
+                            _confirming
+                        ? null
+                        : save,
                     child: Text(model.busy ? 'Enviando…' : 'Enviar solicitud'),
                   ),
                 ),

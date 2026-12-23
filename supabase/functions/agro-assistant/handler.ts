@@ -1,5 +1,7 @@
 import {accountQueries} from './account_queries.ts';
 import {commercialSearchPlan, searchCommercialCatalogue} from './catalogue_search.ts';
+import {quickReplyContext, quickReplyInstruction, parseQuickReplies} from './quick_replies.ts';
+import {commercialContext, commercialInstruction, parseCommercialGuidance} from './commercial_guidance.ts';
 type Env = (key: string) => string | undefined;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const reply = (status: number, body: object) => new Response(JSON.stringify(body), {status, headers: {...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store'}});
@@ -30,7 +32,9 @@ export function createAssistantHandler(env: Env, fetcher: typeof fetch = fetch) 
       raw += decoder.decode();
       let input;
       try { input = JSON.parse(raw); } catch { return reply(400, {error: 'Consulta inválida.'}); }
-      if (!input || typeof input.question !== 'string' || !input.question.trim() || input.question.length > 1200 || !['producer', 'buyer'].includes(input.role)) return reply(400, {error: 'Revisa tu consulta.'});
+      const quick = input?.operation === 'chat_quick_replies';
+      const commercial = input?.operation === 'commercial_guidance';
+      if (!input || !['producer', 'buyer'].includes(input.role) || (!quick && !commercial && (typeof input.question !== 'string' || !input.question.trim() || input.question.length > 1200))) return reply(400, {error: 'Revisa tu consulta.'});
       const history = input.history ?? [];
       if (!Array.isArray(history) || history.length > 8 || history.some((m: Record<string, unknown>) => !m || !['user', 'assistant'].includes(m.role) || typeof m.text !== 'string' || m.text.length > 1600)) return reply(400, {error: 'Conversación demasiado extensa.'});
       const zone = input.zone;
@@ -48,6 +52,38 @@ export function createAssistantHandler(env: Env, fetcher: typeof fetch = fetch) 
       const profiles = await read('usuarios?select=tipos_usuario(nombre_tipo)&id_usuario=eq.' + user.id);
       const role = profiles[0]?.tipos_usuario?.nombre_tipo;
       if (!['producer', 'buyer'].includes(role) || role !== input.role) return reply(403, {error: 'El asistente está disponible para productor y comprador.'});
+      if (commercial) {
+        if (role !== 'producer') return reply(403, {error: 'Solo el titular productor puede solicitar orientación.'});
+        if (typeof input.productId !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(input.productId)) return reply(400, {error: 'Producto inválido.'});
+        let context;
+        try { context = await read('rpc/agro_contexto_revision_comercial', {p_producto: input.productId}); }
+        catch { return reply(403, {error: 'Orientación no disponible para esta publicación.'}); }
+        const verified = commercialContext(context);
+        const budget = await call(url + '/rest/v1/rpc/agro_reservar_llamada_gemini', {method: 'POST', headers: {apikey: budgetKey, Authorization: 'Bearer ' + budgetKey, 'Content-Type': 'application/json'}, body: '{}', signal: AbortSignal.timeout(5000)});
+        if (!budget.ok) return reply(503, {error: 'No se pudo verificar la cuota.'});
+        if (await budget.json() !== true) return reply(429, {error: 'Límite de recomendaciones alcanzado.'});
+        const response = await call('https://generativelanguage.googleapis.com/v1beta/interactions', {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key, 'Api-Revision': '2026-05-20'}, body: JSON.stringify({model: 'gemini-3.5-flash-lite', system_instruction: commercialInstruction, input: JSON.stringify(verified), store: false, generation_config: {max_output_tokens: 160, thinking_level: 'minimal'}}), signal: AbortSignal.timeout(15000)});
+        if (!response.ok) return reply(response.status === 429 ? 429 : 503, {error: 'Recomendaciones no disponibles.'});
+        const output = await response.json();
+        const answer = typeof output.output_text === 'string' ? output.output_text : (output.steps ?? []).filter((s: {type: string}) => s.type === 'model_output').flatMap((s: {content: {type: string, text?: string}[]}) => s.content ?? []).filter((p: {type: string}) => p.type === 'text').map((p: {text: string}) => p.text).join('\n');
+        const recommendations = parseCommercialGuidance(answer ?? '', String(context.fase));
+        const {opciones: _options, ...safeContext} = verified;
+        return recommendations.length ? reply(200, {context: {...safeContext, proxima_accion: clean(context.proxima_accion, 500) ?? 'Consulta las condiciones del lote.'}, recommendations}) : reply(503, {error: 'No se obtuvo una orientación válida.'});
+      }
+      if (quick) {
+        let context;
+        try { context = await quickReplyContext(input, role, user.id, read); }
+        catch (error) { return reply(error instanceof Error && error.message === 'invalid' ? 400 : 403, {error: 'Chat no disponible para sugerencias.'}); }
+        const budget = await call(url + '/rest/v1/rpc/agro_reservar_llamada_gemini', {method: 'POST', headers: {apikey: budgetKey, Authorization: 'Bearer ' + budgetKey, 'Content-Type': 'application/json'}, body: '{}', signal: AbortSignal.timeout(5000)});
+        if (!budget.ok) return reply(503, {error: 'Cuota no disponible.'});
+        if (await budget.json() !== true) return reply(429, {error: 'Límite de sugerencias alcanzado.'});
+        const response = await call('https://generativelanguage.googleapis.com/v1beta/interactions', {method: 'POST', headers: {'Content-Type': 'application/json', 'x-goog-api-key': key, 'Api-Revision': '2026-05-20'}, body: JSON.stringify({model: 'gemini-3.5-flash-lite', system_instruction: quickReplyInstruction, input: JSON.stringify(context), store: false, generation_config: {max_output_tokens: 180, thinking_level: 'minimal'}}), signal: AbortSignal.timeout(15000)});
+        if (!response.ok) return reply(response.status === 429 ? 429 : 503, {error: 'Sugerencias no disponibles.'});
+        const output = await response.json();
+        const answer = typeof output.output_text === 'string' ? output.output_text : (output.steps ?? []).filter((s: {type: string}) => s.type === 'model_output').flatMap((s: {content: {type: string, text?: string}[]}) => s.content ?? []).filter((p: {type: string}) => p.type === 'text').map((p: {text: string}) => p.text).join('\n');
+        const suggestions = parseQuickReplies(answer ?? '');
+        return suggestions.length ? reply(200, {suggestions}) : reply(503, {error: 'Usa las sugerencias habituales.'});
+      }
       const context: Record<string, unknown> = {role, consultedAt: new Date().toISOString(), zone: zone ? {lat: Math.round(zone.lat * 100) / 100, lon: Math.round(zone.lon * 100) / 100} : null};
       // Solo consultas fijas con JWT del usuario y RLS; jamás SQL o herramientas del modelo.
       try {

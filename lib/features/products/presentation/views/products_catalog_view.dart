@@ -13,15 +13,27 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/marketplace_revision.dart';
+import '../../../../core/network/supabase_service.dart';
 import '../../../../core/analytics/usage_analytics.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../../../core/widgets/agro_loading.dart';
 import '../../../../core/constants/app_routes.dart';
+import '../../../chat/data/models/contact_request.dart';
+import '../../../chat/data/repositories/contact_requests_repository.dart';
+import '../../../chat/presentation/widgets/organic_consultation_form_sheet.dart';
 import '../../../main/presentation/views/main_navigation_view.dart';
 import '../../../auth/presentation/viewmodels/auth_viewmodel.dart';
 import '../../data/models/agricultural_product.dart';
+import '../../data/models/product_phase.dart';
+import '../../data/models/organic_offer.dart';
+import '../../data/models/phase_proposal.dart';
+import '../viewmodels/organic_offers_viewmodel.dart';
+import '../viewmodels/phase_viewmodel.dart';
 import '../../data/models/product_inventory.dart';
 import '../viewmodels/products_viewmodel.dart';
+import '../widgets/agricultural_type_selector.dart';
+import '../widgets/organic_offer_card.dart';
+import '../widgets/organic_offer_management_panel.dart';
 import '../widgets/product_card.dart';
 import 'product_inventory_view.dart';
 
@@ -33,14 +45,22 @@ class ProductsCatalogView extends StatefulWidget {
     this.initialCategory,
     this.initialMine = false,
     this.initialProductIds,
+    this.initialOrganic = false,
     this.preview = false,
+    this.typesEnabled,
+    this.organicEnabled,
+    this.contactRequestsRepository,
   });
 
   final String initialQuery;
   final String? initialCategory;
   final bool initialMine;
   final List<String>? initialProductIds;
+  final bool initialOrganic;
   final bool preview;
+  final bool? typesEnabled;
+  final bool? organicEnabled;
+  final ContactRequestsRepository? contactRequestsRepository;
 
   @override
   State<ProductsCatalogView> createState() => _ProductsCatalogViewState();
@@ -52,10 +72,84 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   // El catalogo pagina en el servidor; las publicaciones privadas conservan sus filtros locales.
   late String _query = widget.initialQuery;
   late String? _category = widget.initialCategory;
+  ProductPhase? _phase;
   late List<String>? _resultIds = widget.initialProductIds;
   final _searchController = TextEditingController();
   Timer? _analyticsSearchTimer, _queryTimer, _freshnessTimer;
   CataloguePagingViewModel? _paging;
+  OrganicCatalogViewModel? _organicCatalog;
+  late bool _organicTab;
+  bool _consultingOrganic = false;
+
+  Future<void> _consultOrganicOffer(
+    OrganicOffer offer,
+    bool organicEnabled,
+  ) async {
+    if (!mounted || _consultingOrganic) return;
+    _consultingOrganic = true;
+    try {
+      final repository =
+          widget.contactRequestsRepository ??
+          ContactRequestsRepository(
+            supabaseService: SupabaseService(),
+            organicEnabled: organicEnabled,
+          );
+      final account = repository.currentUserId;
+      if (account.isEmpty) return;
+      final request = await showModalBottomSheet<ContactRequest>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: AppColors.surface,
+        builder: (_) => OrganicConsultationFormSheet(
+          offer: offer,
+          repository: repository,
+          account: account,
+        ),
+      );
+      if (request == null || !mounted || repository.currentUserId != account) {
+        return;
+      }
+      final chatId = request.chatId;
+      if (chatId == null || chatId.isEmpty) return;
+      final location = Uri(
+        pathSegments: [...AppRoutes.chatList.split('/'), chatId],
+        queryParameters: {'solicitud': request.id},
+      ).toString();
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        await router.push<void>(location);
+      }
+      if (mounted) unawaited(_loadOrganicCatalog(force: true));
+    } finally {
+      _consultingOrganic = false;
+    }
+  }
+
+  void _organicChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadOrganicCatalog({bool force = false}) async {
+    if (!mounted) return;
+    final vm = context.read<ProductsViewModel>();
+    final enabled = widget.organicEnabled ?? vm.organicEnabled;
+    if (!enabled || widget.preview) return;
+    final auth = context.read<AuthViewModel>();
+    final role = auth.selectedRole;
+    if (auth.currentUser == null ||
+        (role != UserRole.buyer && role != UserRole.producer)) {
+      return;
+    }
+    if (_organicCatalog == null || _organicCatalog!.isEnabled != enabled) {
+      _organicCatalog?.removeListener(_organicChanged);
+      _organicCatalog?.dispose();
+      _organicCatalog = vm.createOrganicCatalogViewModel(
+        enabledOverride: enabled,
+      )..addListener(_organicChanged);
+      if (mounted) setState(() {});
+    }
+    await _organicCatalog!.load(force: force);
+  }
 
   // La revisión descarta páginas anteriores tras una operación confirmada.
   void _marketplaceChanged() {
@@ -90,6 +184,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     await _paging!.load(
       query: _query,
       category: _category,
+      phase: _phase,
       excludedProducer: !widget.preview && auth.showsProducerNavigation
           ? auth.currentUser?.id
           : null,
@@ -99,6 +194,12 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
 
   void _setCategory(String? category) {
     setState(() => _category = category);
+    _queryTimer?.cancel();
+    unawaited(_loadPage());
+  }
+
+  void _setPhase(ProductPhase? phase) {
+    setState(() => _phase = phase);
     _queryTimer?.cancel();
     unawaited(_loadPage());
   }
@@ -125,6 +226,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       _resultIds = widget.initialProductIds;
       _query = widget.initialQuery;
       _category = widget.initialCategory;
+      _phase = null;
       _mine = widget.initialMine && !widget.preview;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_loadPage());
@@ -147,10 +249,12 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   void _changeQuery(String value) {
     setState(() => _query = value);
     _queryTimer?.cancel();
-    _queryTimer = Timer(
-      const Duration(milliseconds: 400),
-      () => unawaited(_loadPage()),
-    );
+    if (!_organicTab && !_mine) {
+      _queryTimer = Timer(
+        const Duration(milliseconds: 400),
+        () => unawaited(_loadPage()),
+      );
+    }
     _analyticsSearchTimer?.cancel();
     final length = value.trim().length;
     if (length == 0) _searchCounted = false;
@@ -169,13 +273,31 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     });
   }
 
+  Future<void> _openDetail(
+    String location,
+    ProductsViewModel vm,
+    bool mine,
+  ) async {
+    final before = MarketplaceRevision.value;
+    await context.pushOnce(location);
+    if (!mounted || !mine) return;
+    unawaited(context.read<PhaseViewModel?>()?.refresh());
+    if (MarketplaceRevision.value != before) {
+      await vm.loadMyPublications(force: true);
+    }
+  }
+
   /// Al refrescar la vista privada se actualiza tambien el catalogo visible.
   Future<void> _refresh(ProductsViewModel vm) async {
     await Future.wait([vm.loadCatalogue(force: true), _loadPage(force: true)]);
+    if (mounted && !_mine && _organicTab) {
+      await _loadOrganicCatalog(force: true);
+    }
     if (mounted &&
         _mine &&
         context.read<AuthViewModel>().showsProducerNavigation) {
       await vm.loadMyPublications(force: true);
+      if (mounted) await context.read<PhaseViewModel?>()?.refresh();
     }
   }
 
@@ -184,6 +306,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     super.initState();
     MarketplaceRevision.changes.addListener(_marketplaceChanged);
     _mine = widget.initialMine && !widget.preview;
+    _organicTab = widget.initialOrganic && !_mine && !widget.preview;
     _searchController.text = widget.initialQuery;
     _freshnessTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted &&
@@ -206,6 +329,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       unawaited(_loadPage());
       if (_mine && context.read<AuthViewModel>().showsProducerNavigation) {
         viewModel.loadMyPublications();
+      } else if (_organicTab) {
+        unawaited(_loadOrganicCatalog());
       }
     });
   }
@@ -243,6 +368,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     _freshnessTimer?.cancel();
     _paging?.removeListener(_pageChanged);
     _paging?.dispose();
+    _organicCatalog?.removeListener(_organicChanged);
+    _organicCatalog?.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -263,6 +390,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     );
     if (_observedOwner != ownerId) {
       _observedOwner = ownerId;
+      _phase = null;
       // Recargar la lista privada al cambiar de cuenta, sin mostrar datos de la sesion anterior.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -270,12 +398,30 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
           unawaited(
             context.read<ProductsViewModel>().loadMyPublications(force: true),
           );
+        } else if (_organicTab) {
+          unawaited(_loadOrganicCatalog(force: true));
         } else {
           unawaited(_loadPage());
         }
       });
     }
     final mine = producer && _mine;
+    final currentRole = context.select<AuthViewModel, UserRole>(
+      (auth) => auth.selectedRole,
+    );
+    final organicFeatureEnabled =
+        widget.organicEnabled ??
+        context.read<ProductsViewModel>().organicEnabled;
+    final canBrowseOrganic =
+        organicFeatureEnabled &&
+        !widget.preview &&
+        ownerId != null &&
+        (currentRole == UserRole.buyer || currentRole == UserRole.producer);
+    final showOrganicCatalog = !mine && canBrowseOrganic && _organicTab;
+    final phases = mine && !readOnly ? context.watch<PhaseViewModel?>() : null;
+    final pending = ownerId != null && phases?.owns(ownerId) == true
+        ? phases!.pending
+        : const <String, String>{};
     final embedded =
         widget.preview || ModuleRefreshScope.maybeOf(context) != null;
     return ProductScaffold(
@@ -321,21 +467,44 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
           vm.myStatus,
           vm.myError,
           vm.myPublicationSummaries,
+          vm.myOrganicAvailabilities,
           vm.mySummariesLoading,
           _paging?.items,
           _paging?.loading,
           _paging?.error,
           _paging?.hasMore,
+          _organicCatalog?.items,
+          _organicCatalog?.loading,
+          _organicCatalog?.loadingMore,
+          _organicCatalog?.error,
+          _organicCatalog?.hasMore,
         ),
         builder: (context, selected, child) {
           final vm = context.read<ProductsViewModel>();
           final summaries = mine && !readOnly
               ? vm.myPublicationSummaries
               : null;
+          final organicAvailabilities = mine && organicFeatureEnabled
+              ? vm.myOrganicAvailabilities
+              : const <String, OrganicAvailability>{};
           final summariesLoading = mine && !readOnly && vm.mySummariesLoading;
+          if (showOrganicCatalog && _organicCatalog == null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) unawaited(_loadOrganicCatalog());
+            });
+          }
           // Aplicar filtros sobre la lista cargada sin modificar los datos del ViewModel.
           final status = mine
               ? vm.myStatus
+              : showOrganicCatalog
+              ? (_organicCatalog == null ||
+                        (_organicCatalog!.loading &&
+                            _organicCatalog!.items.isEmpty)
+                    ? ProductsStatus.loading
+                    : _organicCatalog!.error != null &&
+                          _organicCatalog!.items.isEmpty
+                    ? ProductsStatus.error
+                    : ProductsStatus.ready)
               : _paging?.loading == true && (_paging?.items.isEmpty ?? true)
               ? ProductsStatus.loading
               : _paging?.error != null && (_paging?.items.isEmpty ?? true)
@@ -349,7 +518,9 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
               ? 'Resultados del asistente'
               : mine
               ? 'Tus productos'
-              : 'Productos disponibles';
+              : showOrganicCatalog
+              ? 'Aprovechamiento orgánico'
+              : 'Publicaciones agrícolas';
           final source = mine
               ? vm.myProducts
               : (_paging?.items ?? const <AgriculturalProduct>[]);
@@ -357,26 +528,37 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
             _measuredProducts = source;
             _cardHeights.clear();
           }
-          final products = source
-              .where(
-                (product) =>
-                    _resultIds == null || _resultIds!.contains(product.id),
-              )
-              .where(
-                (product) => mine
-                    ? product.producerId == ownerId
-                    : product.isPublished &&
-                          !product.isOrganic &&
-                          (!producer || product.producerId != ownerId),
-              )
-              .where(
-                (p) =>
-                    !mine ||
-                    _visibility == null ||
-                    p.isPublished == _visibility,
-              )
-              .where((p) => !mine || _matches(p))
-              .toList();
+          final ownIds = {for (final item in vm.myProducts) item.id};
+          final organicOffers = showOrganicCatalog
+              ? (_organicCatalog?.items ?? const <OrganicOffer>[])
+                    .where((offer) => !ownIds.contains(offer.productId))
+                    .where(_matchesOrganic)
+                    .toList()
+              : const <OrganicOffer>[];
+          final products = showOrganicCatalog
+              ? const <AgriculturalProduct>[]
+              : source
+                    .where(
+                      (product) =>
+                          _resultIds == null ||
+                          _resultIds!.contains(product.id),
+                    )
+                    .where(
+                      (product) => mine
+                          ? product.producerId == ownerId
+                          : product.isPublished &&
+                                !product.isOrganic &&
+                                (!producer || product.producerId != ownerId),
+                    )
+                    .where(
+                      (p) =>
+                          !mine ||
+                          _visibility == null ||
+                          p.isPublished == _visibility,
+                    )
+                    .where((p) => !mine || _matches(p))
+                    .where((p) => _phase == null || _phase!.matches(p.phaseName))
+                    .toList();
           return RefreshIndicator(
             onRefresh: () => _refresh(vm),
             color: AppColors.primary,
@@ -426,9 +608,53 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                           selected: {mine},
                           onSelectionChanged: (values) {
                             FocusScope.of(context).unfocus();
-                            setState(() => _mine = values.single);
+                            setState(() {
+                              _mine = values.single;
+                              if (!_mine && _phase == ProductPhase.organic) {
+                                _phase = null;
+                              }
+                            });
                             if (_mine) {
                               vm.loadMyPublications();
+                              unawaited(
+                                context.read<PhaseViewModel?>()?.refresh(),
+                              );
+                            } else if (_organicTab && canBrowseOrganic) {
+                              unawaited(_loadOrganicCatalog());
+                            } else {
+                              unawaited(_loadPage());
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  if (!mine && canBrowseOrganic)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: SegmentedButton<bool>(
+                          key: const Key('buy-catalog-mode'),
+                          expandedInsets: EdgeInsets.zero,
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: false,
+                              label: Text('Productos'),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              label: Text(
+                                'Aprovechamiento orgánico',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
+                          selected: {_organicTab},
+                          onSelectionChanged: (values) {
+                            FocusScope.of(context).unfocus();
+                            setState(() => _organicTab = values.single);
+                            if (_organicTab) {
+                              unawaited(_loadOrganicCatalog());
                             } else {
                               unawaited(_loadPage());
                             }
@@ -441,6 +667,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                       child: AgroModuleLoading(
                         mine
                             ? 'Cargando tus publicaciones…'
+                            : showOrganicCatalog
+                            ? 'Cargando ofertas orgánicas…'
                             : 'Cargando productos…',
                         title: heading,
                       ),
@@ -457,36 +685,107 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                             onChanged: _changeQuery,
                             textInputAction: TextInputAction.search,
                             decoration: AgroUi.search(
-                              'Buscar por producto o categoría',
+                              showOrganicCatalog
+                                  ? 'Filtrar ofertas cargadas por nombre o zona'
+                                  : 'Buscar por producto o categoría',
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(context)
-                                .copyWith(scrollbars: false),
-                            child: SingleChildScrollView(
-                              key: const Key('catalogue-categories'),
+                          if (!showOrganicCatalog) ...[
+                            const SizedBox(height: 8),
+                            SingleChildScrollView(
+                              key: const Key('catalogue-phases'),
                               scrollDirection: Axis.horizontal,
                               child: Row(
                                 children: [
                                   AgroChoiceChip(
-                                    label: 'Todas',
-                                    selected: _category == null,
-                                    onTap: () => _setCategory(null),
+                                    label: 'Todas las fases',
+                                    selected: _phase == null,
+                                    onTap: () => _setPhase(null),
                                   ),
-                                  for (final category in vm.categories) ...[
-                                    const SizedBox(width: 8),
-                                    AgroChoiceChip(
-                                      label: category.name,
-                                      selected: _category == category.name,
-                                      onTap: () => _setCategory(category.name),
-                                    ),
-                                  ],
+                                  for (final phase in ProductPhase.values)
+                                    if (mine || phase != ProductPhase.organic) ...[
+                                      const SizedBox(width: 8),
+                                      AgroChoiceChip(
+                                        label: phase.label,
+                                        selected: _phase == phase,
+                                        onTap: () => _setPhase(phase),
+                                      ),
+                                    ],
                                 ],
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                            ScrollConfiguration(
+                              behavior: ScrollConfiguration.of(context)
+                                  .copyWith(scrollbars: false),
+                              child: SingleChildScrollView(
+                                key: const Key('catalogue-categories'),
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    AgroChoiceChip(
+                                      label: 'Todas',
+                                      selected: _category == null,
+                                      onTap: () => _setCategory(null),
+                                    ),
+                                    for (final category in vm.categories) ...[
+                                      const SizedBox(width: 8),
+                                      AgroChoiceChip(
+                                        label: category.name,
+                                        selected: _category == category.name,
+                                        onTap: () =>
+                                            _setCategory(category.name),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (showOrganicCatalog &&
+                              _query.trim().isNotEmpty &&
+                              _organicCatalog?.hasMore == true)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: AgroPanel(
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Filtro local sobre ${_organicCatalog!.items.length} ofertas cargadas. Carga más ofertas para revisar el resto.',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: _organicCatalog!.loadingMore
+                                          ? null
+                                          : () => _organicCatalog!.next(),
+                                      child: const Text('Cargar más'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           if (mine && status == ProductsStatus.ready) ...[
+                            // Contar productos distintos, independientemente de la lectura del aviso.
+                            if (pending.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(
+                                  'Requieren atención: ${pending.length}',
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                              ),
+                            if (phases?.error != null)
+                              TextButton.icon(
+                                onPressed: phases!.refresh,
+                                icon: const Icon(Icons.refresh),
+                                label: const Text(
+                                  'Reintentar consulta de propuestas',
+                                ),
+                              ),
                             const SizedBox(height: 8),
                             // Los contadores también son filtros y conservan el desplazamiento horizontal.
                             SingleChildScrollView(
@@ -533,9 +832,12 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                               ),
                               if (status == ProductsStatus.ready)
                                 Text(
-                                  products.length == 1
+                                  (showOrganicCatalog
+                                              ? organicOffers.length
+                                              : products.length) ==
+                                          1
                                       ? '1 lote'
-                                      : '${products.length} lotes',
+                                      : '${showOrganicCatalog ? organicOffers.length : products.length} lotes',
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                             ],
@@ -551,9 +853,15 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                           icon: Icons.cloud_off_outlined,
                           title: mine
                               ? 'No se pudieron cargar tus publicaciones'
+                              : showOrganicCatalog
+                              ? 'No se pudieron cargar las ofertas orgánicas'
                               : 'No se pudo cargar el catalogo',
                           text:
-                              (mine ? vm.myError : _paging?.error) ??
+                              (mine
+                                  ? vm.myError
+                                  : showOrganicCatalog
+                                  ? _organicCatalog?.errorMessage
+                                  : _paging?.error) ??
                               'Intenta actualizar el catalogo de nuevo.',
                           action: FilledButton(
                             onPressed: () => _refresh(vm),
@@ -561,7 +869,114 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                           ),
                         ),
                       )
-                    else if (products.isEmpty)
+                    else if (showOrganicCatalog) ...[
+                      if (organicOffers.isEmpty)
+                        SliverToBoxAdapter(
+                          child: _State(
+                            icon: _query.trim().isNotEmpty
+                                ? Icons.search_off_rounded
+                                : Icons.compost_outlined,
+                            title: _query.trim().isNotEmpty
+                                ? 'No encontramos ofertas cargadas con ese filtro'
+                                : 'Aún no hay ofertas orgánicas disponibles',
+                            text:
+                                _query.trim().isNotEmpty &&
+                                    _organicCatalog?.hasMore == true
+                                ? 'El filtro se aplica sobre las ofertas ya cargadas. Carga más páginas o limpia la búsqueda.'
+                                : 'Cuando otros productores ofrezcan lotes en aprovechamiento orgánico aparecerán aquí.',
+                            action:
+                                _query.trim().isNotEmpty &&
+                                    _organicCatalog?.hasMore == true
+                                ? OutlinedButton(
+                                    onPressed: _organicCatalog!.loadingMore
+                                        ? null
+                                        : () => _organicCatalog!.next(),
+                                    child: const Text('Ver más ofertas'),
+                                  )
+                                : null,
+                          ),
+                        )
+                      else
+                        SliverLayoutBuilder(
+                          builder: (context, constraints) {
+                            final columns = _catalogueColumns(
+                              constraints.crossAxisExtent,
+                              MediaQuery.textScalerOf(context),
+                            );
+                            final width =
+                                (constraints.crossAxisExtent -
+                                    (columns - 1) * 12) /
+                                columns;
+                            final imageHeight = width * 3 / 4;
+                            final disabledCaption = readOnly
+                                ? 'Solo lectura en modo productor.'
+                                : null;
+                            final extent = organicOffers
+                                .map(
+                                  (offer) => OrganicOfferCard.heightFor(
+                                    context,
+                                    offer,
+                                    width: width,
+                                    imageHeight: imageHeight,
+                                    disabledCaption: disabledCaption,
+                                  ),
+                                )
+                                .reduce((a, b) => a > b ? a : b);
+                            return SliverGrid.builder(
+                              itemCount: organicOffers.length,
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: columns,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    mainAxisExtent: extent,
+                                  ),
+                              itemBuilder: (_, index) {
+                                final offer = organicOffers[index];
+                                return OrganicOfferCard(
+                                  key: ValueKey(offer.productId),
+                                  offer: offer,
+                                  imageHeight: imageHeight,
+                                  disabledCaption: disabledCaption,
+                                  onConsultChat: !readOnly && canBrowseOrganic
+                                      ? () => unawaited(
+                                          _consultOrganicOffer(
+                                            offer,
+                                            organicFeatureEnabled,
+                                          ),
+                                        )
+                                      : null,
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      if (_organicCatalog?.hasMore == true)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: OutlinedButton(
+                              onPressed: _organicCatalog?.loadingMore == true
+                                  ? null
+                                  : () => _organicCatalog?.next(),
+                              child: Text(
+                                _organicCatalog?.loadingMore == true
+                                    ? 'Cargando...'
+                                    : 'Ver más ofertas',
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (_organicCatalog?.errorMessage != null &&
+                          (_organicCatalog?.items.isNotEmpty ?? false))
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(_organicCatalog!.errorMessage!),
+                          ),
+                        ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                    ] else if (products.isEmpty)
                       SliverToBoxAdapter(
                         child: _State(
                           icon:
@@ -574,13 +989,14 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                               ? 'Aun no tienes publicaciones'
                               : _query.isNotEmpty ||
                                     _category != null ||
+                                    _phase != null ||
                                     (mine && _visibility != null)
                               ? 'No encontramos resultados'
                               : mine
                               ? 'Aun no tienes publicaciones'
                               : 'Aún no hay productos disponibles',
                           text: mine && vm.myPublicationsTotal > 0
-                              ? 'Prueba otro nombre, categoria o filtro de visibilidad.'
+                              ? 'Prueba otro nombre, categoría, fase o filtro de visibilidad.'
                               : producer
                               ? 'Publica el primer lote real cuando este listo.'
                               : 'Cuando un productor publique un lote aparecera aqui.',
@@ -619,6 +1035,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                             mine,
                             summaries,
                             summariesLoading,
+                            organicAvailabilities,
                           );
                           if (_cardLayout != layout) {
                             _cardLayout = layout;
@@ -637,6 +1054,8 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                     showVisibility: mine,
                                     summary: summaries?[product.id],
                                     summaryLoading: summariesLoading,
+                                    organicAvailability:
+                                        organicAvailabilities[product.id],
                                   ),
                                 ),
                               )
@@ -667,14 +1086,54 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                   : '${AppRoutes.products}/${product.id}';
                               return ProductCard(
                                 key: ValueKey(product.id),
+                                onProposal:
+                                    pending[product.id] == null ||
+                                        product.producerId != ownerId
+                                    ? null
+                                    : () => _openDetail(
+                                        PhaseTarget.path(
+                                          product.id,
+                                          pending[product.id]!,
+                                        ),
+                                        vm,
+                                        mine,
+                                      ),
                                 product: product,
                                 imageHeight: imageHeight,
                                 showVisibility: mine,
                                 summary: summary,
                                 summaryLoading: summariesLoading,
-                                onTap: () => context.pushOnce(path),
+                                organicAvailability:
+                                    organicAvailabilities[product.id],
+                                onManageOrganic:
+                                    mine &&
+                                        !readOnly &&
+                                        organicFeatureEnabled &&
+                                        product.isOrganic
+                                    ? () => unawaited(
+                                        showOrganicOfferManagementSheet(
+                                          context,
+                                          product: product,
+                                          organicEnabled: organicFeatureEnabled,
+                                        ),
+                                      )
+                                    : null,
+                                onTap: () => _openDetail(path, vm, mine),
                                 onEdit: mine && !readOnly
                                     ? () => context.pushOnce('$path/edit')
+                                    : null,
+                                onClassify:
+                                    mine &&
+                                        !readOnly &&
+                                        (widget.typesEnabled ??
+                                            agriculturalTypesEnabled)
+                                    ? () => unawaited(
+                                        showClassifyPublicationDialog(
+                                          context,
+                                          product: product,
+                                          enabled: widget.typesEnabled,
+                                        ),
+                                      )
                                     : null,
                                 onInventory: canOpenInventory
                                     ? () => ProductInventoryView.openForProduct(
@@ -687,7 +1146,10 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                           );
                         },
                       ),
-                    if (!mine && _paging?.hasMore == true && !loading)
+                    if (!mine &&
+                        !showOrganicCatalog &&
+                        _paging?.hasMore == true &&
+                        !loading)
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
@@ -704,6 +1166,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                         ),
                       ),
                     if (!mine &&
+                        !showOrganicCatalog &&
                         _paging?.error != null &&
                         (_paging?.items.isNotEmpty ?? false))
                       SliverToBoxAdapter(child: Text(_paging!.error!)),
@@ -732,6 +1195,13 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
         (q.isEmpty ||
             product.name.toLowerCase().contains(q) ||
             product.categoryName.toLowerCase().contains(q));
+  }
+
+  bool _matchesOrganic(OrganicOffer offer) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return offer.name.toLowerCase().contains(q) ||
+        (offer.displayZone?.toLowerCase().contains(q) ?? false);
   }
 }
 

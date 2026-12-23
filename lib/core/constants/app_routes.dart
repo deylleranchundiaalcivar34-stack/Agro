@@ -10,6 +10,7 @@ abstract class AppRoutes {
   static const String emailConfirmed = '/auth/email-confirmed';
 
   static const String home = '/home';
+  static const String assistant = '/assistant';
   // Destinos exclusivos de la interfaz administrativa.
   static const String adminHome = '/admin';
   static const String adminUsers = '/admin/users';

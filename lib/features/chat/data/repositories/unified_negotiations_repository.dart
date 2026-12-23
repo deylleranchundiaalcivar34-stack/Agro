@@ -30,16 +30,21 @@ class UnifiedNegotiationsSnapshot {
 /// Lee por solicitud y reintenta la misma operación con la misma clave.
 class UnifiedNegotiationsRepository {
   UnifiedNegotiationsRepository(this.service, {SharedPreferencesAsync? storage})
-    : _storage = storage ?? SharedPreferencesAsync();
+    : _storageOverride = storage;
 
   final SupabaseService service;
-  final SharedPreferencesAsync _storage;
+  final SharedPreferencesAsync? _storageOverride;
+  SharedPreferencesAsync get _storage =>
+      _storageOverride ?? SharedPreferencesAsync();
 
-  Stream<UnifiedNegotiationsSnapshot> watch(String account, String requestId) =>
-      liveChatSnapshots(
-        ChatRealtime.changes(service, account),
-        () => read(account, requestId),
-      );
+  Stream<UnifiedNegotiationsSnapshot> watch(
+    String account,
+    String requestId, {
+    Stream<void>? changes,
+  }) => liveChatSnapshots(
+    changes ?? ChatRealtime.changes(service, account),
+    () => read(account, requestId),
+  );
 
   Future<UnifiedNegotiationsSnapshot> read(
     String account,

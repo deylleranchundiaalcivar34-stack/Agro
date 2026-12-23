@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:proyecto_agro/features/products/data/models/product_initial_phase.dart';
+import 'package:proyecto_agro/features/products/data/models/phase_proposal.dart';
 import 'package:proyecto_agro/features/products/data/models/product_unit.dart';
 import 'package:proyecto_agro/features/products/data/repositories/products_repository.dart';
 import 'package:proyecto_agro/features/products/presentation/viewmodels/products_viewmodel.dart';
@@ -17,6 +18,7 @@ void main() {
       'crea ${phase.label}, refresca Mis publicaciones y permite avanzar',
       () async {
         final phaseId = phase == ProductInitialPhase.preorder ? 31 : 701;
+        final harvest = phaseToday().add(const Duration(days: 15));
         Map<String, dynamic>? row;
         final client = SupabaseClient(
           'https://example.supabase.co',
@@ -28,6 +30,8 @@ void main() {
                 'id_usuario': 'owner',
                 'tipos_usuario': {'nombre_tipo': 'producer'},
               };
+            } else if (r.url.path.endsWith('/agro_plazo_preventa')) {
+              body = 15;
             } else if (r.url.path.endsWith('/fases_comercializacion')) {
               final name = r.url.queryParameters['nombre_fase']!;
               body = {
@@ -61,7 +65,9 @@ void main() {
               expect(data['id_fase_actual'], phaseId);
               expect(
                 data['fecha_estimada_cosecha'],
-                phase == ProductInitialPhase.preorder ? '2027-01-01' : null,
+                phase == ProductInitialPhase.preorder
+                    ? phaseDate(harvest)
+                    : null,
               );
               row = {
                 ...data,
@@ -88,7 +94,7 @@ void main() {
           ),
         );
         addTearDown(vm.dispose);
-      await vm.loadMyPublications();
+        await vm.loadMyPublications();
         expect(
           await vm.createPreorderProduct(
             initialPhase: phase,
@@ -97,7 +103,7 @@ void main() {
             quantity: 8,
             price: 2,
             unit: ProductUnit.kg,
-            estimatedHarvestDate: DateTime(2027),
+            estimatedHarvestDate: harvest,
           ),
           isTrue,
         );

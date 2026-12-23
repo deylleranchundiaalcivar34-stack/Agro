@@ -4,17 +4,26 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/supabase_service.dart';
+import '../../../../core/router/navigation.dart';
 import '../../../../core/widgets/agro_select_field.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../data/repositories/admin_products_repository.dart';
 import '../../data/services/admin_products_service.dart';
+import '../viewmodels/admin_commercial_rules_viewmodel.dart';
 import '../viewmodels/admin_products_viewmodel.dart';
 import 'admin_product_detail_view.dart';
 
 /// Lista las publicaciones mediante la RPC administrativa de solo lectura.
 class AdminProductsView extends StatefulWidget {
-  const AdminProductsView({super.key, this.viewModel});
+  const AdminProductsView({
+    super.key,
+    this.viewModel,
+    this.rulesViewModel,
+    this.rulesEnabled,
+  });
   final AdminProductsViewModel? viewModel;
+  final AdminCommercialRulesViewModel? rulesViewModel;
+  final bool? rulesEnabled;
   @override
   State<AdminProductsView> createState() => _AdminProductsViewState();
 }
@@ -197,11 +206,31 @@ class _AdminProductsViewState extends State<AdminProductsView> {
             for (final product in page.products)
               Card(
                 child: InkWell(
-                  onTap: () => Navigator.of(context, rootNavigator: true).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => AdminProductDetailView(product: product),
-                    ),
-                  ),
+                  onTap: () {
+                    int? resolvedCategoryId = product.categoryId;
+                    if (resolvedCategoryId == null &&
+                        product.category.isNotEmpty) {
+                      final normalized = product.category.trim().toLowerCase();
+                      for (final c in page.categories) {
+                        final name =
+                            (c['nombre'] as String?)?.trim().toLowerCase();
+                        if (name == normalized) {
+                          resolvedCategoryId = (c['id'] as num?)?.toInt();
+                          break;
+                        }
+                      }
+                    }
+                    Navigator.of(context, rootNavigator: true).push(
+                      AgroPageRoute<void>(
+                        builder: (_) => AdminProductDetailView(
+                          product: product,
+                          categoryId: resolvedCategoryId,
+                          rulesViewModel: widget.rulesViewModel,
+                          rulesEnabled: widget.rulesEnabled,
+                        ),
+                      ),
+                    );
+                  },
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Row(

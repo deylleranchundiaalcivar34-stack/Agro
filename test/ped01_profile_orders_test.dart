@@ -367,7 +367,7 @@ void main() {
     final repo = _ListRepo()..waiting = Completer<void>();
     addTearDown(repo.events.close);
     await tester.pumpWidget(MaterialApp(home: _screen(repo, sales: false)));
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Cargando pedidos'), findsOneWidget);
     repo.waiting!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Mis ventas'), findsNothing);

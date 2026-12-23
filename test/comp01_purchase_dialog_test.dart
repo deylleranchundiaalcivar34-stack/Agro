@@ -57,8 +57,9 @@ void main() {
       );
       await tester.tap(find.text('Abrir compra'));
       await tester.pumpAndSettle();
-      expect(find.text('Disponible: 4 kg'), findsOneWidget);
-      expect(find.text('Precio unitario: 3.125 USD / kg'), findsOneWidget);
+      expect(find.text('Cantidad anunciada: 4 kg'), findsOneWidget);
+      expect(find.text('Precio por kg (USD): 3.125'), findsOneWidget);
+      expect(find.textContaining('no confirma stock libre'), findsOneWidget);
       expect(find.text('3.13 USD'), findsOneWidget);
 
       view.viewInsets = const FakeViewPadding(bottom: 260);
@@ -69,7 +70,7 @@ void main() {
       await tester.enterText(input, '5');
       await tester.pumpAndSettle();
       expect(
-        find.text('La cantidad supera la disponibilidad.'),
+        find.text('La cantidad supera la cantidad anunciada.'),
         findsOneWidget,
       );
       expect(tester.widget<FilledButton>(submit).onPressed, isNull);
@@ -80,4 +81,57 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  for (final unit in [ProductUnit.kg, ProductUnit.lb, ProductUnit.unidad]) {
+    testWidgets('cantidad inicial y límites por ${unit.name}, texto ampliado', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      final counted = unit == ProductUnit.unidad;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: CanonicalPurchaseDialog(
+              product: AgriculturalProduct(
+                id: 'qa',
+                producerId: 'producer',
+                categoryId: 1,
+                phaseId: 1,
+                name: 'Producto anunciado de nombre largo',
+                availableQuantity: counted ? 4 : .25,
+                unitPrice: 2,
+                isPublished: true,
+                categoryName: 'Granos',
+                phaseName: 'Venta directa',
+                unit: unit,
+              ),
+              price: '2.0000',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final submit = find.widgetWithText(FilledButton, 'Enviar solicitud');
+      final input = find.byType(TextFormField);
+      expect(
+        tester.widget<TextFormField>(input).initialValue,
+        counted ? '1' : '0,25',
+      );
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(tester.getRect(submit).bottom, lessThanOrEqualTo(420));
+      await tester.enterText(input, counted ? '1,5' : '0,001');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

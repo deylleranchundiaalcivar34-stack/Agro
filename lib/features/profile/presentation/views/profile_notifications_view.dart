@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/router/navigation.dart';
+
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../chat/data/models/unified_chat.dart';
@@ -12,6 +14,8 @@ import '../../../../core/widgets/agro_loading.dart';
 import '../../../../core/widgets/agro_ui.dart';
 import '../../data/models/profile_notification.dart';
 import '../viewmodels/profile_notifications_viewmodel.dart';
+import '../../../products/presentation/viewmodels/phase_viewmodel.dart';
+import '../../../products/data/models/product_result_filter.dart';
 import '../widgets/profile_subpage.dart';
 
 /// Presenta las notificaciones de la cuenta.
@@ -153,6 +157,31 @@ class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
     if (opening) return;
     setState(() => opening = true);
     try {
+      // El detalle registra la lectura solo al mostrar la propuesta validada.
+      if (item.referenceType == 'propuesta_fase') {
+        final phases = inbox.phases;
+        if (phases == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Las propuestas todavía no están disponibles.'),
+            ),
+          );
+          return;
+        }
+        try {
+          final target = await phases.open(item.id);
+          if (context.mounted && target != null) {
+            await context.pushOnce(target.location, extra: target);
+          }
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text(PhaseViewModel.message(e))));
+          }
+        }
+        return;
+      }
       final hasReference =
           item.referenceType != null && item.referenceId != null;
       final service = hasReference ? SupabaseService() : null;
@@ -181,6 +210,13 @@ class _ProfileNotificationsViewState extends State<ProfileNotificationsView> {
           visitRequestId: item.referenceId,
         );
         if (context.mounted && route != null) context.go(route);
+        return;
+      }
+      if (item.referenceType == 'revision_comercial') {
+        final id = item.referenceId;
+        if (id != null && ProductResultFilter.validId(id)) {
+          await context.pushOnce('${AppRoutes.products}/$id');
+        }
         return;
       }
       if (!unifiedChatEnabled) {
@@ -273,6 +309,8 @@ class _NotificationRow extends StatelessWidget {
     final unread = !notification.isRead;
     final date = notification.createdAt?.toLocal();
     final icon = switch (notification.referenceType) {
+      'propuesta_fase' => Icons.eco_outlined,
+      'revision_comercial' => Icons.event_outlined,
       'chat' => Icons.chat_bubble_outline_rounded,
       'visita_comercial' => Icons.event_available_outlined,
       'purchase' => Icons.inventory_2_outlined,

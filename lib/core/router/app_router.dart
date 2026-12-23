@@ -8,6 +8,9 @@ import 'package:latlong2/latlong.dart';
 import '../../features/producer_routes/presentation/views/frequent_point_create_view.dart';
 
 import 'package:flutter/material.dart';
+
+import '../../features/products/data/models/phase_proposal.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../constants/app_durations.dart';
@@ -21,6 +24,7 @@ import '../../features/auth/presentation/views/reset_password_view.dart';
 import '../../features/auth/presentation/views/email_confirmed_view.dart';
 import '../../features/auth/presentation/views/welcome_view.dart';
 import '../../features/home/presentation/views/home_view.dart';
+import '../../features/assistant/presentation/assistant_view.dart';
 import '../../features/products/presentation/views/products_catalog_view.dart';
 import '../../features/products/presentation/views/product_detail_view.dart';
 import '../../features/products/presentation/views/product_create_view.dart';
@@ -101,6 +105,7 @@ class AppRouter {
 
   final AuthViewModel authViewModel;
   final String initialLocation;
+  final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
   AppRouter({required this.authViewModel, required this.initialLocation});
 
@@ -111,6 +116,7 @@ class AppRouter {
       : AppRoutes.home;
 
   late final GoRouter router = GoRouter(
+    navigatorKey: _rootNavigatorKey,
     initialLocation: initialLocation,
     debugLogDiagnostics: false,
 
@@ -274,7 +280,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.publicProducerProfile,
-        pageBuilder: (context, state) => _slideTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: PublicProducerProfileView(
@@ -283,12 +289,20 @@ class AppRouter {
         ),
       ),
       GoRoute(
+        path: AppRoutes.assistant,
+        pageBuilder: (context, state) => _fadeTransition(
+          context: context,
+          state: state,
+          child: const AssistantView(),
+        ),
+      ),
+      GoRoute(
         path: AppRoutes.profile,
         redirect: (context, state) => AppRoutes.profileData,
       ),
       GoRoute(
         path: AppRoutes.publicLocation,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: authViewModel.isAdminProducerMode
@@ -299,7 +313,7 @@ class AppRouter {
       // Los recorridos privados conservan la restricción del rol productor.
       GoRoute(
         path: AppRoutes.visitRequests,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: VisitRequestsView(
@@ -309,7 +323,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.frequentPoints,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: const FrequentPointsView(),
@@ -317,7 +331,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.newFrequentPoint,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: FrequentPointCreateView(
@@ -327,7 +341,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.journeyPlanner,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: JourneyPlannerView(
@@ -340,7 +354,7 @@ class AppRouter {
         redirect: (_, state) => state.uri.queryParameters['crear'] == '1'
             ? AppRoutes.journeyPlanner
             : null,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: ProducerRoutesView(
@@ -350,7 +364,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.profileOrders,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: const ProfileOrdersView(),
@@ -360,7 +374,7 @@ class AppRouter {
       // raíz para conservar Atrás sin apilar otra página del mismo shell.
       GoRoute(
         path: AppRoutes.profileOrderChat,
-        pageBuilder: (context, state) => _slideTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: ChatRoomView(
@@ -372,7 +386,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.profileFavorites,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: const FavoritesView(),
@@ -380,7 +394,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.profileData,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: const ProfileDataView(),
@@ -388,7 +402,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.profileNotifications,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: const ProfileNotificationsView(),
@@ -396,7 +410,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.profileSecurity,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: const ProfileSecurityView(),
@@ -404,7 +418,7 @@ class AppRouter {
       ),
       GoRoute(
         path: AppRoutes.profileSupport,
-        pageBuilder: (context, state) => _accountTransition(
+        pageBuilder: (context, state) => _fadeTransition(
           context: context,
           state: state,
           child: const ProfileSupportView(),
@@ -448,7 +462,9 @@ class AppRouter {
                 routes: [
                   GoRoute(
                     path: 'create',
-                    pageBuilder: (context, state) => _slideTransition(
+                    // Las pantallas completas comparten stack con el perfil público.
+                    parentNavigatorKey: _rootNavigatorKey,
+                    pageBuilder: (context, state) => _fadeTransition(
                       context: context,
                       state: state,
                       child: authViewModel.isAdminProducerMode
@@ -460,10 +476,12 @@ class AppRouter {
                   ),
                   GoRoute(
                     path: ':id',
+                    parentNavigatorKey: _rootNavigatorKey,
                     routes: [
                       GoRoute(
                         path: 'edit',
-                        pageBuilder: (context, state) => _slideTransition(
+                        parentNavigatorKey: _rootNavigatorKey,
+                        pageBuilder: (context, state) => _fadeTransition(
                           context: context,
                           state: state,
                           child: authViewModel.isAdminProducerMode
@@ -484,11 +502,15 @@ class AppRouter {
                         ),
                       ),
                     ],
-                    pageBuilder: (context, state) => _slideTransition(
+                    pageBuilder: (context, state) => _fadeTransition(
                       context: context,
                       state: state,
                       child: ProductDetailView(
                         productId: state.pathParameters['id']!,
+                        proposalId: state.uri.queryParameters['propuesta'],
+                        phaseTarget: state.extra is PhaseTarget
+                            ? state.extra as PhaseTarget
+                            : null,
                       ),
                     ),
                   ),
@@ -515,7 +537,7 @@ class AppRouter {
                 routes: [
                   GoRoute(
                     path: 'requests',
-                    pageBuilder: (context, state) => _slideTransition(
+                    pageBuilder: (context, state) => _fadeTransition(
                       context: context,
                       state: state,
                       child: ChatListView(
@@ -527,10 +549,12 @@ class AppRouter {
                   ),
                   GoRoute(
                     path: ':roomId',
-                    pageBuilder: (context, state) => _slideTransition(
+                    parentNavigatorKey: _rootNavigatorKey,
+                    pageBuilder: (context, state) => _fadeTransition(
                       context: context,
                       state: state,
                       child: ChatRoomView(
+                        standalone: true,
                         roomId: state.pathParameters['roomId']!,
                         requestId: state.uri.queryParameters['solicitud'],
                         readOnly: authViewModel.isAdminProducerMode,
@@ -579,57 +603,17 @@ class AppRouter {
     required GoRouterState state,
     required Widget child,
   }) {
-    return CustomTransitionPage(
-      key: state.pageKey,
-      child: child,
-      transitionDuration: AppDurations.resolve(context, Duration.zero),
-      reverseTransitionDuration: AppDurations.resolve(context, Duration.zero),
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        if (MediaQuery.disableAnimationsOf(context)) return child;
-        return FadeTransition(opacity: animation, child: child);
-      },
-    );
-  }
-
-  static CustomTransitionPage _accountTransition({
-    required BuildContext context,
-    required GoRouterState state,
-    required Widget child,
-  }) {
     final duration = AppDurations.resolve(
       context,
-      AppDurations.accountTransition,
+      AppDurations.routeTransition,
     );
     return CustomTransitionPage(
       key: state.pageKey,
       child: child,
       transitionDuration: duration,
       reverseTransitionDuration: duration,
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        return agroPageTransition(context, animation, child);
-      },
-    );
-  }
-
-  static CustomTransitionPage _slideTransition({
-    required BuildContext context,
-    required GoRouterState state,
-    required Widget child,
-  }) {
-    return CustomTransitionPage(
-      key: state.pageKey,
-      child: child,
-      transitionDuration: AppDurations.resolve(
-        context,
-        AppDurations.routeTransition,
-      ),
-      reverseTransitionDuration: AppDurations.resolve(
-        context,
-        AppDurations.routeTransition,
-      ),
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        return agroPageTransition(context, animation, child);
-      },
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          agroPageTransition(context, animation, child),
     );
   }
 }

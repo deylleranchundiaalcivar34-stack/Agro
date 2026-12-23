@@ -29,6 +29,14 @@ class MainActivity : FlutterFragmentActivity() {
         if (noticeReady) takeNotice(intent)?.let { noticeChannel?.invokeMethod("tap", it) }
     }
     private var pendingSave: PendingSave? = null
+    private var pendingMicrophone: MethodChannel.Result? = null
+    private val microphonePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        getSharedPreferences("agro_permission_requests", MODE_PRIVATE).edit()
+            .putBoolean(android.Manifest.permission.RECORD_AUDIO, true).apply()
+        val pending = pendingMicrophone
+        pendingMicrophone = null
+        pending?.success(permissionState(android.Manifest.permission.RECORD_AUDIO))
+    }
 
     private val createReport = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -88,7 +96,21 @@ class MainActivity : FlutterFragmentActivity() {
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agro/device_permissions")
             .setMethodCallHandler { call, result ->
-                if (call.method != "read") {
+                if (call.method == "requestMicrophone") {
+                    val state = permissionState(android.Manifest.permission.RECORD_AUDIO)
+                    if (pendingMicrophone != null) {
+                        result.error("permission_in_progress", null, null)
+                    } else if (state != "pending" && state != "denied") {
+                        result.success(state)
+                    } else {
+                        pendingMicrophone = result
+                        try { microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO) }
+                        catch (_: RuntimeException) {
+                            pendingMicrophone = null
+                            result.error("permission_unavailable", null, null)
+                        }
+                    }
+                } else if (call.method != "read") {
                     result.notImplemented()
                 } else {
                     result.success(mapOf(
@@ -98,6 +120,7 @@ class MainActivity : FlutterFragmentActivity() {
                             else if (getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) "granted" else "denied",
                         "camera" to permissionState(android.Manifest.permission.CAMERA),
                         "photos" to "notRequired",
+                        "microphone" to permissionState(android.Manifest.permission.RECORD_AUDIO),
                     ))
                 }
             }

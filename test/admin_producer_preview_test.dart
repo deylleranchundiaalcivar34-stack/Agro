@@ -1,3 +1,4 @@
+import 'package:proyecto_agro/features/products/data/models/product_phase.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -114,6 +115,7 @@ class _Products extends ProductsRepository {
     int offset = 0,
     String query = '',
     String? category,
+    ProductPhase? phase,
     String? excludedProducer,
     List<String>? productIds,
   }) async => [];

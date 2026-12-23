@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:proyecto_agro/core/constants/app_routes.dart';
+import 'package:proyecto_agro/core/router/navigation.dart';
 import 'package:proyecto_agro/features/assistant/data/assistant_reply.dart';
 import 'package:proyecto_agro/features/assistant/data/assistant_service.dart';
 import 'package:proyecto_agro/features/assistant/presentation/assistant_view.dart';
@@ -41,13 +43,54 @@ Map<String, dynamic> response({bool own = false, List<Object?>? rows}) => {
 
 void main() {
   test('accesos a apartados usan lista cerrada y restringen recorridos y ventas al productor', () async {
-    final reply = AssistantReply.fromMap({'answer': 'Resumen', 'navigation': {'sections': ['orders', 'visits', 'journeys', 'inventory', '/admin']}}, owner: owner, role: 'buyer');
+    final reply = AssistantReply.fromMap(
+      {
+        'answer': 'Resumen',
+        'navigation': {
+          'sections': ['orders', 'visits', 'journeys', 'inventory', '/admin'],
+        },
+      },
+      owner: owner,
+      role: 'buyer',
+    );
     expect(reply.sections, ['orders', 'visits']);
-    final service = AssistantService(account: () => owner, navigationRead: (_, _) async => throw StateError('No debe consultar datos para un apartado'));
-    expect(await service.destination(const AssistantTarget.section('orders'), owner: owner, role: 'buyer'), '/profile/orders');
-    await expectLater(service.destination(const AssistantTarget.section('journeys'), owner: owner, role: 'buyer'), throwsStateError);
-    await expectLater(service.destination(const AssistantTarget.section('/admin'), owner: owner, role: 'producer'), throwsStateError);
-    expect(await service.destination(const AssistantTarget.section('journeys'), owner: owner, role: 'producer'), '/profile/recorridos');
+    final service = AssistantService(
+      account: () => owner,
+      navigationRead: (_, _) async =>
+          throw StateError('No debe consultar datos para un apartado'),
+    );
+    expect(
+      await service.destination(
+        const AssistantTarget.section('orders'),
+        owner: owner,
+        role: 'buyer',
+      ),
+      '/profile/orders',
+    );
+    await expectLater(
+      service.destination(
+        const AssistantTarget.section('journeys'),
+        owner: owner,
+        role: 'buyer',
+      ),
+      throwsStateError,
+    );
+    await expectLater(
+      service.destination(
+        const AssistantTarget.section('/admin'),
+        owner: owner,
+        role: 'producer',
+      ),
+      throwsStateError,
+    );
+    expect(
+      await service.destination(
+        const AssistantTarget.section('journeys'),
+        owner: owner,
+        role: 'producer',
+      ),
+      '/profile/recorridos',
+    );
   });
   test('parsea datos reales y descarta URLs, IDs inválidos y registros privados ajenos', () {
     final reply = AssistantReply.fromMap(
@@ -227,6 +270,13 @@ void main() {
               'id': producerId,
               'name': 'Nombre público de producto bastante largo y legible',
             },
+            {
+              ...card(),
+              'id': owner,
+              'producerId': productId,
+              'producer': null,
+              'name': 'Producto sin perfil público',
+            },
           ],
         ),
         owner: owner,
@@ -250,6 +300,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Aguacate local'), findsOneWidget);
+      expect(find.text('Finca pública'), findsOneWidget);
+      expect(find.text('Ver productor'), findsOneWidget);
+      expect(find.text('Ver producto'), findsNWidgets(3));
+      expect(find.text('Producto sin perfil público'), findsOneWidget);
       expect(find.textContaining('Aprox. 1,1 km'), findsWidgets);
       expect(find.textContaining(productId), findsNothing);
       expect(find.textContaining('https://'), findsNothing);
@@ -282,8 +336,24 @@ void main() {
       );
       final router = GoRouter(
         routes: [
+          ShellRoute(
+            builder: (_, _, child) => Scaffold(
+              appBar: AppBar(title: const Text('Inicio AGRO+')),
+              bottomNavigationBar: const Text('Navegación principal'),
+              body: child,
+            ),
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (context, _) => TextButton(
+                  onPressed: () => context.pushOnce(AppRoutes.assistant),
+                  child: const Text('Abrir asistente'),
+                ),
+              ),
+            ],
+          ),
           GoRoute(
-            path: '/',
+            path: AppRoutes.assistant,
             builder: (_, _) => AssistantConversation(
               owner: owner,
               role: 'buyer',
@@ -309,6 +379,12 @@ void main() {
       );
       addTearDown(router.dispose);
       await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.tap(find.text('Abrir asistente'));
+      await tester.tap(find.text('Abrir asistente'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AssistantConversation), findsOneWidget);
+      expect(find.text('Inicio AGRO+'), findsNothing);
+      expect(find.text('Navegación principal'), findsNothing);
       await tester.enterText(find.byType(TextField), 'Busco aguacate');
       await tester.tap(find.byTooltip('Enviar consulta'));
       await tester.pumpAndSettle();
@@ -342,6 +418,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Resultados $productId'), findsOneWidget);
       expect(reads, 3);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(AssistantConversation), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Abrir asistente'), findsOneWidget);
+      expect(find.byType(AssistantConversation), findsNothing);
     },
   );
 }

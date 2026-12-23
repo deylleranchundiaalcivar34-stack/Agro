@@ -79,8 +79,8 @@ class ProductInventoryView extends StatefulWidget {
     }
     final vm = context.read<ProductsViewModel>();
     final inventory = vm.inventoryFor(product);
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      AgroPageRoute(
         builder: (_) => ProductInventoryView(
           productName: product.name,
           phaseName: product.phaseName,

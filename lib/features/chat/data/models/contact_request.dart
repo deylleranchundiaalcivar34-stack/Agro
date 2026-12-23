@@ -1,3 +1,5 @@
+import 'consultation_context.dart';
+
 /// Representa una solicitud de contacto y su estado.
 class ContactRequest {
   const ContactRequest({
@@ -17,6 +19,9 @@ class ContactRequest {
     this.respondedAt,
     this.photoUrl,
     this.isUnified = false,
+    this.contextType = ConsultationContextType.commercial,
+    this.rawContext,
+    this.organicCycle,
   });
 
   final String id;
@@ -35,10 +40,19 @@ class ContactRequest {
   final DateTime? respondedAt;
   final String? photoUrl;
   final bool isUnified;
+  final ConsultationContextType contextType;
+  final String? rawContext;
+  final int? organicCycle;
 
   bool get isPending => status == 'pendiente';
   bool get isAccepted => status == 'aceptada';
   bool get isRejected => status == 'rechazada';
+  bool get isCommercial => contextType == ConsultationContextType.commercial;
+  bool get isOrganic => contextType == ConsultationContextType.organic;
+  bool get isUnknownContext => contextType == ConsultationContextType.unknown;
+
+  /// Solo un contexto comercial explícito o histórico (columna aún ausente) habilita comercio.
+  bool get allowsCommercialOperations => isCommercial;
   bool canRespond(String userId) =>
       isPending &&
       (isUnified || recipientId != null
@@ -49,6 +63,7 @@ class ContactRequest {
     final product = map['producto'] as Map<String, dynamic>? ?? const {};
     final buyer = map['comprador'] as Map<String, dynamic>? ?? const {};
     final name = (buyer['nombre_publico'] as String? ?? '').trim();
+    final rawContext = map['contexto']?.toString().trim();
 
     return ContactRequest(
       id: map['id_solicitud'] as String? ?? '',
@@ -73,7 +88,27 @@ class ContactRequest {
       respondedAt: DateTime.tryParse(map['responded_at'] as String? ?? ''),
       photoUrl: map['foto_url'] as String?,
       isUnified: map['id_conversacion'] != null,
+      contextType: ConsultationContextType.fromCardValue(map['contexto']),
+      rawContext: rawContext == null || rawContext.isEmpty ? null : rawContext,
+      organicCycle: (map['ciclo_organico'] as num?)?.toInt(),
     );
+  }
+
+  static String buildOrganicInitialMessage({
+    required String productName,
+    required double quantity,
+    String? unit,
+  }) {
+    final formattedQuantity = quantity == quantity.roundToDouble()
+        ? quantity.toStringAsFixed(0)
+        : quantity.toString();
+    final quantityWithUnit = [
+      formattedQuantity,
+      unit?.trim(),
+    ].whereType<String>().where((part) => part.isNotEmpty).join(' ');
+
+    return 'Hola, me interesa aprovechar $quantityWithUnit de $productName. '
+        '¿Podrías indicarme disponibilidad y cómo coordinar el retiro?';
   }
 
   static String buildInitialMessage({

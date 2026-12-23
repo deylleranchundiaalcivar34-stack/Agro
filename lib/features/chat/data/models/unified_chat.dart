@@ -29,6 +29,9 @@ class UnifiedChat {
     required this.canWrite,
     this.unread = 0,
     this.pending = 0,
+    this.hasCommercialRequests = false,
+    this.hasOrganicRequests = false,
+    this.hasUnknownContextRequests = false,
   });
 
   final String firstUser;
@@ -37,6 +40,14 @@ class UnifiedChat {
   final bool canWrite;
   final int unread;
   final int pending;
+  final bool hasCommercialRequests;
+  final bool hasOrganicRequests;
+  final bool hasUnknownContextRequests;
+
+  bool get hasMixedContexts => hasCommercialRequests && hasOrganicRequests;
+  bool get isOrganicOnly =>
+      hasOrganicRequests && !hasCommercialRequests && !hasUnknownContextRequests;
+  bool get allowsCommercialOperations => hasCommercialRequests;
 
   String participantFor(String user) => switch (user) {
     _ when user == firstUser => secondUser,

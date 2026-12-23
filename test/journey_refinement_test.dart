@@ -2,6 +2,9 @@ import 'map_panel_test_helpers.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:proyecto_agro/core/constants/app_routes.dart';
+import 'package:proyecto_agro/features/producer_routes/presentation/views/visit_requests_view.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:proyecto_agro/features/producer_routes/data/models/journey_calculation.dart';
@@ -15,6 +18,7 @@ import 'package:proyecto_agro/features/producer_routes/presentation/views/journe
 import 'package:proyecto_agro/features/map/presentation/widgets/agro_map_panel.dart';
 
 import 'journey_execution_test.dart' show fixture, startTime;
+import 'visit_requests_test.dart' show Repo;
 
 ProducerJourney plan(String name, {bool calculated = true}) {
   final original = JourneyExecution.fromMap(fixture()).plan;
@@ -119,6 +123,56 @@ Future<void> section(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets(
+    'productor → recorridos → solicitudes → regresar conserva estado',
+    (tester) async {
+      final repo = Repo();
+      addTearDown(repo.events.close);
+      final router = GoRouter(
+        initialLocation: AppRoutes.producerRoutes,
+        routes: [
+          GoRoute(
+            path: AppRoutes.producerRoutes,
+            builder: (_, _) => ProducerRoutesView(
+              repository: _Plans(),
+              scheduleRepository: _Schedules(),
+              showTiles: false,
+            ),
+          ),
+          GoRoute(
+            path: AppRoutes.visitRequests,
+            builder: (_, _) =>
+                VisitRequestsView(repository: repo, showTiles: false),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpAndSettle();
+      final previous = tester.state(find.byType(ProducerRoutesView));
+      await tester.ensureVisible(find.text('Solicitudes de visita'));
+      final offset = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .pixels;
+      await tester.tap(find.text('Solicitudes de visita'));
+      await tester.pumpAndSettle();
+      expect(find.byType(VisitRequestsView), findsOneWidget);
+      expect(find.byType(AppBar), findsOneWidget);
+      expect(find.text('Aceptar'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(ProducerRoutesView)), same(previous));
+      expect(
+        tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .pixels,
+        closeTo(offset, 1),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets(
     'consulta del recorrido usa paradas y cálculo guardados sin consultas ni edición',
     (tester) async {

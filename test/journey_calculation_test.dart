@@ -58,6 +58,56 @@ class _SavedPlans extends ProducerJourneysRepository {
 }
 
 void main() {
+  test(
+    'dos visitas en el mismo lugar conservan duración y tramo cero al guardar',
+    () {
+      final visits = [
+        stops[0],
+        stops[1],
+        JourneyStop(
+          name: 'Visita aceptada',
+          point: stops[1].point,
+          visitMinutes: 15,
+          visitRequestId: 'solicitud',
+        ),
+      ];
+      final route = JourneyCalculation.fromMap({
+        ...payload,
+        'points': [
+          for (final visit in visits.take(2))
+            {
+              'latitude': visit.point.latitude,
+              'longitude': visit.point.longitude,
+            },
+        ],
+        'segments': [
+          {'distanceMeters': 10000, 'durationSeconds': 3000},
+          {'distanceMeters': 0, 'durationSeconds': 0},
+        ],
+      }, visits.map((s) => s.point).toList());
+      final vm = JourneyPlannerViewModel(
+        draft: JourneyDraft(
+          title: 'Visitas',
+          stops: visits,
+          calculation: route,
+          departure: DateTime.utc(2030, 1, 1, 12),
+        ),
+      );
+      expect(vm.stops.length, 3);
+      expect(vm.stops.last.visitRequestId, 'solicitud');
+      expect(vm.totalSeconds, 3000 + (10 + 15) * 60);
+      expect(
+        vm.arrivalAt(2),
+        vm.arrivalAt(1)!.add(const Duration(minutes: 10)),
+      );
+      final restored = JourneyCalculation.fromGeometry(
+        route.toGeometry(),
+        visits.map((s) => s.point).toList(),
+      );
+      expect(restored!.legs.last.durationSeconds, 0);
+      vm.dispose();
+    },
+  );
   test('editar nombre y visita conserva carretera y actualiza horarios', () {
     final route = calculation();
     final departure = DateTime.utc(2027, 1, 1, 12);
