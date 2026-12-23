@@ -41,6 +41,16 @@ void main() {
       expect(find.text('Cargando productores…'), findsOneWidget);
       expect(find.byType(AgroBrandMark), findsOneWidget);
       expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        isNull,
+        reason:
+            'Una carga indeterminada no debe anunciar un porcentaje inventado',
+      );
+      expect(
         find.descendant(
           of: find.byType(AgroLoading),
           matching: find.byType(AgroLift),

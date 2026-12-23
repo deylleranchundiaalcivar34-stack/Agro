@@ -210,7 +210,6 @@ Future<void> _saveConsent(
       backgroundColor: AppColors.error,
       content: Text(
         'No se pudo guardar tu preferencia. Intenta de nuevo.',
-        style: TextStyle(color: AppColors.surface),
       ),
     ),
   );

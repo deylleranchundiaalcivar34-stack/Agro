@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:proyecto_agro/core/widgets/agro_feedback.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:proyecto_agro/core/analytics/usage_analytics.dart';
@@ -132,6 +133,13 @@ void main() {
     expect(collectionStates, [false]);
     expect(find.text('Continuar sin compartir'), findsOneWidget);
     expect(find.text(_saveError), findsOneWidget);
+    final errorText = tester.widget<RichText>(
+      find.descendant(
+        of: find.text(_saveError),
+        matching: find.byType(RichText),
+      ),
+    );
+    expect(errorText.text.style?.color, AgroFeedbackKind.error.foreground);
   });
 
   testWidgets('informa si falla el guardado del rechazo con el aviso cerrado', (

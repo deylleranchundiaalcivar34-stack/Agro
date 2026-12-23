@@ -61,15 +61,14 @@ class AgroBrandProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    child: LinearProgressIndicator(
-      value:
-          MediaQuery.disableAnimationsOf(context) ||
-              !TickerMode.valuesOf(context).enabled
-          ? .5
-          : null,
-      color: AppColors.primary,
-      backgroundColor: AppColors.primarySurface,
-      borderRadius: BorderRadius.circular(8),
+    child: TickerMode(
+      enabled: !MediaQuery.disableAnimationsOf(context),
+      child: LinearProgressIndicator(
+        semanticsLabel: 'Cargando',
+        color: AppColors.primary,
+        backgroundColor: AppColors.primarySurface,
+        borderRadius: BorderRadius.circular(8),
+      ),
     ),
   );
 }
