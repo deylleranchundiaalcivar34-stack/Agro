@@ -1,6 +1,6 @@
+import 'agro_map_tiles.dart';
 import 'package:flutter/material.dart';
 
-import 'osm_tile_provider.dart';
 import 'map_attribution.dart';
 
 import 'package:flutter_map/flutter_map.dart';
@@ -54,13 +54,7 @@ class MapPointPicker extends StatelessWidget {
               ),
               children: [
                 if (showTiles)
-                  TileLayer(
-                    tileProvider: OsmTileProvider(),
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.agroplus.app',
-                    tileDisplay: const TileDisplay.instantaneous(),
-                  ),
+                  const AgroMapTiles(),
                 if (selectedPoint case final point?)
                   MarkerLayer(
                     markers: [

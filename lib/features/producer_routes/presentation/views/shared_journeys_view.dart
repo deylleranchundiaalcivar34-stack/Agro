@@ -1,3 +1,4 @@
+import '../../../map/presentation/widgets/agro_map_tiles.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../widgets/journey_calculation_summary.dart';
@@ -5,7 +6,6 @@ import '../../../map/presentation/widgets/agro_map_panel.dart';
 import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
 import '../../../../core/widgets/agro_ui.dart';
-import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
 import '../widgets/journey_design.dart';
 import '../widgets/journey_feedback.dart';
@@ -209,12 +209,7 @@ class _SharedJourneysViewState extends State<SharedJourneysView>
             ),
             children: [
               if (widget.showTiles)
-                TileLayer(
-                  tileProvider: OsmTileProvider(),
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.agro.app.proyecto_agro',
-                  tileDisplay: const TileDisplay.instantaneous(),
-                ),
+                const AgroMapTiles(),
               JourneyStopsLayer(
                 onSelect: (point) => _focus(point, bounds.maxHeight),
                 points: r.points.map((p) => p.point).toList(),

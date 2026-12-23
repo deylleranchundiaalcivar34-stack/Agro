@@ -1,3 +1,4 @@
+import '../widgets/agro_map_tiles.dart';
 import '../../../../core/widgets/agro_feedback.dart';
 import '../../../producer_routes/presentation/widgets/journey_design.dart';
 import '../../../../core/router/navigation.dart';
@@ -1489,15 +1490,9 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
       ),
       children: [
         if (widget.showTiles)
-          TileLayer(
-            key: ValueKey(_tileAttempt),
-            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'com.agro.app.proyecto_agro',
-            tileProvider: _tileProvider,
-            tileDisplay: const TileDisplay.instantaneous(),
-            tileBuilder: _observeTile,
-            errorTileCallback: (_, _, _) => _scheduleTileCheck(),
-            evictErrorTileStrategy: EvictErrorTileStrategy.dispose,
+          AgroMapTiles(
+            key: ValueKey(_tileAttempt), tileProvider: _tileProvider,
+            tileBuilder: _observeTile, onTileError: _scheduleTileCheck, showStatus: false,
           ),
         if (_position != null && route == null)
           CircleLayer(

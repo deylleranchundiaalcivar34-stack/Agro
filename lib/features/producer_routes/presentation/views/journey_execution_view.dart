@@ -1,9 +1,9 @@
+import '../../../map/presentation/widgets/agro_map_tiles.dart';
 import '../widgets/journey_inline_weather.dart';
 import '../../../../core/widgets/agro_brand_loading.dart';
 import '../widgets/journey_stops_layer.dart';
 import '../../../../core/router/navigation.dart';
 import '../../../../core/widgets/agro_ui.dart';
-import '../../../map/presentation/widgets/osm_tile_provider.dart';
 import '../widgets/journey_feedback.dart';
 import '../widgets/journey_design.dart';
 
@@ -678,13 +678,7 @@ class _JourneyExecutionViewState extends State<JourneyExecutionView>
                         ),
                         children: [
                           if (widget.showTiles)
-                            TileLayer(
-                              tileProvider: OsmTileProvider(),
-                              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                              userAgentPackageName:
-                                  'com.agro.app.proyecto_agro',
-                              tileDisplay: const TileDisplay.instantaneous(),
-                            ),
+                            const AgroMapTiles(),
                           if (e.plan.calculation case final calculation?)
                             PolylineLayer(
                               polylines: [
