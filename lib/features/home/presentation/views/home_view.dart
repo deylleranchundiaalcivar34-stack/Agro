@@ -1,3 +1,4 @@
+import '../../../products/presentation/widgets/product_search_field.dart';
 import '../../../../core/constants/agro_icons.dart';
 import '../widgets/home_role_shortcuts.dart';
 import '../../../../core/router/navigation.dart';
@@ -366,18 +367,14 @@ class _HomeViewContentState extends State<_HomeViewContent> {
   }
 
   Widget _buildSearchField() {
-    return TextField(
+    final auth = context.watch<AuthViewModel>();
+    return ProductSearchField(
       controller: _searchController,
-      textInputAction: TextInputAction.search,
+      account: auth.selectedRole == UserRole.admin || auth.isAdminProducerMode
+          ? null
+          : auth.currentUser?.id,
+      hint: 'Buscar productos o categorías',
       onSubmitted: (value) => _openCatalog(query: value),
-      decoration: AgroUi.search(
-        'Buscar productos o categorías',
-        action: IconButton(
-          tooltip: 'Buscar en el catálogo',
-          onPressed: () => _openCatalog(query: _searchController.text),
-          icon: const Icon(Icons.arrow_forward_rounded),
-        ),
-      ),
     );
   }
 

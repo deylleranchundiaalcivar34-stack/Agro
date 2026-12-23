@@ -7,6 +7,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../widgets/product_scaffold.dart';
+import '../widgets/catalogue_filter_sheet.dart';
+import '../widgets/product_search_field.dart';
+import '../../data/repositories/product_search_history.dart';
+import '../../../../core/constants/app_durations.dart';
 
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -192,14 +196,77 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     );
   }
 
-  void _setCategory(String? category) {
-    setState(() => _category = category);
+  void _applyFilters(CatalogueFilters filters) {
+    if (_category == filters.category &&
+        _phase == filters.phase &&
+        _visibility == filters.visibility) {
+      return;
+    }
+    setState(() {
+      _category = filters.category;
+      _phase = filters.phase;
+      _visibility = filters.visibility;
+    });
     _queryTimer?.cancel();
     unawaited(_loadPage());
   }
 
-  void _setPhase(ProductPhase? phase) {
-    setState(() => _phase = phase);
+  Future<void> _openFilters(
+    ProductsViewModel vm, {
+    bool categoriesOnly = false,
+  }) async {
+    FocusScope.of(context).unfocus();
+    final auth = context.read<AuthViewModel>();
+    final account = auth.currentUser?.id;
+    final role = auth.selectedRole;
+    final filters = await showModalBottomSheet<CatalogueFilters>(
+      context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      sheetAnimationStyle: AnimationStyle(
+        duration: AppDurations.resolve(context, AppDurations.routeTransition),
+        reverseDuration: AppDurations.resolve(
+          context,
+          AppDurations.routeTransition,
+        ),
+      ),
+      builder: (_) => CatalogueFilterSheet(
+        initial: (category: _category, phase: _phase, visibility: _visibility),
+        categories: vm.categories.map((category) => category.name).toList(),
+        categoriesOnly: categoriesOnly,
+        mine: _mine && auth.showsProducerNavigation,
+        visible: vm.myPublicationsVisible,
+        hidden: vm.myPublicationsHidden,
+        categoryError: vm.categoryError,
+      ),
+    );
+    if (!mounted ||
+        filters == null ||
+        auth.currentUser?.id != account ||
+        auth.selectedRole != role) {
+      return;
+    }
+    _applyFilters(filters);
+  }
+
+  void _resetFilters() {
+    _searchController.clear();
+    _queryTimer?.cancel();
+    _analyticsSearchTimer?.cancel();
+    setState(() {
+      _query = '';
+      _category = null;
+      _phase = null;
+      _visibility = null;
+      _searchCounted = false;
+    });
+    unawaited(_loadPage());
+  }
+
+  void _submitQuery(String value) {
     _queryTimer?.cancel();
     unawaited(_loadPage());
   }
@@ -208,6 +275,7 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
   late bool _mine;
   bool? _visibility;
   String? _observedOwner;
+  bool _ownerBound = false;
   final _cardHeights = <AgriculturalProduct, double>{};
   Object? _cardLayout;
   List<AgriculturalProduct>? _measuredProducts;
@@ -388,7 +456,21 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
     final ownerId = context.select<AuthViewModel, String?>(
       (auth) => auth.currentUser?.id,
     );
-    if (_observedOwner != ownerId) {
+    if (!_ownerBound || _observedOwner != ownerId) {
+      if (_ownerBound) {
+        _queryTimer?.cancel();
+        _analyticsSearchTimer?.cancel();
+        _query = '';
+        _searchController.clear();
+        _category = null;
+        _visibility = null;
+        _resultIds = null;
+        _paging?.removeListener(_pageChanged);
+        _paging?.dispose();
+        _paging = null;
+        _searchCounted = false;
+      }
+      _ownerBound = true;
       _observedOwner = ownerId;
       _phase = null;
       // Recargar la lista privada al cambiar de cuenta, sin mostrar datos de la sesion anterior.
@@ -406,6 +488,11 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
       });
     }
     final mine = producer && _mine;
+    final activeFilterCount = [
+      _phase,
+      _category,
+      if (mine) _visibility,
+    ].where((value) => value != null).length;
     final currentRole = context.select<AuthViewModel, UserRole>(
       (auth) => auth.selectedRole,
     );
@@ -557,7 +644,9 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                           p.isPublished == _visibility,
                     )
                     .where((p) => !mine || _matches(p))
-                    .where((p) => _phase == null || _phase!.matches(p.phaseName))
+                    .where(
+                      (p) => _phase == null || _phase!.matches(p.phaseName),
+                    )
                     .toList();
           return RefreshIndicator(
             onRefresh: () => _refresh(vm),
@@ -662,85 +751,102 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                         ),
                       ),
                     ),
-                  if (loading)
-                    SliverFillRemaining(
-                      child: AgroModuleLoading(
-                        mine
-                            ? 'Cargando tus publicaciones…'
-                            : showOrganicCatalog
-                            ? 'Cargando ofertas orgánicas…'
-                            : 'Cargando productos…',
-                        title: heading,
-                      ),
-                    )
-                  else ...[
+                  ...[
                     SliverToBoxAdapter(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (readOnly && mine)
                             const Text(adminCommercialWriteNotice),
-                          TextField(
+                          ProductSearchField(
                             controller: _searchController,
+                            account:
+                                widget.preview ||
+                                    readOnly ||
+                                    currentRole == UserRole.admin
+                                ? null
+                                : ownerId,
+                            scope: mine
+                                ? ProductSearchScope.publications
+                                : showOrganicCatalog
+                                ? ProductSearchScope.organic
+                                : ProductSearchScope.catalogue,
                             onChanged: _changeQuery,
-                            textInputAction: TextInputAction.search,
-                            decoration: AgroUi.search(
-                              showOrganicCatalog
-                                  ? 'Filtrar ofertas cargadas por nombre o zona'
-                                  : 'Buscar por producto o categoría',
-                            ),
+                            onSubmitted: _submitQuery,
+                            hint: showOrganicCatalog
+                                ? 'Filtrar ofertas cargadas por nombre o zona'
+                                : 'Buscar por producto o categoría',
                           ),
                           if (!showOrganicCatalog) ...[
-                            const SizedBox(height: 8),
-                            SingleChildScrollView(
-                              key: const Key('catalogue-phases'),
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  AgroChoiceChip(
-                                    label: 'Todas las fases',
-                                    selected: _phase == null,
-                                    onTap: () => _setPhase(null),
+                            const SizedBox(height: AgroUi.spaceSm),
+                            Wrap(
+                              spacing: AgroUi.spaceSm,
+                              runSpacing: AgroUi.spaceXs,
+                              children: [
+                                OutlinedButton.icon(
+                                  key: const Key('catalogue-categories'),
+                                  onPressed: () =>
+                                      _openFilters(vm, categoriesOnly: true),
+                                  icon: const Icon(
+                                    Icons.category_outlined,
+                                    size: AgroUi.iconSmall,
                                   ),
-                                  for (final phase in ProductPhase.values)
-                                    if (mine || phase != ProductPhase.organic) ...[
-                                      const SizedBox(width: 8),
-                                      AgroChoiceChip(
-                                        label: phase.label,
-                                        selected: _phase == phase,
-                                        onTap: () => _setPhase(phase),
+                                  label: const Text('Categorías'),
+                                ),
+                                OutlinedButton.icon(
+                                  key: const Key('catalogue-filters'),
+                                  onPressed: () => _openFilters(vm),
+                                  icon: const Icon(
+                                    Icons.tune_rounded,
+                                    size: AgroUi.iconSmall,
+                                  ),
+                                  label: Text(
+                                    'Filtros${activeFilterCount > 0 ? ' · $activeFilterCount' : ''}',
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_category != null ||
+                                _phase != null ||
+                                (mine && _visibility != null))
+                              Wrap(
+                                spacing: AgroUi.spaceSm,
+                                runSpacing: AgroUi.spaceXs,
+                                children: [
+                                  if (_category != null)
+                                    InputChip(
+                                      label: Text(_category!),
+                                      tooltip: 'Quitar categoría',
+                                      onDeleted: () => _applyFilters((
+                                        category: null,
+                                        phase: _phase,
+                                        visibility: _visibility,
+                                      )),
+                                    ),
+                                  if (_phase != null)
+                                    InputChip(
+                                      label: Text(_phase!.label),
+                                      tooltip: 'Quitar fase',
+                                      onDeleted: () => _applyFilters((
+                                        category: _category,
+                                        phase: null,
+                                        visibility: _visibility,
+                                      )),
+                                    ),
+                                  if (mine && _visibility != null)
+                                    InputChip(
+                                      label: Text(
+                                        _visibility! ? 'Visibles' : 'Ocultos',
                                       ),
-                                    ],
+                                      tooltip: 'Quitar visibilidad',
+                                      onDeleted: () => _applyFilters((
+                                        category: _category,
+                                        phase: _phase,
+                                        visibility: null,
+                                      )),
+                                    ),
                                 ],
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            ScrollConfiguration(
-                              behavior: ScrollConfiguration.of(context)
-                                  .copyWith(scrollbars: false),
-                              child: SingleChildScrollView(
-                                key: const Key('catalogue-categories'),
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  children: [
-                                    AgroChoiceChip(
-                                      label: 'Todas',
-                                      selected: _category == null,
-                                      onTap: () => _setCategory(null),
-                                    ),
-                                    for (final category in vm.categories) ...[
-                                      const SizedBox(width: 8),
-                                      AgroChoiceChip(
-                                        label: category.name,
-                                        selected: _category == category.name,
-                                        onTap: () =>
-                                            _setCategory(category.name),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ),
                           ],
                           if (showOrganicCatalog &&
                               _query.trim().isNotEmpty &&
@@ -786,58 +892,20 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                   'Reintentar consulta de propuestas',
                                 ),
                               ),
-                            const SizedBox(height: 8),
-                            // Los contadores también son filtros y conservan el desplazamiento horizontal.
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Wrap(
-                                spacing: 8,
-                                children: [
-                                  AgroChoiceChip(
-                                    key: const ValueKey('visibility-Todos'),
-                                    label: 'Todos ${vm.myPublicationsTotal}',
-                                    selected: _visibility == null,
-                                    onTap: () =>
-                                        setState(() => _visibility = null),
-                                  ),
-                                  AgroChoiceChip(
-                                    key: const ValueKey('visibility-Visibles'),
-                                    label:
-                                        'Visibles ${vm.myPublicationsVisible}',
-                                    selected: _visibility == true,
-                                    onTap: () =>
-                                        setState(() => _visibility = true),
-                                  ),
-                                  AgroChoiceChip(
-                                    key: const ValueKey('visibility-Ocultos'),
-                                    label: 'Ocultos ${vm.myPublicationsHidden}',
-                                    selected: _visibility == false,
-                                    onTap: () =>
-                                        setState(() => _visibility = false),
-                                  ),
-                                ],
-                              ),
-                            ),
                           ],
                           const SizedBox(height: 12),
-                          Row(
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: AgroUi.spaceSm,
+                            runSpacing: AgroUi.spaceXs,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  heading,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium,
-                                ),
+                              Text(
+                                heading,
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
                               if (status == ProductsStatus.ready)
                                 Text(
-                                  (showOrganicCatalog
-                                              ? organicOffers.length
-                                              : products.length) ==
-                                          1
-                                      ? '1 lote'
-                                      : '${showOrganicCatalog ? organicOffers.length : products.length} lotes',
+                                  '${showOrganicCatalog ? organicOffers.length : products.length} ${showOrganicCatalog ? 'ofertas' : 'productos'}${!mine && (showOrganicCatalog ? _organicCatalog?.hasMore == true : _paging?.hasMore == true) ? (showOrganicCatalog ? ' cargadas' : ' cargados') : ''}',
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                             ],
@@ -846,6 +914,17 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                         ],
                       ),
                     ),
+                    if (loading)
+                      SliverFillRemaining(
+                        child: AgroModuleLoading(
+                          mine
+                              ? 'Cargando tus publicaciones…'
+                              : showOrganicCatalog
+                              ? 'Cargando ofertas orgánicas…'
+                              : 'Cargando productos…',
+                        ),
+                      )
+                    else
                     // Alternar error, catálogo vacío o tarjetas sin exponer detalles de la base.
                     if (status == ProductsStatus.error)
                       SliverToBoxAdapter(
@@ -892,6 +971,11 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                         ? null
                                         : () => _organicCatalog!.next(),
                                     child: const Text('Ver más ofertas'),
+                                  )
+                                : _query.trim().isNotEmpty
+                                ? OutlinedButton(
+                                    onPressed: _resetFilters,
+                                    child: const Text('Restablecer filtros'),
                                   )
                                 : null,
                           ),
@@ -1009,6 +1093,14 @@ class _ProductsCatalogViewState extends State<ProductsCatalogView> {
                                   label: const Text(
                                     'Crear primera publicacion',
                                   ),
+                                )
+                              : _query.isNotEmpty ||
+                                    _category != null ||
+                                    _phase != null ||
+                                    (mine && _visibility != null)
+                              ? OutlinedButton(
+                                  onPressed: _resetFilters,
+                                  child: const Text('Restablecer filtros'),
                                 )
                               : null,
                         ),

@@ -337,6 +337,31 @@ void main() {
       .map((c) => c.product.name)
       .toList();
 
+  testWidgets('búsqueda rápida mantiene campo, foco y último texto durante la carga en móvil', (tester) async {
+    final requests = await open(tester, width: 320, height: 568, page: const ProductsCatalogView());
+    final before = requests();
+    final pending = pendingCatalogue = Completer<void>();
+    await tester.enterText(find.byType(TextField), 'Mora');
+    await tester.pump(const Duration(milliseconds: 410));
+    await tester.pump();
+    expect(requests(), before + 1);
+    expect(find.text('0 productos'), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus, isTrue);
+    await tester.enterText(find.byType(TextField), 'Papa');
+    await tester.pump(const Duration(milliseconds: 410));
+    await tester.pump();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, 'Papa');
+    expect(field.focusNode!.hasFocus, isTrue);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(AgroModuleLoading), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Papa');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('el catálogo espera los productos con un aviso estático', (
     tester,
   ) async {
@@ -400,24 +425,14 @@ void main() {
     expect(find.text('Ocultar producto'), findsNothing);
     expect(find.text('Eliminar definitivamente'), findsNothing);
 
-    final categories = find.byKey(const Key('catalogue-categories'));
-    expect(find.byType(Scrollbar), findsNothing);
-    final lastCategory = find.widgetWithText(ChoiceChip, 'Cafe y cacao');
-    final viewport = tester.getRect(categories);
-    expect(tester.getCenter(lastCategory).dx, greaterThan(viewport.right));
-    for (var swipe = 0; swipe < 3; swipe++) {
-      await tester.timedDrag(
-        categories,
-        const Offset(-155, 0),
-        const Duration(milliseconds: 400),
-      );
-      await tester.pumpAndSettle();
-    }
-    expect(
-      viewport.contains(tester.getCenter(lastCategory)),
-      isTrue,
-      reason: '$viewport vs ${tester.getCenter(lastCategory)}',
-    );
+    expect(find.byType(ChoiceChip), findsNothing);
+    await tester.tap(find.byKey(const Key('catalogue-categories')));
+    await tester.pumpAndSettle();
+    final lastCategory = find.widgetWithText(ListTile, 'Cafe y cacao');
+    await tester.ensureVisible(lastCategory);
+    expect(lastCategory, findsOneWidget);
+    await tester.tap(find.byTooltip('Cancelar filtros'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(FilledButton, 'Gestionar').first);
     await tester.pumpAndSettle();
@@ -485,38 +500,46 @@ void main() {
     });
   }
 
+  Future<void> filter(
+    WidgetTester tester,
+    String label, {
+    bool category = false,
+  }) async {
+    final button = find.byKey(
+      Key(category ? 'catalogue-categories' : 'catalogue-filters'),
+    );
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    final option = find.widgetWithText(ListTile, label);
+    await tester.ensureVisible(option);
+    await tester.tap(option);
+    await tester.tap(find.text('Mostrar resultados'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets(
     'resumen completo y filtros combinados sin consultar otra vez Supabase',
     (tester) async {
       final calls = await open(tester);
       final before = calls();
-      expect(find.text('Todos 2'), findsOneWidget);
-      expect(find.text('Visibles 1'), findsOneWidget);
-      expect(find.text('Ocultos 1'), findsOneWidget);
       expect(names(tester), containsAll(['Tomates', 'Papas']));
       expect(find.text('Preventa · Visible'), findsOneWidget);
       expect(find.text('Preventa · Oculta'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('visibility-Visibles')));
-      await tester.pumpAndSettle();
+      await filter(tester, 'Visibles 1');
       expect(names(tester), ['Tomates']);
-      final hidden = find.byKey(const ValueKey('visibility-Ocultos'));
-      await tester.ensureVisible(hidden);
-      await tester.tap(hidden);
-      await tester.pumpAndSettle();
+      await filter(tester, 'Ocultos 1');
       expect(names(tester), ['Papas']);
       await tester.enterText(find.byType(TextField), 'tuberculos');
       await tester.pumpAndSettle();
-      expect(names(tester), ['Papas']);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Hortalizas'));
+      await tester.tap(find.byTooltip('Cerrar recientes'));
       await tester.pumpAndSettle();
+      expect(names(tester), ['Papas']);
+      await filter(tester, 'Hortalizas', category: true);
       expect(find.text('No encontramos resultados'), findsOneWidget);
-      expect(find.text('Todos 2'), findsOneWidget);
       expect(find.text('Crear primera publicacion'), findsNothing);
       await tester.enterText(find.byType(TextField), '');
-      final all = find.byKey(const ValueKey('visibility-Todos'));
-      await tester.ensureVisible(all);
-      await tester.tap(all);
-      await tester.pumpAndSettle();
+      await filter(tester, 'Todos 2');
       expect(names(tester), ['Tomates']);
       expect(calls(), before);
       expect(tester.takeException(), isNull);
@@ -527,7 +550,7 @@ void main() {
     tester,
   ) async {
     await open(tester, empty: true);
-    expect(find.text('Todos 0'), findsOneWidget);
+    expect(find.text('0 productos'), findsOneWidget);
     expect(find.text('Aun no tienes publicaciones'), findsOneWidget);
     expect(
       find.widgetWithText(FilledButton, 'Crear primera publicacion'),
@@ -536,51 +559,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('fase y visibilidad se combinan y se conservan al volver del detalle', (tester) async {
-    rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
-    rows[1]['fase'] = {'nombre_fase': 'Canales alternativos'};
-    final router = GoRouter(initialLocation: '/products', routes: [
-      GoRoute(path: '/products', builder: (_, _) => const ProductsCatalogView(initialMine: true)),
-      GoRoute(path: '/products/:id', builder: (_, state) => Scaffold(
-        body: Text('Detalle de ${state.pathParameters['id']}'))),
-    ]);
-    addTearDown(router.dispose);
-    await open(tester, router: router);
-    final direct = find.widgetWithText(ChoiceChip, 'Venta directa');
-    await tester.ensureVisible(direct);
-    await tester.tap(direct);
-    await tester.pumpAndSettle();
-    expect(names(tester), ['Tomates']);
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Gestionar'));
-    await tester.tap(find.widgetWithText(FilledButton, 'Gestionar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Detalle de p0'), findsOneWidget);
-    router.pop();
-    await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(direct).selected, true);
-    final alternative = find.widgetWithText(ChoiceChip, 'Canales alternativos');
-    await tester.ensureVisible(alternative);
-    await tester.tap(alternative);
-    await tester.pumpAndSettle();
-    expect(names(tester), ['Papas']);
-    final visible = find.byKey(const ValueKey('visibility-Visibles'));
-    await tester.ensureVisible(visible);
-    await tester.tap(visible);
-    await tester.pumpAndSettle();
-    expect(find.text('No encontramos resultados'), findsOneWidget);
-    expect(find.byType(ProductCard), findsNothing);
-    final hidden = find.byKey(const ValueKey('visibility-Ocultos'));
-    await tester.tap(hidden);
-    await tester.pumpAndSettle();
-    expect(names(tester), ['Papas']);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'fase y visibilidad se combinan y se conservan al volver del detalle',
+    (tester) async {
+      rows[0]['fase'] = {'nombre_fase': 'Venta directa'};
+      rows[1]['fase'] = {'nombre_fase': 'Canales alternativos'};
+      final router = GoRouter(
+        initialLocation: '/products',
+        routes: [
+          GoRoute(
+            path: '/products',
+            builder: (_, _) => const ProductsCatalogView(initialMine: true),
+          ),
+          GoRoute(
+            path: '/products/:id',
+            builder: (_, state) => Scaffold(
+              body: Text('Detalle de ${state.pathParameters['id']}'),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await open(tester, router: router);
+      await filter(tester, 'Venta directa');
+      expect(names(tester), ['Tomates']);
+      await tester.ensureVisible(
+        find.widgetWithText(FilledButton, 'Gestionar'),
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Gestionar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Detalle de p0'), findsOneWidget);
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, 'Venta directa'), findsOneWidget);
+      await filter(tester, 'Canales alternativos');
+      expect(names(tester), ['Papas']);
+      await filter(tester, 'Visibles 1');
+      expect(find.text('No encontramos resultados'), findsOneWidget);
+      expect(find.byType(ProductCard), findsNothing);
+      await filter(tester, 'Ocultos 1');
+      expect(names(tester), ['Papas']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'paneles aplican una consulta y cancelar o editar borrador no consulta',
+    (tester) async {
+      final calls = await open(tester, page: const ProductsCatalogView());
+      final before = calls();
+      await tester.tap(find.byKey(const Key('catalogue-filters')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Venta directa'));
+      expect(calls(), before);
+      await tester.tap(find.byTooltip('Cancelar filtros'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InputChip), findsNothing);
+      expect(calls(), before);
+      await filter(tester, 'Venta directa');
+      expect(calls(), before + 1);
+      expect(find.widgetWithText(InputChip, 'Venta directa'), findsOneWidget);
+      expect(find.text('No encontramos resultados'), findsOneWidget);
+      await tester.ensureVisible(find.text('Restablecer filtros'));
+      await tester.tap(find.text('Restablecer filtros'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InputChip), findsNothing);
+      expect(calls(), before + 2);
+    },
+  );
 
   testWidgets('resumen y tarjetas se adaptan a escritorio y texto ampliado', (
     tester,
   ) async {
     await open(tester, width: 1100, scale: 1.8);
-    expect(find.text('Todos 2'), findsOneWidget);
+    expect(find.text('2 productos'), findsOneWidget);
+    await filter(tester, 'Visibles 1');
     expect(tester.takeException(), isNull);
   });
 
