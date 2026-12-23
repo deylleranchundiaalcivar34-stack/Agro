@@ -1,4 +1,5 @@
 import 'map_panel_test_helpers.dart';
+import 'package:proyecto_agro/features/map/presentation/widgets/agro_map_panel.dart';
 
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -157,6 +158,45 @@ void main() {
         categoryName: 'Hortalizas',
         phaseName: 'Preventa',
       );
+
+  testWidgets('productor abre expandido, desplaza productos y se cierra al tocar fuera', (tester) async {
+    final auth = AuthViewModel(supabaseService: _NoSession(),
+      profileRepository: ProfileRepository(supabaseService: _NoSession()))..setRole(UserRole.buyer);
+    addTearDown(auth.dispose);
+    final rows = List.generate(16, (i) => AgriculturalProduct(
+      id: 'product-$i', producerId: 'p1', categoryId: 1, phaseId: 1,
+      name: 'Producto $i', availableQuantity: 2, unitPrice: 1,
+      isPublished: true, categoryName: 'Frutas', phaseName: 'Venta directa'));
+    await tester.pumpWidget(ChangeNotifierProvider.value(value: auth,
+      child: MaterialApp(home: MapView(showTiles: false,
+        locationRepository: _EmptyLocations(Future.value([zone])),
+        productsRepository: _TestProducts(rows)))));
+    await tester.pumpAndSettle();
+    final map = tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController!;
+    final center = map.camera.center, zoom = map.camera.zoom;
+    await tester.tap(find.byTooltip('Finca Norte · 16 productos'));
+    await tester.pumpAndSettle();
+    final panelFinder = find.byType(AgroMapPanel).last;
+    final panel = tester.widget<AgroMapPanel>(panelFinder);
+    expect(panel.controller.size, greaterThan(.4));
+    expect(find.text('Productos disponibles').hitTestable(), findsOneWidget);
+    final scroll = find.descendant(of: panelFinder, matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text('Producto 15'), 180, scrollable: scroll);
+    expect(find.text('Producto 15').hitTestable(), findsOneWidget);
+    await tester.tapAt(const Offset(20, 110));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Cerrar información'), findsNothing);
+    expect(find.byType(AgroMapPanel), findsOneWidget);
+    expect(map.camera.center, center);
+    expect(map.camera.zoom, zoom);
+    await tester.tap(find.byTooltip('Finca Norte · 16 productos'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Cerrar información'), findsOneWidget);
+    expect(find.byType(AgroMapPanel), findsNWidgets(2));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AgroMapPanel), findsOneWidget);
+  });
 
   testWidgets('mapa → perfil público por ID → regresar conserva cámara y búsqueda', (tester) async {
     final service = _NoSession();

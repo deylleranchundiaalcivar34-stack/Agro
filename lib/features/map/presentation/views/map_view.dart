@@ -225,6 +225,7 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   Widget? _mapSurface;
   bool _userMovedMap = false;
   String? _selectedProducer;
+  bool _producerSheetOpen = false;
   int _clusterZoomLevel = 8;
   late final _producerData = MapProducersViewModel(
     locations: _locations,
@@ -670,7 +671,13 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
   }
 
   void _showProducer(ProducerMapEntry entry) {
-    setState(() => _selectedProducer = entry.location.producerId);
+    if (_producerSheetOpen) {
+      return;
+    }
+    setState(() {
+      _producerSheetOpen = true;
+      _selectedProducer = entry.location.producerId;
+    });
     final mapContext = context;
     final point = LatLng(entry.location.latitude, entry.location.longitude);
     final auth = context.read<AuthViewModel>();
@@ -698,8 +705,18 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
         height:
             MediaQuery.sizeOf(sheetContext).height -
             MediaQuery.paddingOf(sheetContext).top,
-        child: AgroMapPanel(
+        child: Stack(children: [
+          Positioned.fill(child: Semantics(
+            label: 'Cerrar información del productor', button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.pop(sheetContext),
+              child: const SizedBox.expand(),
+            ),
+          )),
+          AgroMapPanel(
           controller: detailPanel,
+          initialExtent: AgroMapPanel.maximum,
           title: entry.location.alias,
           slivers: [
             SliverPadding(
@@ -841,8 +858,17 @@ class _MapViewState extends State<MapView> with WidgetsBindingObserver {
             ),
           ],
         ),
+        ]),
       ),
-    ).whenComplete(detailPanel.dispose);
+    ).whenComplete(() {
+      detailPanel.dispose();
+      if (mounted) {
+        setState(() {
+          _producerSheetOpen = false;
+          _selectedProducer = null;
+        });
+      }
+    });
   }
 
   void _showProducerCluster(ProducerMapCluster cluster) {
