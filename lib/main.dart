@@ -26,7 +26,6 @@ import 'features/products/presentation/viewmodels/phase_viewmodel.dart';
 import 'features/products/presentation/viewmodels/products_viewmodel.dart';
 import 'features/splash/startup_loading_view.dart';
 import 'features/splash/startup_viewmodel.dart';
-import 'features/home/presentation/viewmodels/home_viewmodel.dart';
 import 'core/theme/app_theme.dart';
 import 'features/profile/data/services/local_biometric_lock.dart';
 import 'features/profile/data/repositories/profile_notifications_repository.dart';
@@ -53,7 +52,6 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
   AuthViewModel? _authViewModel;
   late final StartupViewModel _startup;
   ProductsViewModel? _products;
-  HomeViewModel? _home;
   Future<void>? _services;
   bool _hasStoredSession = false;
   Future<void> _initializeServices() =>
@@ -119,7 +117,6 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
       ),
     );
     if (!auth.isAuthenticated || auth.isVerifiedAdministrator) return;
-    _home ??= HomeViewModel(supabaseService: SupabaseService());
     await _products!.loadCatalogue(timeout: const Duration(seconds: 8));
   }
 
@@ -140,7 +137,6 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
   void dispose() {
     _startup.dispose();
     _products?.dispose();
-    _home?.dispose();
     _authViewModel?.dispose();
     super.dispose();
   }
@@ -214,8 +210,6 @@ class _AgroBootstrapState extends State<_AgroBootstrap> {
               ChangeNotifierProvider<ProductsViewModel>.value(
                 value: _products!,
               ),
-              if (_home != null)
-                ChangeNotifierProvider<HomeViewModel>.value(value: _home!),
             ],
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: auth.isAuthenticated ? 0 : 1, end: 1),

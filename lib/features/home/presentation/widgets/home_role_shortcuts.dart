@@ -1,4 +1,5 @@
 import '../../../../core/constants/agro_icons.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_routes.dart';
@@ -40,6 +41,12 @@ class HomeRoleShortcuts extends StatelessWidget {
           ),
           label: Text(producer ? 'Mis recorridos' : 'Mis visitas'),
         ),
+        if (producer)
+          OutlinedButton.icon(
+            onPressed: () => context.pushOnce(AppRoutes.producerReports),
+            icon: const Icon(Icons.insights_outlined, size: 20),
+            label: const Text('Reportes'),
+          ),
       ],
     );
   }

@@ -5,6 +5,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_ui.dart';
+import '../../../../core/widgets/agro_page_app_bar.dart';
+import '../../../../core/widgets/skeleton_block.dart';
+import '../../../../core/router/navigation.dart';
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../map/data/repositories/public_location_repository.dart';
@@ -14,28 +17,96 @@ import '../viewmodels/weather_viewmodel.dart';
 
 /// Presenta un resumen del clima disponible.
 class WeatherSummaryCard extends StatelessWidget {
-  const WeatherSummaryCard({super.key});
+  const WeatherSummaryCard({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => ChangeNotifierProvider(
-    create: (_) => WeatherViewModel(
-      locationRepository: PublicLocationRepository(
-        supabaseService: SupabaseService(),
-      ),
-      weatherRepository: OpenMeteoWeatherRepository(),
-    )..load(),
-    child: const _WeatherSummaryCardContent(),
-  );
+  Widget build(BuildContext context) {
+    final content = _WeatherSummaryCardContent(compact: compact);
+    if (context.read<WeatherViewModel?>() != null) return content;
+    return ChangeNotifierProvider(
+      create: (_) => WeatherViewModel(
+        locationRepository: PublicLocationRepository(
+          supabaseService: SupabaseService(),
+        ),
+        weatherRepository: OpenMeteoWeatherRepository(),
+      )..load(),
+      child: content,
+    );
+  }
 }
 
 class _WeatherSummaryCardContent extends StatelessWidget {
-  const _WeatherSummaryCardContent();
+  const _WeatherSummaryCardContent({this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final viewModel = context.watch<WeatherViewModel>();
     final theme = Theme.of(context);
     final forecast = viewModel.forecast;
+    if (compact) {
+      final loading =
+          !viewModel.hasLoaded || (viewModel.isLoading && forecast == null);
+      return AgroPanel(
+        onTap: () => pushPageOnce(
+          context,
+          AgroPageRoute<void>(
+            builder: (_) => ChangeNotifierProvider.value(
+              value: viewModel,
+              child: const Scaffold(
+                appBar: AgroPageAppBar(title: 'Pronóstico'),
+                body: SafeArea(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.all(16),
+                    child: _WeatherSummaryCardContent(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.wb_cloudy_outlined, color: AppColors.primaryDark),
+            const SizedBox(height: 8),
+            Text('Clima de tu zona', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            if (loading)
+              Semantics(
+                label: 'Consultando el clima de tu zona',
+                child: const SkeletonBlock(height: 30),
+              )
+            else if (forecast != null) ...[
+              Text(
+                '${forecast.temperatureCelsius.round()} °C · ${weatherConditionLabel(forecast.weatherCode)}',
+                style: theme.textTheme.bodySmall,
+              ),
+              Text(
+                '${viewModel.location!.placeName}${forecast.isStale ? ' · Guardado' : ''}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ] else
+              Text(
+                viewModel.errorMessage ??
+                    'Registra tu zona para consultar el clima.',
+                style: theme.textTheme.bodySmall,
+              ),
+            const SizedBox(height: 4),
+            Text(
+              loading || forecast != null ? 'Ver pronóstico' : 'Ver opciones',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: AppColors.primaryDark,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return AgroPanel(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -169,13 +240,12 @@ class _LocationRequired extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 6),
-    child: Row(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Expanded(
-          child: Text(
-            'Registra tu zona aproximada para consultar su pronóstico.',
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
+        const Text(
+          'Registra tu zona aproximada para consultar su pronóstico.',
+          style: TextStyle(color: AppColors.textSecondary),
         ),
         TextButton(onPressed: onTap, child: const Text('Registrar zona')),
       ],
@@ -210,8 +280,10 @@ class _ForecastContent extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               '${forecast.temperatureCelsius.round()}°',
@@ -220,89 +292,74 @@ class _ForecastContent extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _weatherDescription(forecast.weatherCode),
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  Text(
-                    'Humedad ${forecast.relativeHumidity}%',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ],
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _weatherDescription(forecast.weatherCode),
+                  style: theme.textTheme.titleSmall,
+                ),
+                Text(
+                  'Humedad ${forecast.relativeHumidity}%',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
             ),
-            const Icon(
-              Icons.water_drop_outlined,
-              color: AppColors.info,
-              size: 19,
-            ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(
-                '${today.precipitationProbability}% lluvia',
-                style: theme.textTheme.bodySmall,
-              ),
+            Text(
+              '${today.precipitationProbability}% lluvia',
+              style: theme.textTheme.bodySmall,
             ),
           ],
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 68 * textScale,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: forecast.days.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final day = forecast.days[index];
-              return Container(
-                width: 92 * textScale,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (var index = 0; index < forecast.days.length; index++)
+              Container(
+                width: 112 * textScale,
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceVariant,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      _dayLabel(day.date, index),
+                      _dayLabel(forecast.days[index].date, index),
                       style: theme.textTheme.labelSmall,
                     ),
                     Text(
-                      '${day.minimumCelsius.round()}° / ${day.maximumCelsius.round()}°',
+                      '${forecast.days[index].minimumCelsius.round()}° / ${forecast.days[index].maximumCelsius.round()}°',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: AppColors.textPrimary,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
-                      '${day.precipitationProbability}% lluvia',
+                      '${forecast.days[index].precipitationProbability}% lluvia',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: AppColors.textSecondary,
                       ),
                     ),
                   ],
                 ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
         if (forecast.isStale)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Row(
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Expanded(
-                  child: Text(
-                    'Mostrando el último pronóstico guardado.',
-                    style: TextStyle(color: AppColors.warning),
-                  ),
+                const Text(
+                  'Mostrando el último pronóstico guardado.',
+                  style: TextStyle(color: AppColors.warning),
                 ),
                 TextButton(onPressed: onRetry, child: const Text('Reintentar')),
               ],
@@ -330,13 +387,12 @@ class _Unavailable extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Expanded(
-        child: Text(
-          message ?? 'No pudimos cargar el pronóstico ahora.',
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
+      Text(
+        message ?? 'No pudimos cargar el pronóstico ahora.',
+        style: const TextStyle(color: AppColors.textSecondary),
       ),
       TextButton(onPressed: onRetry, child: const Text('Reintentar')),
     ],

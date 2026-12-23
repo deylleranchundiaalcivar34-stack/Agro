@@ -27,6 +27,7 @@ void main() {
               '/profile/orders',
               '/profile/recorridos',
               '/profile/visitas',
+              '/profile/reportes',
             ])
               GoRoute(
                 path: path,
@@ -75,6 +76,15 @@ void main() {
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Reportes'), producer ? findsOneWidget : findsNothing);
+        if (producer) {
+          await tester.ensureVisible(find.text('Reportes'));
+          await tester.tap(find.text('Reportes'));
+          await tester.pumpAndSettle();
+          expect(find.text('Destino /profile/reportes'), findsOneWidget);
+        }
       },
     );
   }
