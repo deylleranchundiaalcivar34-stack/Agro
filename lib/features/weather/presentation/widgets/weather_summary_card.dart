@@ -5,9 +5,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/agro_ui.dart';
-import '../../../../core/widgets/agro_page_app_bar.dart';
+
 import '../../../../core/widgets/skeleton_block.dart';
-import '../../../../core/router/navigation.dart';
+
 import '../../../../core/constants/app_routes.dart';
 import '../../../../core/network/supabase_service.dart';
 import '../../../map/data/repositories/public_location_repository.dart';
@@ -51,84 +51,82 @@ class _WeatherSummaryCardContent extends StatelessWidget {
       final loading =
           !viewModel.hasLoaded || (viewModel.isLoading && forecast == null);
       return AgroPanel(
-        padding: const EdgeInsets.all(AgroUi.gap),
-        onTap: () => pushPageOnce(
-          context,
-          AgroPageRoute<void>(
-            builder: (_) => ChangeNotifierProvider.value(
-              value: viewModel,
-              child: const Scaffold(
-                appBar: AgroPageAppBar(title: 'Pronóstico'),
-                body: SafeArea(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.all(16),
-                    child: _WeatherSummaryCardContent(),
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          key: const PageStorageKey('home-weather-expanded'),
+          tilePadding: const EdgeInsets.symmetric(
+            horizontal: AgroUi.gap,
+            vertical: 4,
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: const Icon(
+            Icons.wb_cloudy_outlined,
+            color: AppColors.primaryDark,
+          ),
+          title: loading
+              ? Semantics(
+                  label: 'Consultando el clima de tu zona',
+                  child: const SkeletonBlock(height: 20),
+                )
+              : Text(
+                  forecast != null
+                      ? '${forecast.temperatureCelsius.round()} °C · ${weatherConditionLabel(forecast.weatherCode)}'
+                      : viewModel.errorMessage != null
+                      ? 'Clima no disponible'
+                      : 'Registra tu zona',
+                  style: theme.textTheme.titleSmall,
+                ),
+          subtitle: Text(
+            forecast != null
+                ? '${viewModel.location?.placeName ?? 'Zona aproximada'}${forecast.isStale ? ' · Guardado' : ''}'
+                : 'Consulta el pronóstico aquí',
+            style: theme.textTheme.bodySmall,
+          ),
+          children: [
+            if (loading)
+              const SkeletonBlock(height: 64)
+            else if (forecast != null) ...[
+              if (forecast.days.isNotEmpty)
+                _ForecastContent(
+                  forecast: forecast,
+                  placeName: viewModel.location?.placeName ?? 'Zona aproximada',
+                  onRetry: viewModel.refresh,
+                ),
+              TextButton.icon(
+                onPressed: viewModel.isLoading ? null : viewModel.refresh,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Actualizar pronóstico'),
+              ),
+              Text(
+                'Actualizado ${_timeLabel(forecast.fetchedAt)}',
+                style: theme.textTheme.labelSmall,
+              ),
+              InkWell(
+                onTap: () => launchUrl(
+                  Uri.parse('https://open-meteo.com/'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Datos meteorológicos por Open-Meteo',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: AppColors.primaryDark,
+                      decoration: TextDecoration.underline,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                const Icon(
-                  Icons.wb_cloudy_outlined,
-                  size: 20,
-                  color: AppColors.primaryDark,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text('Clima', style: theme.textTheme.titleSmall),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (loading)
-              Semantics(
-                label: 'Consultando el clima de tu zona',
-                child: const SkeletonBlock(height: 30),
-              )
-            else if (forecast != null) ...[
-              Text(
-                '${forecast.temperatureCelsius.round()} °C',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: AppColors.primaryDark,
-                  fontWeight: FontWeight.w800,
-                ),
+            ] else if (viewModel.location == null &&
+                viewModel.errorMessage == null)
+              _LocationRequired(onTap: () => _openPublicLocation(context))
+            else
+              _Unavailable(
+                message: viewModel.errorMessage,
+                onRetry: viewModel.refresh,
               ),
-              Text(
-                weatherConditionLabel(forecast.weatherCode),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                viewModel.location?.placeName ?? 'Zona aproximada',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
-              ),
-              if (forecast.isStale)
-                Text('Pronóstico guardado', style: theme.textTheme.labelSmall),
-            ] else
-              Text(
-                viewModel.errorMessage != null
-                    ? 'Clima no disponible'
-                    : 'Registra tu zona',
-                style: theme.textTheme.bodySmall,
-              ),
-            const SizedBox(height: 4),
-            Text(
-              loading || forecast != null ? 'Ver pronóstico' : 'Ver opciones',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: AppColors.primaryDark,
-              ),
-            ),
           ],
         ),
       );

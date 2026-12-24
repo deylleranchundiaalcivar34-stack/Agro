@@ -237,59 +237,47 @@ class _HomeViewState extends State<HomeView> {
     required bool producer,
     required bool canManage,
   }) {
-    final assistant = AgroPanel(
-      padding: const EdgeInsets.all(AgroUi.gap),
-      color: AppColors.primarySurface,
-      onTap: () => context.pushOnce(AppRoutes.assistant),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.auto_awesome_outlined, color: AppColors.primaryDark),
-          const SizedBox(height: 8),
-          Text(
-            'Asistente AGRO+',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Consulta productos, pedidos y visitas.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final sideBySide =
-            constraints.maxWidth >= 328 &&
-            MediaQuery.textScalerOf(context).scale(1) <= 1.3;
-        final cards = [
-          if (canManage) assistant,
-          if (producer) const WeatherSummaryCard(compact: true),
-        ];
-        if (cards.length == 2 && sideBySide) {
-          return IntrinsicHeight(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (producer) const WeatherSummaryCard(compact: true),
+        if (producer && canManage) const SizedBox(height: AgroUi.spaceSm),
+        if (canManage)
+          AgroPanel(
+            padding: const EdgeInsets.all(AgroUi.gap),
+            color: AppColors.primarySurface,
+            onTap: () => context.pushOnce(AppRoutes.assistant),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: cards.first),
-                const SizedBox(width: 12),
-                Expanded(child: cards.last),
+                const Icon(AgroIcons.assistant, color: AppColors.primaryDark),
+                const SizedBox(width: AgroUi.gap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Asistente AGRO+',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Consulta productos, pedidos y visitas.',
+                        maxLines:
+                            MediaQuery.textScalerOf(context).scale(1) > 1.3
+                            ? null
+                            : 2,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.chevron_right_rounded, size: 20),
               ],
             ),
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < cards.length; i++) ...[
-              if (i > 0) const SizedBox(height: 12),
-              cards[i],
-            ],
-          ],
-        );
-      },
+          ),
+      ],
     );
   }
 

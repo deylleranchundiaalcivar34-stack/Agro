@@ -285,11 +285,12 @@ void main() {
           matching: find.byType(Material),
         )
         .first;
-    expect(tester.getSize(weatherCard).height, lessThan(180));
+    expect(tester.getSize(weatherCard).height, lessThan(130));
     expect(
-      tester.getSize(weatherCard).height,
-      tester.getSize(assistantCard).height,
+      tester.getBottomLeft(weatherCard).dy,
+      lessThan(tester.getTopLeft(assistantCard).dy),
     );
+    expect(tester.getSize(assistantCard).height, lessThan(100));
     final inventory = tester.getTopLeft(find.text('Inventario'));
     expect(tester.getTopLeft(find.text('Recorridos')).dy, inventory.dy);
     expect(
@@ -421,53 +422,50 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets(
-    'clima abre detalle con el mismo pronóstico y respeta movimiento reducido',
-    (tester) async {
-      await weather.load();
-      await render(tester, reduced: true);
-      expect(find.text('21 °C'), findsOneWidget);
-      await tester.tap(find.text('Ver pronóstico'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Open-Meteo'), findsWidgets);
-      await tester.tap(find.byType(ExpansionTile));
-      await tester.pumpAndSettle();
-      expect(find.text('21°'), findsOneWidget);
-      expect(forecasts.reads, 1);
-      await tester.tap(find.byTooltip('Volver'));
-      await tester.pumpAndSettle();
-      expect(find.text('Hola, Ana'), findsOneWidget);
-      expect(repo.reads, 1);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
+  testWidgets('clima se expande y contrae sin salir de Inicio ni recargar', (
+    tester,
+  ) async {
+    await weather.load();
+    await render(tester, reduced: true);
+    final tile = find.byType(ExpansionTile);
+    expect(find.text('21 °C · Nublado'), findsOneWidget);
+    await tester.tap(find.text('21 °C · Nublado'));
+    await tester.pumpAndSettle();
+    expect(find.text('21°'), findsOneWidget);
+    expect(find.text('Hola, Ana'), findsOneWidget);
+    expect(router.routeInformationProvider.value.uri.path, '/home');
+    expect(find.byType(AppBar), findsNothing);
+    expect(forecasts.reads, 1);
+    await tester.tap(find.text('21 °C · Nublado'));
+    await tester.pumpAndSettle();
+    expect(find.text('21°'), findsNothing);
+    await tester.tap(find.text('Asistente AGRO+'));
+    await tester.pumpAndSettle();
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Hola, Ana'), findsOneWidget);
+    expect(repo.reads, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
-    'clima sin zona o sin conexión ofrece recuperación y no inventa datos',
+    'clima sin zona o conexión permite recuperación dentro de Inicio',
     (tester) async {
       locations.value = null;
       await weather.load();
       await render(tester, size: const Size(320, 1500), scale: 1.8);
-      expect(find.text('Registra tu zona'), findsOneWidget);
-      await tester.tap(find.text('Ver opciones'));
+      await tester.tap(find.byType(ExpansionTile));
       await tester.pumpAndSettle();
       expect(find.text('Registrar zona'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.tap(find.byTooltip('Volver'));
-      await tester.pumpAndSettle();
       locations.value = location;
       forecasts.fails = true;
       await weather.refresh();
       await tester.pumpAndSettle();
       expect(find.text('Clima no disponible'), findsOneWidget);
-      await tester.tap(find.text('Ver opciones'));
-      await tester.pumpAndSettle();
       forecasts.fails = false;
+      await tester.ensureVisible(find.text('Reintentar'));
       await tester.tap(find.text('Reintentar'));
-      await tester.pumpAndSettle();
-      expect(find.text('21 °C · Nublado'), findsOneWidget);
-      await tester.tap(find.byType(ExpansionTile));
       await tester.pumpAndSettle();
       expect(find.text('21°'), findsOneWidget);
       forecasts.fails = true;
@@ -477,6 +475,7 @@ void main() {
         find.text('Mostrando el último pronóstico guardado.'),
         findsOneWidget,
       );
+      expect(router.routeInformationProvider.value.uri.path, '/home');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
