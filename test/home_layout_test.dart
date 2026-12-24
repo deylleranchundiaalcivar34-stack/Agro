@@ -230,6 +230,7 @@ void main() {
       await weather.load();
       await render(tester, producer: producer);
       expect(find.text('Hola, Ana'), findsOneWidget);
+      expect(find.text('Explorar categorías'), findsNothing);
       final field = tester.widget<ProductSearchField>(
         find.byType(ProductSearchField),
       );
@@ -337,6 +338,10 @@ void main() {
         scrollable: scroll,
         maxScrolls: 30,
       );
+      expect(
+        tester.getCenter(find.text('¿Necesitas ayuda?')).dx,
+        closeTo(tester.getCenter(find.byType(ListView)).dx, 1),
+      );
       expect(tester.takeException(), isNull);
       expect(
         tester.getSize(find.byType(ListView)).width,
@@ -387,8 +392,7 @@ void main() {
 
   for (final (label, path) in [
     ('Ver catálogo', '/products'),
-    ('Explorar categorías', '/products'),
-    ('Explora productores', '/map'),
+    ('Productores de tu zona', '/map'),
   ]) {
     testWidgets('$label mantiene destino existente', (tester) async {
       await render(tester, producer: false);
@@ -429,7 +433,6 @@ void main() {
   ) async {
     await weather.load();
     await render(tester, reduced: true);
-    final tile = find.byType(ExpansionTile);
     expect(find.text('21 °C · Nublado'), findsOneWidget);
     await tester.tap(find.text('21 °C · Nublado'));
     await tester.pumpAndSettle();

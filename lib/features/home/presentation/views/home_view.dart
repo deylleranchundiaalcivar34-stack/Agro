@@ -196,14 +196,7 @@ class _HomeViewState extends State<HomeView> {
                   ),
                   const SizedBox(height: 8),
                   _buildProducts(products, recentProducts),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => _openCatalog(),
-                      icon: const Icon(Icons.category_outlined, size: 20),
-                      label: const Text('Explorar categorías'),
-                    ),
-                  ),
+                  const SizedBox(height: AgroUi.spaceSm),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     onTap: () => context.go(AppRoutes.map),
@@ -211,17 +204,27 @@ class _HomeViewState extends State<HomeView> {
                       AgroIcons.map,
                       color: AppColors.primaryDark,
                     ),
-                    title: const Text('Explora productores'),
-                    subtitle: const Text('Zonas y recorridos públicos'),
+                    title: Text(
+                      'Productores de tu zona',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    subtitle: Text(
+                      'Explora productos y recorridos públicos en el mapa.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                   ),
-                  const Divider(),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.help_outline_rounded),
-                    title: const Text('¿Necesitas ayuda?'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.pushOnce(AppRoutes.profileSupport),
+                  Center(
+                    child: TextButton(
+                      onPressed: () =>
+                          context.pushOnce(AppRoutes.profileSupport),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.textSecondary,
+                        minimumSize: const Size(48, 48),
+                        textStyle: Theme.of(context).textTheme.labelSmall,
+                      ),
+                      child: const Text('¿Necesitas ayuda?'),
+                    ),
                   ),
                 ],
               ),
