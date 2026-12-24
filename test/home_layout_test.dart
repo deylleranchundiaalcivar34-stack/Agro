@@ -299,8 +299,10 @@ void main() {
     );
     expect(find.byIcon(Icons.search_rounded), findsOneWidget);
     expect(find.text('Producto 5'), findsNothing);
-    await tester.ensureVisible(find.text('Explorar mis análisis'));
-    await tester.tap(find.text('Explorar mis análisis'));
+    expect(find.text('Decisiones con Gemini'), findsNothing);
+    expect(find.text('Explorar mis análisis'), findsNothing);
+    await tester.ensureVisible(find.text('Reportes'));
+    await tester.tap(find.text('Reportes'));
     await tester.pumpAndSettle();
     expect(find.text('Destino /profile/reportes'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -83,57 +83,6 @@ class HomeRoleShortcuts extends StatelessWidget {
               );
             },
           ),
-          if (producer) ...[
-            const SizedBox(height: AgroUi.spaceSm),
-            AgroPanel(
-              color: AppColors.surfaceVariant,
-              padding: const EdgeInsets.all(AgroUi.gap),
-              onTap: () => context.pushOnce(AppRoutes.producerReports),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        AgroIcons.assistant,
-                        size: 18,
-                        color: AppColors.primaryDark,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'Decisiones con Gemini',
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Revisa tu actividad, productos que requieren atención y recomendaciones basadas en tus datos.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Explorar mis análisis',
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: AppColors.primaryDark),
-                        ),
-                      ),
-                      const Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 18,
-                        color: AppColors.primaryDark,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
