@@ -156,7 +156,7 @@ class _ProductSearchFieldState extends State<ProductSearchField> {
                 IconButton(
                   tooltip: 'Buscar productos',
                   onPressed: () => _submit(widget.controller.text),
-                  icon: const Icon(Icons.search_rounded),
+                  icon: const Icon(Icons.arrow_forward_rounded),
                 ),
               ],
             ),

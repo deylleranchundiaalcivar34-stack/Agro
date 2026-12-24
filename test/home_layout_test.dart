@@ -236,11 +236,11 @@ void main() {
       expect(field.account, 'me');
       expect(field.scope, ProductSearchScope.catalogue);
       expect(
-        find.text(producer ? 'Mi inventario' : 'Mis pedidos'),
+        find.text(producer ? 'Inventario' : 'Mis pedidos'),
         findsOneWidget,
       );
       expect(
-        find.text(producer ? 'Mis recorridos' : 'Mis visitas'),
+        find.text(producer ? 'Recorridos' : 'Mis visitas'),
         findsOneWidget,
       );
       expect(find.text('Reportes'), producer ? findsOneWidget : findsNothing);
@@ -259,14 +259,59 @@ void main() {
           find.textContaining('No disponible de inmediato'),
           findsOneWidget,
         );
-        expect(find.text(r'$2.00/kg'), findsNWidgets(3));
+        expect(find.text(r'$2.00/kg'), findsNWidgets(2));
       }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
   }
 
-  for (final config in [(320.0, 1.8), (390.0, 1.0), (1100.0, 1.0)]) {
+  testWidgets('servicios compactos y herramientas alineadas con ciudad larga', (
+    tester,
+  ) async {
+    locations.value = const PublicProducerLocation(
+      producerId: 'me',
+      alias: 'Mi finca',
+      placeName: 'San Pedro de Pelileo, Tungurahua · zona aproximada',
+      latitude: -1.6,
+      longitude: -78.6,
+    );
+    await weather.load();
+    await render(tester);
+    final weatherCard = find.byType(WeatherSummaryCard);
+    final assistantCard = find
+        .ancestor(
+          of: find.text('Asistente AGRO+'),
+          matching: find.byType(Material),
+        )
+        .first;
+    expect(tester.getSize(weatherCard).height, lessThan(180));
+    expect(
+      tester.getSize(weatherCard).height,
+      tester.getSize(assistantCard).height,
+    );
+    final inventory = tester.getTopLeft(find.text('Inventario'));
+    expect(tester.getTopLeft(find.text('Recorridos')).dy, inventory.dy);
+    expect(
+      tester.getTopLeft(find.text('Reportes')).dy,
+      closeTo(inventory.dy, 1),
+    );
+    expect(find.byIcon(Icons.search_rounded), findsOneWidget);
+    expect(find.text('Producto 5'), findsNothing);
+    await tester.ensureVisible(find.text('Explorar mis análisis'));
+    await tester.tap(find.text('Explorar mis análisis'));
+    await tester.pumpAndSettle();
+    expect(find.text('Destino /profile/reportes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final config in [
+    (320.0, 1.8),
+    (360.0, 1.0),
+    (390.0, 1.0),
+    (1100.0, 1.0),
+  ]) {
     testWidgets('Inicio adaptable ${config.$1} px texto ${config.$2}', (
       tester,
     ) async {
@@ -381,7 +426,7 @@ void main() {
     (tester) async {
       await weather.load();
       await render(tester, reduced: true);
-      expect(find.text('21 °C · Nublado'), findsOneWidget);
+      expect(find.text('21 °C'), findsOneWidget);
       await tester.tap(find.text('Ver pronóstico'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Open-Meteo'), findsWidgets);
@@ -404,10 +449,7 @@ void main() {
       locations.value = null;
       await weather.load();
       await render(tester, size: const Size(320, 1500), scale: 1.8);
-      expect(
-        find.text('Registra tu zona para consultar el clima.'),
-        findsOneWidget,
-      );
+      expect(find.text('Registra tu zona'), findsOneWidget);
       await tester.tap(find.text('Ver opciones'));
       await tester.pumpAndSettle();
       expect(find.text('Registrar zona'), findsOneWidget);
@@ -418,10 +460,7 @@ void main() {
       forecasts.fails = true;
       await weather.refresh();
       await tester.pumpAndSettle();
-      expect(
-        find.text('No pudimos cargar el clima de tu zona.'),
-        findsOneWidget,
-      );
+      expect(find.text('Clima no disponible'), findsOneWidget);
       await tester.tap(find.text('Ver opciones'));
       await tester.pumpAndSettle();
       forecasts.fails = false;

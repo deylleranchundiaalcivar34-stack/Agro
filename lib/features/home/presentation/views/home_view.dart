@@ -117,7 +117,7 @@ class _HomeViewState extends State<HomeView> {
               !product.isOrganic &&
               (!auth.producer || product.producerId != auth.id),
         )
-        .take(3)
+        .take(2)
         .toList();
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -178,7 +178,7 @@ class _HomeViewState extends State<HomeView> {
                     const SizedBox(height: 16),
                     HomeRoleShortcuts(producer: auth.producer, canManage: true),
                   ],
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
                   Wrap(
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
@@ -204,34 +204,17 @@ class _HomeViewState extends State<HomeView> {
                       label: const Text('Explorar categorías'),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  AgroPanel(
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
                     onTap: () => context.go(AppRoutes.map),
-                    child: Row(
-                      children: [
-                        const Icon(AgroIcons.map, color: AppColors.primaryDark),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Explora productores',
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Consulta sus zonas y recorridos públicos en el mapa.',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded),
-                      ],
+                    leading: const Icon(
+                      AgroIcons.map,
+                      color: AppColors.primaryDark,
                     ),
+                    title: const Text('Explora productores'),
+                    subtitle: const Text('Zonas y recorridos públicos'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
                   ),
-                  const SizedBox(height: 16),
                   const Divider(),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -255,11 +238,12 @@ class _HomeViewState extends State<HomeView> {
     required bool canManage,
   }) {
     final assistant = AgroPanel(
+      padding: const EdgeInsets.all(AgroUi.gap),
       color: AppColors.primarySurface,
       onTap: () => context.pushOnce(AppRoutes.assistant),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(Icons.auto_awesome_outlined, color: AppColors.primaryDark),
           const SizedBox(height: 8),
@@ -278,7 +262,7 @@ class _HomeViewState extends State<HomeView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final sideBySide =
-            constraints.maxWidth >= 360 &&
+            constraints.maxWidth >= 328 &&
             MediaQuery.textScalerOf(context).scale(1) <= 1.3;
         final cards = [
           if (canManage) assistant,

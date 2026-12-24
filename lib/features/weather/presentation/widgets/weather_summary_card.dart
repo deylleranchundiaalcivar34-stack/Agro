@@ -51,6 +51,7 @@ class _WeatherSummaryCardContent extends StatelessWidget {
       final loading =
           !viewModel.hasLoaded || (viewModel.isLoading && forecast == null);
       return AgroPanel(
+        padding: const EdgeInsets.all(AgroUi.gap),
         onTap: () => pushPageOnce(
           context,
           AgroPageRoute<void>(
@@ -70,12 +71,22 @@ class _WeatherSummaryCardContent extends StatelessWidget {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.wb_cloudy_outlined, color: AppColors.primaryDark),
+            Row(
+              children: [
+                const Icon(
+                  Icons.wb_cloudy_outlined,
+                  size: 20,
+                  color: AppColors.primaryDark,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('Clima', style: theme.textTheme.titleSmall),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
-            Text('Clima de tu zona', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 4),
             if (loading)
               Semantics(
                 label: 'Consultando el clima de tu zona',
@@ -83,17 +94,32 @@ class _WeatherSummaryCardContent extends StatelessWidget {
               )
             else if (forecast != null) ...[
               Text(
-                '${forecast.temperatureCelsius.round()} °C · ${weatherConditionLabel(forecast.weatherCode)}',
-                style: theme.textTheme.bodySmall,
+                '${forecast.temperatureCelsius.round()} °C',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: AppColors.primaryDark,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               Text(
-                '${viewModel.location!.placeName}${forecast.isStale ? ' · Guardado' : ''}',
+                weatherConditionLabel(forecast.weatherCode),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall,
               ),
+              const SizedBox(height: 4),
+              Text(
+                viewModel.location?.placeName ?? 'Zona aproximada',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall,
+              ),
+              if (forecast.isStale)
+                Text('Pronóstico guardado', style: theme.textTheme.labelSmall),
             ] else
               Text(
-                viewModel.errorMessage ??
-                    'Registra tu zona para consultar el clima.',
+                viewModel.errorMessage != null
+                    ? 'Clima no disponible'
+                    : 'Registra tu zona',
                 style: theme.textTheme.bodySmall,
               ),
             const SizedBox(height: 4),

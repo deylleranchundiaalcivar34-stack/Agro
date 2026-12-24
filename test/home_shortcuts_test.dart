@@ -48,14 +48,14 @@ void main() {
           ),
         );
         expect(
-          find.text(producer ? 'Mi inventario' : 'Mis pedidos'),
+          find.text(producer ? 'Inventario' : 'Mis pedidos'),
           findsOneWidget,
         );
         expect(
-          find.text(producer ? 'Mis visitas' : 'Mi inventario'),
+          find.text(producer ? 'Mis visitas' : 'Inventario'),
           findsNothing,
         );
-        await tester.tap(find.text(producer ? 'Mi inventario' : 'Mis pedidos'));
+        await tester.tap(find.text(producer ? 'Inventario' : 'Mis pedidos'));
         await tester.pumpAndSettle();
         expect(
           find.text(
@@ -65,9 +65,7 @@ void main() {
         );
         router.pop();
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.text(producer ? 'Mis recorridos' : 'Mis visitas'),
-        );
+        await tester.tap(find.text(producer ? 'Recorridos' : 'Mis visitas'));
         await tester.pumpAndSettle();
         expect(
           find.text(
